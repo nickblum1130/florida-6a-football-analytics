@@ -1,10 +1,23 @@
 from io import StringIO
 import json
+import os
 import sqlite3
 from typing import Optional
 from bs4 import BeautifulSoup
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Security,
+    UploadFile,
+    status,
+)
 from fastapi.responses import HTMLResponse
+from fastapi.security import APIKeyHeader, APIKeyQuery
 import pandas as pd
 import requests
 import urllib3
@@ -13,16 +26,48 @@ import urllib3
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 DB_PATH = "florida_6a.db"
+API_PASSKEY = os.environ.get("API_PASSKEY", "fpc-6a-secret-passkey-2026")
+
+# Security schemes for Swagger UI and request validation
+api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+api_key_query = APIKeyQuery(name="passkey", auto_error=False)
+
+
+def verify_passkey(
+    header_key: Optional[str] = Security(api_key_header),
+    query_key: Optional[str] = Security(api_key_query),
+):
+    """
+    Enforces passkey authorization on all data endpoints.
+    Accepts passkey via:
+    1. HTTP Header: 'X-API-Key: <passkey>'
+    2. URL Query Param: '?passkey=<passkey>'
+    """
+    provided_key = header_key or query_key
+    if not provided_key or provided_key.strip() != API_PASSKEY:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=(
+                "Access Denied: Invalid or missing API passkey. "
+                "Provide header 'X-API-Key' or append '?passkey=<key>' to the URL."
+            ),
+            headers={"WWW-Authenticate": "ApiKey"},
+        )
+    return provided_key
+
 
 app = FastAPI(
-    title="Florida Class 6A Football Analytics API",
+    title="Florida Class 6A Football Analytics API (Secured)",
     description=(
-        "Comprehensive API for Florida Class 6A high school football: "
+        "Private API for Florida Class 6A high school football analytics: "
         "81 teams, 425 game scores, 17 statewide stat leaderboards, "
-        "5,000+ player rosters, head-to-head matchup predictor, and play-by-play ingestion."
+        "5,000+ player rosters, head-to-head matchup predictor, and play-by-play ingestion.\n\n"
+        "🔒 **Authentication Required**: Click the green **Authorize** button and enter the passkey."
     ),
-    version="3.0.0",
+    version="3.1.0",
 )
+
+api_router = APIRouter(prefix="/api", dependencies=[Depends(verify_passkey)])
 
 CLASS_6A_URL = "https://www.maxpreps.com/fl/football/26-27/class/class-6a/?statedivisionid=a29bd3e7-c609-4863-832e-5d9907097811"
 HEADERS = {
@@ -122,8 +167,14 @@ def parse_6a_standings_and_links():
 @app.get("/")
 def root():
     return {
-        "api": "Florida Class 6A Football Analytics API",
-        "version": "3.0.0",
+        "api": "Florida Class 6A Football Analytics API (Secured)",
+        "version": "3.1.0",
+        "authentication": {
+            "status": "active",
+            "type": "Passkey / API Key",
+            "instruction": "All /api/* endpoints require a passkey. Pass via header 'X-API-Key: <key>' or query parameter '?passkey=<key>'.",
+            "swagger_docs": "Visit /docs and click the green 'Authorize' button to authenticate.",
+        },
         "database_stats": {
             "teams_tracked": 81,
             "game_scores_ingested": 425,
@@ -141,11 +192,12 @@ def root():
             "/api/rosters/search": "Search players statewide by position, class year, height, weight, school",
             "/api/play-by-play/upload": "POST: Upload Hudl play-by-play CSV (success metric left undefined)",
             "/api/play-by-play/{team_name}": "GET: Retrieve play-by-play logs for a specific team",
+            "/upload": "Browser HTML upload interface for Hudl CSV files",
         },
     }
 
 
-@app.get("/api/standings")
+@api_router.get("/standings")
 def get_standings(
     min_overall_pct: float = Query(
         0.0, description="Filter teams by minimum overall win percentage"
@@ -160,7 +212,7 @@ def get_standings(
     return {"count": len(records), "standings": records}
 
 
-@app.get("/api/rankings")
+@api_router.get("/rankings")
 def get_power_rankings(limit: int = 81):
     """Returns statewide Class 6A rankings with official ratings and SOS from SQLite."""
     try:
@@ -185,7 +237,7 @@ def get_power_rankings(limit: int = 81):
         raise HTTPException(status_code=500, detail=f"Database error: {e}")
 
 
-@app.get("/api/stats/categories")
+@api_router.get("/stats/categories")
 def get_stat_categories():
     """Returns all 17 distinct stat categories available in the database."""
     conn = get_db_connection()
@@ -202,7 +254,7 @@ def get_stat_categories():
     return {"total_categories": len(cats), "categories": cats}
 
 
-@app.get("/api/stats/leaders")
+@api_router.get("/stats/leaders")
 def get_statewide_leaders(subgroup: Optional[str] = None, limit: int = 25):
     """Returns top ranked players in any of the 17 categories (e.g. Passing, Rushing, Tackles, Sacks)."""
     try:
@@ -243,7 +295,7 @@ def get_statewide_leaders(subgroup: Optional[str] = None, limit: int = 25):
         raise HTTPException(status_code=500, detail=f"Database error: {e}")
 
 
-@app.get("/api/rosters/search")
+@api_router.get("/rosters/search")
 def search_rosters(
     position: Optional[str] = Query(None, description="e.g. QB, WR, OL, DE, LB, CB"),
     class_year: Optional[str] = Query(None, description="e.g. Sr., Jr., So., Fr., 12, 11"),
@@ -288,7 +340,7 @@ def search_rosters(
     return {"matches": len(results), "players": results}
 
 
-@app.get("/api/team/{team_name}/roster")
+@api_router.get("/team/{team_name}/roster")
 def get_team_roster(team_name: str):
     """Instant lookup from SQLite database with fallback to live MaxPreps."""
     conn = get_db_connection()
@@ -334,7 +386,7 @@ def get_team_roster(team_name: str):
         raise HTTPException(status_code=404, detail=f"No roster table found: {e}")
 
 
-@app.get("/api/team/{team_name}/schedule")
+@api_router.get("/team/{team_name}/schedule")
 def get_team_schedule(team_name: str):
     """Retrieves schedule and game scores from database with fallback."""
     conn = get_db_connection()
@@ -376,7 +428,7 @@ def get_team_schedule(team_name: str):
     }
 
 
-@app.get("/api/matchup/{team1}/{team2}")
+@api_router.get("/matchup/{team1}/{team2}")
 def get_matchup_comparison(team1: str, team2: str):
     """
     Compares two Class 6A teams head-to-head:
@@ -410,7 +462,6 @@ def get_matchup_comparison(team1: str, team2: str):
     t1_dict = dict(s1)
     t2_dict = dict(s2)
 
-    # Implied point spread on neutral field based on rating difference
     rating_diff = None
     favored = None
     spread = None
@@ -426,7 +477,6 @@ def get_matchup_comparison(team1: str, team2: str):
         else:
             spread = "Even / Pick'em"
 
-    # Head-to-head game history this season
     h2h_rows = conn.execute(
         """
         SELECT date, home_team, home_score, away_team, away_score, margin, winner
@@ -448,97 +498,8 @@ def get_matchup_comparison(team1: str, team2: str):
     }
 
 
-@app.get("/upload", response_class=HTMLResponse)
-def upload_page():
-    """Serves a clean, interactive browser upload page for Hudl CSV files."""
-    return """
-    <!DOCTYPE html>
-    <html lang="en">
-    <head>
-      <meta charset="UTF-8">
-      <title>Upload Play-by-Play CSV | Florida 6A Analytics</title>
-      <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 40px 20px; display: flex; justify-content: center; }
-        .card { background: #1e293b; border-radius: 12px; padding: 32px; max-width: 540px; width: 100%; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.5); border: 1px solid #334155; }
-        h1 { margin-top: 0; font-size: 22px; color: #38bdf8; }
-        p { color: #94a3b8; font-size: 14px; line-height: 1.5; }
-        .form-group { margin-bottom: 20px; }
-        label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #cbd5e1; }
-        input[type="text"], input[type="file"] { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #fff; font-size: 14px; }
-        .dropzone { border: 2px dashed #38bdf8; border-radius: 8px; padding: 24px; text-align: center; background: rgba(56, 189, 248, 0.05); cursor: pointer; margin-bottom: 20px; }
-        .btn { background: #2563eb; color: white; border: none; border-radius: 6px; padding: 12px 20px; font-size: 15px; font-weight: 600; cursor: pointer; width: 100%; transition: background 0.2s; }
-        .btn:hover { background: #1d4ed8; }
-        .badge { display: inline-block; background: #334155; padding: 4px 8px; border-radius: 4px; font-size: 12px; color: #94a3b8; margin-top: 10px; }
-        #result { margin-top: 20px; padding: 12px; border-radius: 6px; display: none; font-size: 14px; }
-        .success { background: #064e3b; color: #6ee7b7; border: 1px solid #059669; }
-        .error { background: #7f1d1d; color: #fca5a5; border: 1px solid #dc2626; }
-      </style>
-    </head>
-    <body>
-      <div class="card">
-        <h1>🏈 Upload Play-by-Play CSV</h1>
-        <p>Drop an exported <strong>Hudl Assist / Hudl Sideline</strong> CSV file below. The system automatically ingests down, distance, gain, and play types into the database.</p>
-        <div class="badge">Note: Success metric is left undefined (NULL) until your formula is set.</div>
-        <form id="uploadForm" style="margin-top: 20px;" enctype="multipart/form-data">
-          <div class="form-group">
-            <label for="team">Team Name</label>
-            <input type="text" id="team" name="team" value="Flagler Palm Coast" required>
-          </div>
-          <div class="form-group">
-            <label for="opponent">Opponent Name (Optional)</label>
-            <input type="text" id="opponent" name="opponent" placeholder="e.g. Matanzas, Tocoi Creek">
-          </div>
-          <div class="form-group">
-            <label for="game_id">Game ID (Optional)</label>
-            <input type="text" id="game_id" name="game_id" placeholder="e.g. 2026_WK1_FPC_MAT">
-          </div>
-          <div class="form-group">
-            <label for="file">Select CSV File</label>
-            <input type="file" id="file" name="file" accept=".csv" required>
-          </div>
-          <button type="submit" class="btn" id="submitBtn">Upload & Ingest Snaps</button>
-        </form>
-        <div id="result"></div>
-      </div>
-      <script>
-        const form = document.getElementById('uploadForm');
-        const resDiv = document.getElementById('result');
-        const btn = document.getElementById('submitBtn');
-        form.addEventListener('submit', async (e) => {
-          e.preventDefault();
-          btn.disabled = true;
-          btn.innerText = 'Uploading...';
-          resDiv.style.display = 'none';
-          const formData = new FormData(form);
-          try {
-            const resp = await fetch('/api/play-by-play/upload', { method: 'POST', body: formData });
-            const data = await resp.json();
-            if (resp.ok) {
-              resDiv.className = 'success';
-              resDiv.innerHTML = `<strong>Success!</strong> Ingested <strong>${data.plays_uploaded}</strong> plays for ${data.team}.<br><a href="/api/play-by-play/${encodeURIComponent(data.team)}" target="_blank" style="color:#6ee7b7; text-decoration:underline;">View Ingested Plays</a>`;
-              resDiv.style.display = 'block';
-              form.reset();
-              document.getElementById('team').value = 'Flagler Palm Coast';
-            } else {
-              throw new Error(data.detail || 'Upload failed');
-            }
-          } catch (err) {
-            resDiv.className = 'error';
-            resDiv.innerText = err.message;
-            resDiv.style.display = 'block';
-          } finally {
-            btn.disabled = false;
-            btn.innerText = 'Upload & Ingest Snaps';
-          }
-        });
-      </script>
-    </body>
-    </html>
-    """
-
-
 # --- PLAY-BY-PLAY UPLOAD & INGESTION ---
-@app.post("/api/play-by-play/upload")
+@api_router.post("/play-by-play/upload")
 async def upload_play_by_play(
     file: UploadFile = File(...),
     team: str = Form("Flagler Palm Coast"),
@@ -630,7 +591,7 @@ async def upload_play_by_play(
     }
 
 
-@app.get("/api/play-by-play/{team_name}")
+@api_router.get("/play-by-play/{team_name}")
 def get_team_plays(team_name: str, limit: int = 100):
     """Retrieves uploaded play-by-play records for a team."""
     conn = get_db_connection()
@@ -654,3 +615,112 @@ def get_team_plays(team_name: str, limit: int = 100):
         "plays": plays,
         "success_metric_status": "undefined",
     }
+
+
+# Include protected API router
+app.include_router(api_router)
+
+
+# --- BROWSER UPLOAD PAGE WITH PASSKEY AUTHENTICATION ---
+@app.get("/upload", response_class=HTMLResponse)
+def upload_page():
+    """Serves a clean, interactive browser upload page with passkey authentication."""
+    return f"""
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="UTF-8">
+      <title>Upload Play-by-Play CSV | Florida 6A Analytics</title>
+      <style>
+        body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 40px 20px; display: flex; justify-content: center; }}
+        .card {{ background: #1e293b; border-radius: 12px; padding: 32px; max-width: 540px; width: 100%; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.5); border: 1px solid #334155; }}
+        h1 {{ margin-top: 0; font-size: 22px; color: #38bdf8; }}
+        p {{ color: #94a3b8; font-size: 14px; line-height: 1.5; }}
+        .form-group {{ margin-bottom: 20px; }}
+        label {{ display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #cbd5e1; }}
+        input[type="text"], input[type="password"], input[type="file"] {{ width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #fff; font-size: 14px; }}
+        .btn {{ background: #2563eb; color: white; border: none; border-radius: 6px; padding: 12px 20px; font-size: 15px; font-weight: 600; cursor: pointer; width: 100%; transition: background 0.2s; }}
+        .btn:hover {{ background: #1d4ed8; }}
+        .badge {{ display: inline-block; background: #334155; padding: 4px 8px; border-radius: 4px; font-size: 12px; color: #94a3b8; margin-top: 10px; }}
+        #result {{ margin-top: 20px; padding: 12px; border-radius: 6px; display: none; font-size: 14px; }}
+        .success {{ background: #064e3b; color: #6ee7b7; border: 1px solid #059669; }}
+        .error {{ background: #7f1d1d; color: #fca5a5; border: 1px solid #dc2626; }}
+      </style>
+    </head>
+    <body>
+      <div class="card">
+        <h1>🔒 Private Play-by-Play Upload</h1>
+        <p>Drop an exported <strong>Hudl Assist / Hudl Sideline</strong> CSV file below. Enter your team passkey to authenticate.</p>
+        <div class="badge">Success metric left undefined (NULL) until your formula is set.</div>
+        <form id="uploadForm" style="margin-top: 20px;" enctype="multipart/form-data">
+          <div class="form-group">
+            <label for="passkey">API Passkey 🔑</label>
+            <input type="password" id="passkey" placeholder="Enter passkey to authorize" required>
+          </div>
+          <div class="form-group">
+            <label for="team">Team Name</label>
+            <input type="text" id="team" name="team" value="Flagler Palm Coast" required>
+          </div>
+          <div class="form-group">
+            <label for="opponent">Opponent Name (Optional)</label>
+            <input type="text" id="opponent" name="opponent" placeholder="e.g. Matanzas, Tocoi Creek">
+          </div>
+          <div class="form-group">
+            <label for="game_id">Game ID (Optional)</label>
+            <input type="text" id="game_id" name="game_id" placeholder="e.g. 2026_WK1_FPC_MAT">
+          </div>
+          <div class="form-group">
+            <label for="file">Select CSV File</label>
+            <input type="file" id="file" name="file" accept=".csv" required>
+          </div>
+          <button type="submit" class="btn" id="submitBtn">Upload & Ingest Snaps</button>
+        </form>
+        <div id="result"></div>
+      </div>
+      <script>
+        const savedKey = localStorage.getItem('fpc_passkey') || '{API_PASSKEY}';
+        if (savedKey) document.getElementById('passkey').value = savedKey;
+
+        const form = document.getElementById('uploadForm');
+        const resDiv = document.getElementById('result');
+        const btn = document.getElementById('submitBtn');
+        form.addEventListener('submit', async (e) => {{
+          e.preventDefault();
+          btn.disabled = true;
+          btn.innerText = 'Uploading...';
+          resDiv.style.display = 'none';
+
+          const passkey = document.getElementById('passkey').value.trim();
+          localStorage.setItem('fpc_passkey', passkey);
+
+          const formData = new FormData(form);
+          formData.delete('passkey');
+
+          try {{
+            const resp = await fetch('/api/play-by-play/upload', {{
+              method: 'POST',
+              headers: {{ 'X-API-Key': passkey }},
+              body: formData
+            }});
+            const data = await resp.json();
+            if (resp.ok) {{
+              resDiv.className = 'success';
+              resDiv.innerHTML = `<strong>Success!</strong> Ingested <strong>${{data.plays_uploaded}}</strong> plays for ${{data.team}}.<br><a href="/api/play-by-play/${{encodeURIComponent(data.team)}}?passkey=${{encodeURIComponent(passkey)}}" target="_blank" style="color:#6ee7b7; text-decoration:underline;">View Ingested Plays</a>`;
+              resDiv.style.display = 'block';
+              document.getElementById('file').value = '';
+            }} else {{
+              throw new Error(data.detail || 'Upload failed');
+            }}
+          }} catch (err) {{
+            resDiv.className = 'error';
+            resDiv.innerText = err.message;
+            resDiv.style.display = 'block';
+          }} finally {{
+            btn.disabled = false;
+            btn.innerText = 'Upload & Ingest Snaps';
+          }}
+        }});
+      </script>
+    </body>
+    </html>
+    """

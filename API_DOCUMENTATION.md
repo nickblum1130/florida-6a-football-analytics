@@ -47,7 +47,31 @@ Once running:
 
 ---
 
-## API Endpoints Reference
+## 🔒 Authentication & Passkey Security
+
+All `/api/*` endpoints are private and protected against unauthorized data scraping.
+
+To access the API, you must provide the passkey:
+
+### Default Passkey
+`fpc-6a-secret-passkey-2026`
+*(You can customize this anytime by setting the `API_PASSKEY` environment variable).*
+
+### How to Authenticate:
+1. **HTTP Header (Recommended for scripts/cURL)**:
+   Add header: `X-API-Key: fpc-6a-secret-passkey-2026`
+   ```bash
+   curl -H "X-API-Key: fpc-6a-secret-passkey-2026" "http://127.0.0.1:8000/api/rankings"
+   ```
+2. **URL Query Parameter (Easiest for browser links)**:
+   Append `?passkey=fpc-6a-secret-passkey-2026` to any URL:
+   `http://127.0.0.1:8000/api/rankings?passkey=fpc-6a-secret-passkey-2026`
+3. **Interactive Swagger Docs (`/docs`)**:
+   Open [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs), click the green **Authorize** button at the top right, enter the passkey, and click Authorize.
+4. **Browser Upload UI (`/upload`)**:
+   Enter the passkey in the **API Passkey** field when uploading files.
+
+---
 
 ### 1. Root & Catalog
 `GET /`
