@@ -242,6 +242,28 @@ def test_fpc_schedule_and_upcoming():
     print("[PASS] Flagler Palm Coast schedule with upcoming 2026 opponents verified")
 
 
+def test_export_scouting_report():
+    r = client.get(f"/api/scouting/export-report?team_name=Matanzas&phase=offense&mode=opponent&passkey={API_PASSKEY}")
+    assert r.status_code == 200
+    assert "text/html" in r.headers["content-type"]
+    assert "Content-Disposition" in r.headers
+    assert "attachment" in r.headers["Content-Disposition"]
+    html_text = r.text
+
+    # Verify report contains coaching tables and visual charts
+    assert "FLORIDA CLASS 6A FOOTBALL - COACHING SCOUTING REPORT" in html_text
+    assert "Tendency by Down" in html_text
+    assert "Tendency by Distance" in html_text
+    assert "Tendency by Field Zone" in html_text
+    assert "Visual Tendency Charts" in html_text
+    assert "Run / Pass Ratio" in html_text
+    assert "Yards Per Play (YPP)" in html_text
+
+    # Verify that raw play-by-play data is omitted as per user instructions
+    assert "Evaluated Situational Snaps" not in html_text
+    print("[PASS] Export coaching report HTML endpoint with tables/charts and no raw play data verified")
+
+
 if __name__ == "__main__":
     print(f"Running API Tests with Passkey: {API_PASSKEY} ...")
     test_root()
@@ -257,4 +279,5 @@ if __name__ == "__main__":
     test_fpc_schedule_and_upcoming()
     test_database_status_and_update()
     test_hudl_csv_upload_test_dataset()
+    test_export_scouting_report()
     print("\nAll tests passed successfully! Clean, professional, and verified.")

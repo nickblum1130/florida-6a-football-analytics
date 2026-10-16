@@ -1,4 +1,5 @@
 import datetime
+import html
 from io import StringIO
 import json
 import os
@@ -23,7 +24,7 @@ from fastapi import (
     UploadFile,
     status,
 )
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from fastapi.security import APIKeyHeader, APIKeyQuery
 import pandas as pd
 import requests
@@ -1331,6 +1332,380 @@ def get_scouting_report(
         },
         "plays": plays,
     }
+
+
+@api_router.get("/scouting/export-report")
+def export_scouting_report(
+    team_name: str,
+    game_id: Optional[str] = Query(None, description="Optional Game ID filter"),
+    phase: str = Query("offense", description="Phase: offense, defense, or all"),
+    mode: str = Query("opponent", description="Scout perspective: opponent or self"),
+    passkey: Optional[str] = Depends(verify_passkey),
+):
+    """
+    Generates an executive coaching report in standalone HTML format.
+    Includes KPI summaries, visual tendency charts, and tendency tables.
+    Omits raw play-by-play data tables.
+    Directly saves a copy to the user's Downloads directory and returns it as a file download.
+    """
+    report = get_scouting_report(team_name=team_name, game_id=game_id, phase=phase, mode=mode)
+    if report.get("total_plays", 0) == 0:
+        raise HTTPException(
+            status_code=400,
+            detail=f"No play-by-play film found for '{team_name}'. Upload a Hudl CSV in the Film tab to generate scouting analytics."
+        )
+
+    clean_team = re.sub(r'[^a-zA-Z0-9]', '_', team_name)
+    timestamp_str = datetime.datetime.now().strftime("%Y-%m-%d %I:%M %p")
+    file_timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    filename = f"Scouting_Report_{clean_team}_{phase.upper()}_{file_timestamp}.html"
+
+    rp = report["run_pass_ratio"]
+    ym = report["yards_metrics"]
+    dt = report["downs_tendencies"]
+    dist = report["distance_tendencies"]
+    zt = report["zone_tendencies"]
+
+    phase_label = phase.upper()
+    mode_label = "OPPONENT SCOUT" if mode == "opponent" else "SELF-SCOUT"
+    team_title = html.escape(team_name)
+    game_label = html.escape(game_id) if game_id else "ALL INGESTED GAMES"
+
+    # Down tendency rows & visual charts
+    down_rows_html = ""
+    down_chart_bars = ""
+    for down in [1, 2, 3, 4]:
+        s = dt.get(f"down_{down}", {"total_plays": 0, "run_pct": 0, "pass_pct": 0, "avg_gain": 0})
+        down_rows_html += f"""
+        <tr>
+            <td><strong>{down} Down</strong></td>
+            <td><strong>{s['total_plays']}</strong></td>
+            <td><strong style="color:#b45309;">{s['run_pct']}%</strong></td>
+            <td><strong style="color:#1d4ed8;">{s['pass_pct']}%</strong></td>
+            <td><strong>{s['avg_gain']} yds</strong></td>
+        </tr>
+        """
+        down_chart_bars += f"""
+        <div style="margin-bottom: 10px;">
+            <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:3px;">
+                <span><strong>{down} Down</strong> ({s['total_plays']} plays, {s['avg_gain']} ypp)</span>
+                <span><span style="color:#b45309; font-weight:700;">{s['run_pct']}% Run</span> | <span style="color:#1d4ed8; font-weight:700;">{s['pass_pct']}% Pass</span></span>
+            </div>
+            <div style="display:flex; height:18px; border-radius:4px; overflow:hidden; background:#e2e8f0;">
+                <div style="width:{s['run_pct']}%; background:#b45309;"></div>
+                <div style="width:{s['pass_pct']}%; background:#1d4ed8;"></div>
+            </div>
+        </div>
+        """
+
+    # Distance rows
+    dist_rows_html = ""
+    for k, s in dist.items():
+        dist_rows_html += f"""
+        <tr>
+            <td><strong>{html.escape(s['label'])}</strong></td>
+            <td><strong>{s['total_plays']}</strong></td>
+            <td><strong style="color:#b45309;">{s['run_pct']}%</strong></td>
+            <td><strong style="color:#1d4ed8;">{s['pass_pct']}%</strong></td>
+            <td><strong>{s['avg_gain']} yds</strong></td>
+        </tr>
+        """
+
+    # Zone rows
+    zone_rows_html = ""
+    for k, s in zt.items():
+        zone_rows_html += f"""
+        <tr>
+            <td><strong>{html.escape(s['zone'])}</strong></td>
+            <td><strong>{s['total_plays']}</strong></td>
+            <td><strong style="color:#b45309;">{s['run_pct']}%</strong></td>
+            <td><strong style="color:#1d4ed8;">{s['pass_pct']}%</strong></td>
+            <td><strong>{s['avg_gain']} yds</strong></td>
+        </tr>
+        """
+
+    stuff_color = "#b91c1c" if ym['stuff_rate_pct'] > 25.0 else "#047857"
+
+    html_content = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Coaching Report - {team_title} ({phase_label})</title>
+    <style>
+        body {{
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: #f8fafc;
+            color: #0f172a;
+            margin: 0;
+            padding: 32px 20px;
+            line-height: 1.5;
+        }}
+        .report-container {{
+            max-width: 1080px;
+            margin: 0 auto;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 32px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+        }}
+        .header {{
+            border-bottom: 2px solid #1e3a8a;
+            padding-bottom: 20px;
+            margin-bottom: 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }}
+        .title {{
+            font-size: 22px;
+            font-weight: 800;
+            color: #1e3a8a;
+            letter-spacing: -0.02em;
+        }}
+        .subtitle {{
+            font-size: 13px;
+            color: #64748b;
+            margin-top: 6px;
+        }}
+        .badge {{
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+        }}
+        .badge-blue {{ background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }}
+        .badge-gold {{ background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }}
+        .badge-neutral {{ background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }}
+        .metrics-banner {{
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 10px 16px;
+            margin-bottom: 24px;
+            font-size: 12px;
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            flex-wrap: wrap;
+        }}
+        .kpi-grid {{
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px;
+            margin-bottom: 28px;
+        }}
+        .kpi-card {{
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 16px;
+        }}
+        .kpi-title {{
+            font-size: 11px;
+            font-weight: 700;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }}
+        .kpi-val {{
+            font-size: 24px;
+            font-weight: 800;
+            color: #1e3a8a;
+            margin-top: 4px;
+        }}
+        .kpi-sub {{
+            font-size: 11px;
+            color: #64748b;
+            margin-top: 4px;
+        }}
+        .section-title {{
+            font-size: 14px;
+            font-weight: 800;
+            color: #1e3a8a;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+            margin-bottom: 12px;
+            border-bottom: 1px solid #e2e8f0;
+            padding-bottom: 6px;
+        }}
+        .chart-box {{
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 18px;
+            margin-bottom: 24px;
+        }}
+        .table-grid {{
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 16px;
+            margin-bottom: 24px;
+        }}
+        .table-box {{
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 14px;
+        }}
+        table {{
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+            margin-top: 6px;
+        }}
+        th {{
+            background: #e2e8f0;
+            color: #334155;
+            text-align: left;
+            padding: 6px 8px;
+            font-weight: 700;
+            font-size: 10px;
+            text-transform: uppercase;
+        }}
+        td {{
+            padding: 6px 8px;
+            border-bottom: 1px solid #e2e8f0;
+        }}
+        .btn-print {{
+            background: #1e3a8a;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 6px;
+            font-weight: 700;
+            font-size: 12px;
+            cursor: pointer;
+        }}
+        @media print {{
+            body {{ background: #fff; padding: 0; }}
+            .report-container {{ border: none; box-shadow: none; padding: 0; max-width: 100%; }}
+            .no-print {{ display: none !important; }}
+            .kpi-grid, .table-grid, .chart-box {{ break-inside: avoid; }}
+        }}
+    </style>
+</head>
+<body>
+    <div class="report-container">
+        <div class="header">
+            <div>
+                <div class="title">FLORIDA CLASS 6A FOOTBALL - COACHING SCOUTING REPORT</div>
+                <div class="subtitle">
+                    Program: <strong>{team_title}</strong> &bull; Perspective: <strong>{mode_label}</strong> &bull; Phase: <strong>{phase_label}</strong> &bull; Game: <strong>{game_label}</strong>
+                </div>
+            </div>
+            <div style="text-align: right;">
+                <button class="btn-print no-print" onclick="window.print()">Print / Save PDF</button>
+                <div style="font-size: 11px; color: #64748b; margin-top: 6px;">Generated: {timestamp_str}</div>
+            </div>
+        </div>
+
+        <div class="metrics-banner">
+            <strong>Custom Metrics Status:</strong>
+            <span class="badge badge-neutral">Success: UNDEFINED (NULL)</span>
+            <span class="badge badge-neutral">Explosive Pass: UNDEFINED (NULL)</span>
+            <span class="badge badge-neutral">Explosive Run: UNDEFINED (NULL)</span>
+            <span style="color:#64748b; margin-left:auto; font-size:11px;">(Formulas unconfigured)</span>
+        </div>
+
+        <div class="kpi-grid">
+            <div class="kpi-card">
+                <div class="kpi-title">Evaluated Snaps</div>
+                <div class="kpi-val">{report['total_plays']} <span style="font-size:13px; font-weight:600; color:#1d4ed8;">plays</span></div>
+                <div class="kpi-sub">Phase: {phase_label}</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-title">Run / Pass Ratio</div>
+                <div class="kpi-val" style="color:#b45309; font-size:20px;">{rp['run_pct']}% Run / {rp['pass_pct']}% Pass</div>
+                <div class="kpi-sub">{rp['run_count']} runs, {rp['pass_count']} passes</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-title">Yards Per Play (YPP)</div>
+                <div class="kpi-val" style="color:#047857;">{ym['avg_gain_per_play']} <span style="font-size:13px;">yds</span></div>
+                <div class="kpi-sub">Rush: {ym['avg_rush_gain']} yds | Pass: {ym['avg_pass_gain']} yds</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-title">Run Stuff Rate (&lt;=0 Yds)</div>
+                <div class="kpi-val" style="color:{stuff_color};">{ym['stuff_rate_pct']}%</div>
+                <div class="kpi-sub">{ym['stuff_count']} run stops at or behind line</div>
+            </div>
+        </div>
+
+        <div class="chart-box">
+            <div class="section-title">Visual Tendency Charts</div>
+            <div style="margin-bottom: 20px;">
+                <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:4px;">
+                    <strong>Overall Play Call Split</strong>
+                    <span><strong style="color:#b45309;">{rp['run_pct']}% Run ({rp['run_count']})</strong> &bull; <strong style="color:#1d4ed8;">{rp['pass_pct']}% Pass ({rp['pass_count']})</strong></span>
+                </div>
+                <div style="display:flex; height:24px; border-radius:6px; overflow:hidden; background:#e2e8f0;">
+                    <div style="width:{rp['run_pct']}%; background:#b45309; display:flex; align-items:center; justify-content:center; color:#fff; font-size:11px; font-weight:700;">{rp['run_pct'] if rp['run_pct'] > 15 else ''}%</div>
+                    <div style="width:{rp['pass_pct']}%; background:#1d4ed8; display:flex; align-items:center; justify-content:center; color:#fff; font-size:11px; font-weight:700;">{rp['pass_pct'] if rp['pass_pct'] > 15 else ''}%</div>
+                </div>
+            </div>
+
+            <div style="font-size:12px; font-weight:700; margin-bottom:8px; color:#1e3a8a;">Down-by-Down Run vs Pass Breakdown</div>
+            {down_chart_bars}
+        </div>
+
+        <div class="table-grid">
+            <div class="table-box">
+                <div style="font-size:12px; font-weight:700; text-transform:uppercase; color:#1e3a8a;">Tendency by Down</div>
+                <table>
+                    <thead><tr><th>Down</th><th>Plays</th><th>Run%</th><th>Pass%</th><th>Avg</th></tr></thead>
+                    <tbody>
+                        {down_rows_html}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="table-box">
+                <div style="font-size:12px; font-weight:700; text-transform:uppercase; color:#1e3a8a;">Tendency by Distance</div>
+                <table>
+                    <thead><tr><th>Situation</th><th>Plays</th><th>Run%</th><th>Pass%</th><th>Avg</th></tr></thead>
+                    <tbody>
+                        {dist_rows_html}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="table-box">
+                <div style="font-size:12px; font-weight:700; text-transform:uppercase; color:#1e3a8a;">Tendency by Field Zone</div>
+                <table>
+                    <thead><tr><th>Zone</th><th>Plays</th><th>Run%</th><th>Pass%</th><th>Avg</th></tr></thead>
+                    <tbody>
+                        {zone_rows_html}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</body>
+</html>"""
+
+    # Directly save a copy to the user's Downloads directory
+    downloads_dir = os.path.expanduser("~/Downloads")
+    filepath = None
+    if os.path.exists(downloads_dir):
+        try:
+            filepath = os.path.join(downloads_dir, filename)
+            with open(filepath, "w", encoding="utf-8") as f:
+                f.write(html_content)
+        except Exception:
+            pass
+
+    return Response(
+        content=html_content,
+        media_type="text/html",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Export-Filename": filename,
+            "X-Export-Filepath": filepath or "",
+        }
+    )
 
 
 # --- DATABASE MANAGEMENT & SYNCHRONIZATION STATE ---
