@@ -192,6 +192,11 @@ def test_hudl_csv_upload_test_dataset():
     assert scout_data["metrics_status"]["success"] == "undefined"
     assert scout_data["metrics_status"]["explosive_pass"] == "undefined"
     assert scout_data["metrics_status"]["explosive_run"] == "undefined"
+
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute("DELETE FROM play_by_play WHERE game_id = '2026_WK2_FPC_TC';")
+        conn.commit()
+
     print("[PASS] Real Hudl CSV dataset upload and scouting metrics verified")
 
 
