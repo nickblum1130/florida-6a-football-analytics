@@ -57,6 +57,13 @@ def test_upload_page():
     print("✓ Browser upload UI passed")
 
 
+def test_dashboard():
+    r = client.get("/dashboard")
+    assert r.status_code == 200
+    assert "Florida Class 6A Football Analytics" in r.text
+    print("✓ Interactive scouting dashboard UI passed")
+
+
 if __name__ == "__main__":
     print(f"Running API Tests with Passkey: {API_PASSKEY} ...")
     test_root()
@@ -65,4 +72,5 @@ if __name__ == "__main__":
     test_matchup()
     test_roster_search()
     test_upload_page()
+    test_dashboard()
     print("\nAll tests passed successfully! ✨")

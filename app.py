@@ -1,7 +1,9 @@
 from io import StringIO
 import json
 import os
+import shutil
 import sqlite3
+import sys
 from typing import Optional
 from bs4 import BeautifulSoup
 from fastapi import (
@@ -12,6 +14,7 @@ from fastapi import (
     Form,
     HTTPException,
     Query,
+    Request,
     Security,
     UploadFile,
     status,
@@ -33,8 +36,43 @@ if os.path.exists(".env"):
                 k, v = line.strip().split("=", 1)
                 os.environ[k.strip()] = v.strip().strip('"').strip("'")
 
-DB_PATH = "florida_6a.db"
+
+def get_resource_path(relative_path: str) -> str:
+    """Resolves resource path for both local development and frozen PyInstaller bundles."""
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        bundled = os.path.join(sys._MEIPASS, relative_path)
+        if os.path.exists(bundled):
+            return bundled
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(base_dir, relative_path)
+
+
+def resolve_db_path() -> str:
+    """Ensures writable database path in local and packaged desktop environments."""
+    target = "florida_6a.db"
+    if os.path.exists(target):
+        return target
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        bundled = os.path.join(sys._MEIPASS, "florida_6a.db")
+        if os.path.exists(bundled):
+            try:
+                shutil.copy2(bundled, target)
+                return target
+            except Exception:
+                return bundled
+    return target
+
+
+DB_PATH = resolve_db_path()
 API_PASSKEY = os.environ.get("API_PASSKEY", "flagler-palm-coast-1974")
+
+
+def load_dashboard_html() -> str:
+    path = get_resource_path(os.path.join("templates", "dashboard.html"))
+    if os.path.exists(path):
+        with open(path, "r", encoding="utf-8") as f:
+            return f.read()
+    return "<h1>Florida 6A Football Analytics</h1><p><a href='/docs'>Visit API Documentation</a></p>"
 
 # Security schemes for Swagger UI and request validation
 api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
@@ -173,10 +211,16 @@ def parse_6a_standings_and_links():
 
 
 @app.get("/")
-def root():
+def root(request: Request, format: Optional[str] = None):
+    accept = request.headers.get("accept", "")
+    # If opened directly by a web browser, serve the interactive scouting dashboard
+    if format != "json" and accept.startswith("text/html"):
+        return HTMLResponse(content=load_dashboard_html())
+
     return {
         "api": "Florida Class 6A Football Analytics API (Secured)",
         "version": "3.1.0",
+        "dashboard_url": "/dashboard",
         "authentication": {
             "status": "active",
             "type": "Passkey / API Key",
@@ -190,6 +234,7 @@ def root():
             "roster_athletes": 5024,
         },
         "endpoints": {
+            "/dashboard": "Interactive visual scouting dashboard & matchup simulator",
             "/api/standings": "Class 6A standings with point differentials and team URLs",
             "/api/rankings": "Statewide Class 6A power rankings, official MaxPreps ratings & SOS",
             "/api/stats/categories": "Lists all 17 available statistical leaderboard categories",
@@ -203,6 +248,12 @@ def root():
             "/upload": "Browser HTML upload interface for Hudl CSV files",
         },
     }
+
+
+@app.get("/dashboard", response_class=HTMLResponse)
+def dashboard():
+    """Serves the interactive web and desktop scouting dashboard."""
+    return HTMLResponse(content=load_dashboard_html())
 
 
 @api_router.get("/standings")

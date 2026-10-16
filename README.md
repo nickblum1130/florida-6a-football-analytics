@@ -1,30 +1,79 @@
 # Florida Class 6A High School Football Analytics Platform & API
 
-An analytics engine, scraper pipeline, and FastAPI service for scouting, evaluating, and comparing high school football teams across **Florida Class 6A**.
+An analytics engine, interactive visual scouting dashboard, and FastAPI service for scouting, evaluating, and comparing high school football teams across **Florida Class 6A**.
 
 ![Python Version](https://img.shields.io/badge/python-3.9+-blue.svg)
 ![FastAPI](https://img.shields.io/badge/FastAPI-3.1.0-green.svg)
 ![SQLite](https://img.shields.io/badge/SQLite-florida__6a.db-blue.svg)
 ![Security](https://img.shields.io/badge/Auth-Passkey_Protected-red.svg)
+![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Web-brightgreen.svg)
 
-> 🏈 **Need to upload game film or Hudl play-by-play?**  
-> Check out the step-by-step **[How to Upload Game Data Guide (No Coding Required)](HOW_TO_UPLOAD.md)**.  
-> Technical API specifications and JSON schemas are in **[API_DOCUMENTATION.md](API_DOCUMENTATION.md)**.
+> 🚀 **Want to run the app with 1 click?**  
+> - **Mac Users**: Double-click [`Launch-App.command`](Launch-App.command) in Finder.
+> - **Windows Users**: Double-click [`Launch-App.bat`](Launch-App.bat) in File Explorer.
+> - **Download Pre-Built App**: Visit [GitHub Releases](https://github.com/JakeBlumengarten/florida-6a-football-analytics/releases) to download the standalone `.zip` (no Python required!).
+> - **Coaches & Uploading Film**: Check out **[How to Upload Game Data Guide](HOW_TO_UPLOAD.md)**.
 
 ---
 
 ## Table of Contents
-1. [Overview & Database Stats](#overview--database-stats)
-2. [Project File Structure](#project-file-structure)
-3. [Authentication & Passkey Security](#authentication--passkey-security)
-4. [Step-by-Step Setup: For Anyone Cloning from GitHub](#step-by-step-setup-for-anyone-cloning-from-github)
-5. [Starting the Host & Local Network Sharing](#starting-the-host--local-network-sharing)
-6. [Free 1-Click Cloud Deployment (Render / Railway)](#free-1-click-cloud-deployment-render--railway)
-7. [Running with Docker](#running-with-docker)
-8. [Complete API Endpoints Guide](#complete-api-endpoints-guide)
-9. [How to Upload Hudl CSVs](#how-to-upload-hudl-csvs)
-10. [Updating the Database (Running Scrapers)](#updating-the-database-running-scrapers)
-11. [Troubleshooting Common Issues](#troubleshooting-common-issues)
+1. [Quick Start: Download & Run the App](#quick-start-download--run-the-app)
+2. [Interactive Visual Dashboard Features](#interactive-visual-dashboard-features)
+3. [Overview & Database Stats](#overview--database-stats)
+4. [Project File Structure](#project-file-structure)
+5. [Authentication & Passkey Security](#authentication--passkey-security)
+6. [Step-by-Step Developer Setup](#step-by-step-setup-for-anyone-cloning-from-github)
+7. [Starting the Host & Local Network Sharing](#starting-the-host--local-network-sharing)
+8. [Free 1-Click Cloud Deployment (Render / Railway)](#free-1-click-cloud-deployment-render--railway)
+9. [Running with Docker](#running-with-docker)
+10. [Building Standalone Desktop Executables](#building-standalone-desktop-executables)
+11. [Complete API Endpoints Guide](#complete-api-endpoints-guide)
+
+---
+
+## Quick Start: Download & Run the App
+
+Anyone downloading this repository from GitHub can run the full application using one of the methods below:
+
+### Method 1: Download Standalone App from GitHub Releases (Zero Coding or Python Required)
+1. Go to the GitHub repository's **[Releases](https://github.com/JakeBlumengarten/florida-6a-football-analytics/releases)** page.
+2. Under **Assets**, download the release package for your operating system:
+   - **macOS**: `Florida6A-macOS.zip` (unzip and double-click `Florida6A.app`)
+   - **Windows**: `Florida6A-Windows.zip` (unzip and run `Florida6A.exe`)
+3. The app starts immediately in a dedicated desktop window with the full database pre-loaded!
+
+### Method 2: 1-Click Launchers (If Downloading/Cloning the Repo Zip)
+1. Click the green **Code** button on GitHub and choose **Download ZIP** (or clone the repository).
+2. Unzip the folder and open it:
+   - **On macOS**: Double-click **`Launch-App.command`**.  
+     *(It automatically configures your environment, verifies dependencies, and launches the app window!)*
+   - **On Windows**: Double-click **`Launch-App.bat`**.  
+     *(It automatically sets up everything and opens your analytics dashboard!)*
+
+### Method 3: Run via Terminal / Python CLI
+```bash
+# 1. Clone repository
+git clone https://github.com/JakeBlumengarten/florida-6a-football-analytics.git
+cd florida-6a-football-analytics
+
+# 2. Install dependencies
+pip install -r requirements.txt
+
+# 3. Launch Desktop App / Dashboard
+python desktop_app.py
+```
+Open **[http://localhost:8000/dashboard](http://localhost:8000/dashboard)** in any browser.
+
+---
+
+## Interactive Visual Dashboard Features
+
+The platform includes a built-in dark-themed sports analytics dashboard at `/dashboard` (or root `/` in web browsers):
+- 🏆 **Power Rankings & Standings**: Sortable, searchable table of all 81 Florida 6A programs with MaxPreps ratings, Strength of Schedule (SOS), PPG, PAPG, point differential, and streaks.
+- ⚔️ **Matchup Predictor**: Select any two Florida 6A programs to simulate a game, view implied point spreads (e.g. `Flagler Palm Coast by ~4.2 pts`), compare offensive and defensive metrics, and review historical head-to-head match results.
+- 📋 **Team Explorer & Rosters**: Browse complete rosters (5,024 athletes) with position filters (QB, RB, WR, OL, DL, LB, DB, Specialists) and game-by-game scores.
+- 🌟 **State Leaderboards**: Browse top performers across all 17 MaxPreps categories (Passing, Rushing, Receiving, Tackles, Sacks, Interceptions, Field Goals, and Returns).
+- 📥 **Hudl Film & Play-by-Play**: Drag-and-drop CSV uploader for Hudl Sideline / Assist exports with snap visualizer.
 
 ---
 
@@ -45,14 +94,24 @@ The local database (`florida_6a.db`) is already pre-populated with complete, pro
 
 ```text
 florida-6a-football-analytics/
-├── app.py                         # FastAPI server with passkey authentication
+├── Launch-App.command             # 1-Click macOS double-clickable launcher
+├── Launch-App.bat                 # 1-Click Windows double-clickable launcher
+├── desktop_app.py                 # Desktop application runner (native window / browser)
+├── build_app.py                   # PyInstaller builder script for standalone binaries
+├── app.spec                       # PyInstaller packaging configuration
+├── app.py                         # FastAPI server with passkey authentication & dashboard
+├── templates/
+│   └── dashboard.html             # Interactive visual scouting dashboard
+├── .github/
+│   └── workflows/
+│       └── build-release.yml      # Automated GitHub Actions workflow to build release apps
 ├── florida_6a.db                  # Pre-populated SQLite database (81 teams, 425 games, 5K rosters)
 ├── upload_hudl.py                 # Convenience CLI runner for Hudl play-by-play
 ├── requirements.txt               # Python dependencies
 ├── Procfile                       # 1-click cloud deployment file (Render, Railway, Heroku)
 ├── Dockerfile                     # Container definition for 1-command Docker execution
 ├── .env.example                   # Template for private credentials
-├── .gitignore                     # Excludes .env, virtual environments, and caches
+├── .gitignore                     # Excludes .env, virtual environments, build/, and dist/
 │
 ├── README.md                      # Complete system manual (this document)
 ├── HOW_TO_UPLOAD.md               # Visual upload guide for coaches & non-technical staff
@@ -71,7 +130,7 @@ florida-6a-football-analytics/
 │   └── maxpreps_6a_table_1.csv
 │
 └── tests/                         # Automated test suite
-    ├── test_api.py                # Offline unit test suite (All 6 tests passing)
+    ├── test_api.py                # Offline unit test suite (All 7 tests passing)
     └── test_maxpreps.py           # Connection diagnostic script
 ```
 

@@ -6,13 +6,15 @@ This guide is designed for **coaches, video coordinators, team parents, and anal
 
 ## 🚀 Quick Step-by-Step Instructions
 
-### Step 1: Open the Upload Link in Your Browser
+### Step 1: Open the App or Upload Link in Your Browser
 Click or copy one of the links below into Google Chrome, Safari, or Microsoft Edge:
 
-- **If you are on the computer hosting the app**:  
-  👉 **[http://localhost:8000/upload](http://localhost:8000/upload)** (or [http://127.0.0.1:8000/upload](http://127.0.0.1:8000/upload))
+- **Full Interactive Analytics Dashboard**:  
+  👉 **[http://localhost:8000/dashboard](http://localhost:8000/dashboard)** *(Click the "📥 Film & Play-by-Play" tab)*
+- **Direct Single-Purpose Upload Page**:  
+  👉 **[http://localhost:8000/upload](http://localhost:8000/upload)**
 - **If you are on another laptop or phone on the same Wi-Fi/network**:  
-  👉 **[http://100.70.108.36:8000/upload](http://100.70.108.36:8000/upload)**
+  👉 **[http://100.70.108.36:8000/dashboard](http://100.70.108.36:8000/dashboard)**
 
 ---
 
