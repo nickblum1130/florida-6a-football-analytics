@@ -701,8 +701,8 @@ async def upload_play_by_play(
             INSERT INTO play_by_play (
                 game_id, team, opponent, quarter, down, distance, yardline,
                 play_type, yards_gained, is_success, raw_play_data, description,
-                play_number, play_code
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)
+                play_number, play_code, is_explosive_pass, is_explosive_run
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, NULL)
             """,
             (
                 final_game_id,
@@ -732,9 +732,15 @@ async def upload_play_by_play(
         "opponent": opponent,
         "plays_uploaded": inserted_count,
         "sample_play_code": f"{final_game_id}_P001" if inserted_count > 0 else None,
+        "metrics_status": {
+            "success": "undefined",
+            "explosive_pass": "undefined",
+            "explosive_run": "undefined",
+            "note": "Success, explosive pass, and explosive run definitions are left undefined until user defines custom yardage formulas.",
+        },
         "message": (
             f"Successfully indexed {inserted_count} plays with Game ID '{final_game_id}' "
-            f"and play codes (e.g. '{final_game_id}_P001'). Success metric left undefined (NULL)."
+            f"and play codes (e.g. '{final_game_id}_P001'). Success, explosive pass, and explosive run metrics left undefined (NULL)."
         ),
     }
 
@@ -775,7 +781,8 @@ def get_single_play(play_identifier: str):
         row = conn.execute(
             """
             SELECT play_id, play_code, play_number, game_id, team, opponent, quarter, down, distance,
-                   yardline, play_type, yards_gained, is_success, description, raw_play_data, created_at
+                   yardline, play_type, yards_gained, is_success, is_explosive_pass, is_explosive_run,
+                   description, raw_play_data, created_at
             FROM play_by_play
             WHERE play_id = ? OR play_code = ?;
             """,
@@ -785,7 +792,8 @@ def get_single_play(play_identifier: str):
         row = conn.execute(
             """
             SELECT play_id, play_code, play_number, game_id, team, opponent, quarter, down, distance,
-                   yardline, play_type, yards_gained, is_success, description, raw_play_data, created_at
+                   yardline, play_type, yards_gained, is_success, is_explosive_pass, is_explosive_run,
+                   description, raw_play_data, created_at
             FROM play_by_play
             WHERE play_code = ? OR LOWER(play_code) = ?;
             """,
@@ -812,7 +820,8 @@ def get_team_plays(team_name: str, game_id: Optional[str] = None, limit: int = 1
         rows = conn.execute(
             """
             SELECT play_id, play_code, play_number, game_id, team, opponent, quarter, down, distance,
-                   yardline, play_type, yards_gained, is_success, description, created_at
+                   yardline, play_type, yards_gained, is_success, is_explosive_pass, is_explosive_run,
+                   description, created_at
             FROM play_by_play
             WHERE LOWER(team) LIKE ? AND (game_id = ? OR LOWER(game_id) LIKE ?)
             ORDER BY play_number ASC, play_id ASC
@@ -824,7 +833,8 @@ def get_team_plays(team_name: str, game_id: Optional[str] = None, limit: int = 1
         rows = conn.execute(
             """
             SELECT play_id, play_code, play_number, game_id, team, opponent, quarter, down, distance,
-                   yardline, play_type, yards_gained, is_success, description, created_at
+                   yardline, play_type, yards_gained, is_success, is_explosive_pass, is_explosive_run,
+                   description, created_at
             FROM play_by_play
             WHERE LOWER(team) LIKE ?
             ORDER BY play_number ASC, play_id ASC
@@ -840,7 +850,237 @@ def get_team_plays(team_name: str, game_id: Optional[str] = None, limit: int = 1
         "game_id": game_id,
         "count": len(plays),
         "plays": plays,
-        "success_metric_status": "undefined",
+        "metrics_status": {
+            "success": "undefined",
+            "explosive_pass": "undefined",
+            "explosive_run": "undefined",
+        },
+    }
+
+
+# --- OPPONENT & SELF-SCOUTING TENDENCIES ENGINE ---
+@api_router.get("/scouting/teams")
+def get_scoutable_teams():
+    """Returns all teams and opponents that have uploaded game film in the database."""
+    conn = get_db_connection()
+    team_rows = conn.execute(
+        """
+        SELECT team, COUNT(*) as play_count, COUNT(DISTINCT game_id) as game_count
+        FROM play_by_play
+        GROUP BY team
+        ORDER BY play_count DESC;
+        """
+    ).fetchall()
+    opp_rows = conn.execute(
+        """
+        SELECT opponent as team, COUNT(*) as play_count, COUNT(DISTINCT game_id) as game_count
+        FROM play_by_play
+        WHERE opponent IS NOT NULL AND opponent != 'OPPONENT' AND opponent != ''
+        GROUP BY opponent
+        ORDER BY play_count DESC;
+        """
+    ).fetchall()
+    conn.close()
+
+    teams_dict = {}
+    for r in team_rows:
+        teams_dict[r["team"]] = {
+            "team": r["team"],
+            "play_count": r["play_count"],
+            "game_count": r["game_count"],
+            "category": "Our Team / Ingested Team",
+        }
+    for r in opp_rows:
+        if r["team"] not in teams_dict:
+            teams_dict[r["team"]] = {
+                "team": r["team"],
+                "play_count": r["play_count"],
+                "game_count": r["game_count"],
+                "category": "Opponent",
+            }
+        else:
+            teams_dict[r["team"]]["play_count"] += r["play_count"]
+
+    return {"total_teams": len(teams_dict), "teams": list(teams_dict.values())}
+
+
+@api_router.get("/scouting/report/{team_name}")
+def get_scouting_report(team_name: str, game_id: Optional[str] = None):
+    """
+    Computes situational football tendencies (Down & Distance, Run/Pass ratio,
+    Yards Per Play, Field Zone) from uploaded Hudl play-by-play film.
+    Supports both Opponent Scouting and Self-Scouting.
+    """
+    conn = get_db_connection()
+    params = [f"%{team_name.strip().lower()}%"]
+    game_filter_sql = ""
+    if game_id and game_id.strip() and game_id.upper() != "ALL":
+        game_filter_sql = "AND (game_id = ? OR LOWER(game_id) LIKE ?)"
+        params.extend([game_id.strip(), f"%{game_id.strip().lower()}%"])
+
+    query = f"""
+        SELECT play_id, play_code, play_number, game_id, team, opponent, quarter, down, distance,
+               yardline, play_type, yards_gained, is_success, is_explosive_pass, is_explosive_run,
+               description, created_at
+        FROM play_by_play
+        WHERE LOWER(team) LIKE ? {game_filter_sql}
+        ORDER BY play_number ASC, play_id ASC;
+    """
+    rows = conn.execute(query, tuple(params)).fetchall()
+
+    # If no plays found under team, check if opponent was tagged with this name
+    if not rows:
+        query_opp = f"""
+            SELECT play_id, play_code, play_number, game_id, team, opponent, quarter, down, distance,
+                   yardline, play_type, yards_gained, is_success, is_explosive_pass, is_explosive_run,
+                   description, created_at
+            FROM play_by_play
+            WHERE LOWER(opponent) LIKE ? {game_filter_sql}
+            ORDER BY play_number ASC, play_id ASC;
+        """
+        rows = conn.execute(query_opp, tuple(params)).fetchall()
+
+    conn.close()
+
+    plays = [dict(r) for r in rows]
+    total_plays = len(plays)
+
+    if total_plays == 0:
+        return {
+            "team": team_name,
+            "game_id": game_id or "ALL",
+            "total_plays": 0,
+            "metrics_status": {
+                "success": "undefined",
+                "explosive_pass": "undefined",
+                "explosive_run": "undefined",
+            },
+            "message": f"No play-by-play film found for '{team_name}'. Upload a Hudl CSV in the Film tab to generate scouting analytics.",
+            "plays": [],
+        }
+
+    # Run vs Pass Tendency
+    runs = [p for p in plays if p.get("play_type") == "run"]
+    passes = [p for p in plays if p.get("play_type") == "pass"]
+    other_plays = [p for p in plays if p.get("play_type") not in ("run", "pass")]
+
+    run_count = len(runs)
+    pass_count = len(passes)
+    rp_total = run_count + pass_count or total_plays
+
+    run_pct = round((run_count / rp_total) * 100.0, 1) if rp_total > 0 else 0.0
+    pass_pct = round((pass_count / rp_total) * 100.0, 1) if rp_total > 0 else 0.0
+
+    gains = [p["yards_gained"] for p in plays if p.get("yards_gained") is not None]
+    rush_gains = [p["yards_gained"] for p in runs if p.get("yards_gained") is not None]
+    pass_gains = [p["yards_gained"] for p in passes if p.get("yards_gained") is not None]
+
+    avg_gain = round(sum(gains) / len(gains), 1) if gains else 0.0
+    avg_rush_gain = round(sum(rush_gains) / len(rush_gains), 1) if rush_gains else 0.0
+    avg_pass_gain = round(sum(pass_gains) / len(pass_gains), 1) if pass_gains else 0.0
+
+    # Tendencies by Down
+    downs_summary = {}
+    for d in [1, 2, 3, 4]:
+        d_plays = [p for p in plays if p.get("down") == d]
+        d_runs = [p for p in d_plays if p.get("play_type") == "run"]
+        d_passes = [p for p in d_plays if p.get("play_type") == "pass"]
+        d_gains = [p["yards_gained"] for p in d_plays if p.get("yards_gained") is not None]
+        d_tot = len(d_plays)
+        rp_d = len(d_runs) + len(d_passes) or d_tot
+        downs_summary[f"down_{d}"] = {
+            "down": d,
+            "total_plays": d_tot,
+            "run_count": len(d_runs),
+            "pass_count": len(d_passes),
+            "run_pct": round((len(d_runs) / rp_d) * 100.0, 1) if rp_d > 0 else 0.0,
+            "pass_pct": round((len(d_passes) / rp_d) * 100.0, 1) if rp_d > 0 else 0.0,
+            "avg_gain": round(sum(d_gains) / len(d_gains), 1) if d_gains else 0.0,
+        }
+
+    # Tendencies by Distance (Short: 1-3, Medium: 4-7, Long: 8+)
+    def dist_stats(min_d, max_d, label):
+        sub = [p for p in plays if p.get("distance") is not None and min_d <= p["distance"] <= max_d]
+        r_sub = [p for p in sub if p.get("play_type") == "run"]
+        p_sub = [p for p in sub if p.get("play_type") == "pass"]
+        g_sub = [p["yards_gained"] for p in sub if p.get("yards_gained") is not None]
+        tot = len(sub)
+        rp = len(r_sub) + len(p_sub) or tot
+        return {
+            "label": label,
+            "total_plays": tot,
+            "run_count": len(r_sub),
+            "pass_count": len(p_sub),
+            "run_pct": round((len(r_sub) / rp) * 100.0, 1) if rp > 0 else 0.0,
+            "pass_pct": round((len(p_sub) / rp) * 100.0, 1) if rp > 0 else 0.0,
+            "avg_gain": round(sum(g_sub) / len(g_sub), 1) if g_sub else 0.0,
+        }
+
+    distance_summary = {
+        "short_1_3": dist_stats(1, 3, "Short (1-3 yds)"),
+        "medium_4_7": dist_stats(4, 7, "Medium (4-7 yds)"),
+        "long_8_plus": dist_stats(8, 99, "Long (8+ yds)"),
+    }
+
+    # Field Zones (Backed up <= 20, Open field 21-79, Red zone >= 80)
+    def zone_stats(min_y, max_y, label):
+        sub = [p for p in plays if p.get("yardline") is not None and min_y <= p["yardline"] <= max_y]
+        r_sub = [p for p in sub if p.get("play_type") == "run"]
+        p_sub = [p for p in sub if p.get("play_type") == "pass"]
+        g_sub = [p["yards_gained"] for p in sub if p.get("yards_gained") is not None]
+        tot = len(sub)
+        rp = len(r_sub) + len(p_sub) or tot
+        return {
+            "zone": label,
+            "total_plays": tot,
+            "run_count": len(r_sub),
+            "pass_count": len(p_sub),
+            "run_pct": round((len(r_sub) / rp) * 100.0, 1) if rp > 0 else 0.0,
+            "pass_pct": round((len(p_sub) / rp) * 100.0, 1) if rp > 0 else 0.0,
+            "avg_gain": round(sum(g_sub) / len(g_sub), 1) if g_sub else 0.0,
+        }
+
+    zone_summary = {
+        "backed_up": zone_stats(0, 20, "Backed Up (Own 1-20)"),
+        "open_field": zone_stats(21, 79, "Open Field (Own 21 - Opp 21)"),
+        "red_zone": zone_stats(80, 100, "Red Zone (Inside Opp 20)"),
+    }
+
+    # Stuffs (runs <= 0 yds)
+    stuffs = [p for p in runs if p.get("yards_gained") is not None and p["yards_gained"] <= 0]
+    stuff_rate = round((len(stuffs) / len(runs)) * 100.0, 1) if runs else 0.0
+
+    return {
+        "team": team_name,
+        "game_id": game_id or "ALL",
+        "total_plays": total_plays,
+        "run_pass_ratio": {
+            "run_count": run_count,
+            "pass_count": pass_count,
+            "other_count": len(other_plays),
+            "run_pct": run_pct,
+            "pass_pct": pass_pct,
+        },
+        "yards_metrics": {
+            "avg_gain_per_play": avg_gain,
+            "avg_rush_gain": avg_rush_gain,
+            "avg_pass_gain": avg_pass_gain,
+            "total_yards": sum(gains),
+            "total_rush_yards": sum(rush_gains),
+            "total_pass_yards": sum(pass_gains),
+            "stuff_count": len(stuffs),
+            "stuff_rate_pct": stuff_rate,
+        },
+        "downs_tendencies": downs_summary,
+        "distance_tendencies": distance_summary,
+        "zone_tendencies": zone_summary,
+        "metrics_status": {
+            "success": "undefined",
+            "explosive_pass": "undefined",
+            "explosive_run": "undefined",
+            "note": "Success, explosive pass, and explosive run definitions are left undefined until user specifies custom formulas.",
+        },
+        "plays": plays,
     }
 
 

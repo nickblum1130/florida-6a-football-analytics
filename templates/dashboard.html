@@ -506,6 +506,7 @@
     <button class="tab-btn" onclick="switchTab('matchup')">⚔️ Matchup Predictor</button>
     <button class="tab-btn" onclick="switchTab('teams')">📋 Team Explorer & Rosters</button>
     <button class="tab-btn" onclick="switchTab('leaders')">🌟 State Leaderboards</button>
+    <button class="tab-btn" onclick="switchTab('scouting')">🔍 Opponent & Self-Scouting</button>
     <button class="tab-btn" onclick="switchTab('upload')">📥 Film & Play-by-Play</button>
   </div>
 
@@ -719,7 +720,43 @@
       </div>
     </div>
 
-    <!-- TAB 5: FILM & PLAY-BY-PLAY -->
+    <!-- TAB 5: OPPONENT & SELF-SCOUTING TENDENCIES -->
+    <div id="tab-scouting" class="tab-content">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">🔍 Football Film Scouting & Tendencies Engine</div>
+            <div class="card-desc">Evaluate opponent tendencies and run self-scouts using ingested Hudl play-by-play film data.</div>
+          </div>
+          <div class="controls-row">
+            <div style="display:flex; background:#090e19; border:1px solid var(--border); border-radius:6px; padding:2px;">
+              <button id="scoutModeOpponent" class="subtab-btn active" onclick="setScoutMode('opponent')">🎯 Opponent Scout</button>
+              <button id="scoutModeSelf" class="subtab-btn" onclick="setScoutMode('self')">🛡️ Self-Scout (Our Team)</button>
+            </div>
+            <select id="scoutTeamSelect" class="select-input" onchange="onScoutTeamChanged()"></select>
+            <select id="scoutGameSelect" class="select-input" onchange="loadScoutingReport()">
+              <option value="ALL">All Ingested Games</option>
+            </select>
+            <button class="btn btn-secondary" onclick="loadScoutingReport()">🔄 Analyze</button>
+          </div>
+        </div>
+
+        <!-- Coach Metrics Definition Status Bar -->
+        <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; background:#090e19; border:1px solid var(--border); border-radius:8px; padding:12px 16px; margin-bottom:20px;">
+          <div style="font-size:12px; font-weight:700; color:#fff; text-transform:uppercase; letter-spacing:0.5px;">Custom Metrics Status:</div>
+          <span class="badge" style="background:rgba(148, 163, 184, 0.15); color:#94a3b8; border:1px solid var(--border);">⚡ Success: <strong>UNDEFINED (NULL)</strong></span>
+          <span class="badge" style="background:rgba(148, 163, 184, 0.15); color:#94a3b8; border:1px solid var(--border);">🚀 Explosive Pass: <strong>UNDEFINED (NULL)</strong></span>
+          <span class="badge" style="background:rgba(148, 163, 184, 0.15); color:#94a3b8; border:1px solid var(--border);">🏃 Explosive Run: <strong>UNDEFINED (NULL)</strong></span>
+          <span style="font-size:11px; color:var(--text-muted); margin-left:auto;">(Thresholds intentionally left undefined until specified by coaches)</span>
+        </div>
+
+        <div id="scoutingReportView">
+          <div class="empty-state"><div class="spinner"></div> Select a team to generate scouting report...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 6: FILM & PLAY-BY-PLAY -->
     <div id="tab-upload" class="tab-content">
       <div style="display:grid; grid-template-columns: 1fr 1.4fr; gap:20px;">
         <!-- Upload Card -->
@@ -836,6 +873,9 @@
       }
       if (tabId === "leaders") {
         loadLeaderboard();
+      }
+      if (tabId === "scouting") {
+        loadScoutingTeams();
       }
     }
 
@@ -1351,6 +1391,320 @@
       } catch (err) {
         tbody.innerHTML = `<tr><td colspan="8" class="empty-state" style="color:var(--accent-red);">${err.message}</td></tr>`;
       }
+    }
+
+    // --- TAB 5: SCOUTING & TENDENCIES JAVASCRIPT ---
+    let currentScoutMode = 'opponent';
+    let scoutPlaysList = [];
+
+    function setScoutMode(mode) {
+      currentScoutMode = mode;
+      document.getElementById("scoutModeOpponent").className = mode === 'opponent' ? 'subtab-btn active' : 'subtab-btn';
+      document.getElementById("scoutModeSelf").className = mode === 'self' ? 'subtab-btn active' : 'subtab-btn';
+
+      const select = document.getElementById("scoutTeamSelect");
+      if (mode === 'self') {
+        const options = Array.from(select.options);
+        const fpc = options.find(o => o.value.toLowerCase().includes("flagler"));
+        if (fpc) select.value = fpc.value;
+      } else {
+        const options = Array.from(select.options);
+        const opp = options.find(o => !o.value.toLowerCase().includes("flagler"));
+        if (opp) select.value = opp.value;
+      }
+      onScoutTeamChanged();
+    }
+
+    async function loadScoutingTeams() {
+      const select = document.getElementById("scoutTeamSelect");
+      if (select.children.length > 0) {
+        onScoutTeamChanged();
+        return;
+      }
+
+      try {
+        const res = await fetch(`/api/scouting/teams?passkey=${encodeURIComponent(currentPasskey)}`, {
+          headers: getAuthHeaders()
+        });
+        const data = await res.json();
+        const teams = data.teams || [];
+
+        if (teams.length > 0) {
+          select.innerHTML = teams.map(t => `<option value="${escapeHtml(t.team)}">${escapeHtml(t.team)} (${t.play_count} plays)</option>`).join("");
+        } else {
+          const sorted = [...allRankings].sort((a,b) => a.school_name.localeCompare(b.school_name));
+          select.innerHTML = sorted.map(t => `<option value="${escapeHtml(t.school_name)}">${escapeHtml(t.school_name)}</option>`).join("");
+          const fpc = sorted.find(t => t.school_name.toLowerCase().includes("flagler"));
+          if (fpc) select.value = fpc.school_name;
+        }
+        onScoutTeamChanged();
+      } catch (err) {
+        console.error("Failed to load scout teams", err);
+      }
+    }
+
+    async function onScoutTeamChanged() {
+      const team = document.getElementById("scoutTeamSelect").value;
+      const gameSelect = document.getElementById("scoutGameSelect");
+      gameSelect.innerHTML = `<option value="ALL">All Ingested Games</option>`;
+
+      try {
+        const res = await fetch(`/api/play-by-play/games/list?team=${encodeURIComponent(team)}&passkey=${encodeURIComponent(currentPasskey)}`, {
+          headers: getAuthHeaders()
+        });
+        const data = await res.json();
+        const games = data.games || [];
+        games.forEach(g => {
+          gameSelect.innerHTML += `<option value="${escapeHtml(g.game_id)}">${escapeHtml(g.game_id)} (${g.play_count} plays)</option>`;
+        });
+      } catch (err) {
+        console.error("Failed to fetch games list", err);
+      }
+
+      loadScoutingReport();
+    }
+
+    async function loadScoutingReport() {
+      const team = document.getElementById("scoutTeamSelect").value;
+      const gameId = document.getElementById("scoutGameSelect").value;
+      const container = document.getElementById("scoutingReportView");
+
+      if (!team) return;
+      container.innerHTML = `<div class="empty-state"><div class="spinner"></div> Generating tendency & scouting analysis for ${escapeHtml(team)}...</div>`;
+
+      try {
+        const res = await fetch(`/api/scouting/report/${encodeURIComponent(team)}?game_id=${encodeURIComponent(gameId)}&passkey=${encodeURIComponent(currentPasskey)}`, {
+          headers: getAuthHeaders()
+        });
+        const data = await res.json();
+        renderScoutingReport(data);
+      } catch (err) {
+        container.innerHTML = `<div class="empty-state" style="color:var(--accent-red);">Failed to load scouting report: ${err.message}</div>`;
+      }
+    }
+
+    function renderScoutingReport(data) {
+      const container = document.getElementById("scoutingReportView");
+      if (data.total_plays === 0) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <div style="font-size:36px; margin-bottom:12px;">🎬</div>
+            <div style="font-size:16px; font-weight:700; color:#fff; margin-bottom:6px;">No Play-by-Play Film Ingested Yet for "${escapeHtml(data.team)}"</div>
+            <p style="color:var(--text-muted); font-size:13px; max-width:480px; margin:0 auto 18px;">
+              To scout this team's down-and-distance tendencies, run-to-pass ratios, and yards-per-play metrics, upload their Hudl play-by-play CSV in the Film tab!
+            </p>
+            <button class="btn" onclick="switchTab('upload')">📥 Go to Film Upload Tab</button>
+          </div>
+        `;
+        return;
+      }
+
+      scoutPlaysList = data.plays || [];
+      const rp = data.run_pass_ratio;
+      const ym = data.yards_metrics;
+      const dt = data.downs_tendencies;
+      const dist = data.distance_tendencies;
+      const zt = data.zone_tendencies;
+
+      container.innerHTML = `
+        <!-- Top Metrics Cards -->
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:14px; margin-bottom:20px;">
+          <div style="background:#090e19; border:1px solid var(--border); border-radius:10px; padding:16px;">
+            <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase;">Evaluated Snaps</div>
+            <div style="font-size:26px; font-weight:800; color:#fff;">${data.total_plays} <span style="font-size:12px; color:var(--accent-blue);">plays</span></div>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">Game: ${escapeHtml(data.game_id)}</div>
+          </div>
+
+          <div style="background:#090e19; border:1px solid var(--border); border-radius:10px; padding:16px;">
+            <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase;">Run / Pass Tendency</div>
+            <div style="font-size:20px; font-weight:800; color:var(--accent-gold); margin-bottom:6px;">
+              ${rp.run_pct}% Run <span style="color:var(--text-muted); font-size:13px;">/</span> ${rp.pass_pct}% Pass
+            </div>
+            <div style="height:8px; background:rgba(56, 189, 248, 0.2); border-radius:4px; overflow:hidden; display:flex;">
+              <div style="width:${rp.run_pct}%; background:var(--accent-gold);"></div>
+              <div style="width:${rp.pass_pct}%; background:var(--accent-blue);"></div>
+            </div>
+            <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted); margin-top:4px;">
+              <span>${rp.run_count} runs</span>
+              <span>${rp.pass_count} passes</span>
+            </div>
+          </div>
+
+          <div style="background:#090e19; border:1px solid var(--border); border-radius:10px; padding:16px;">
+            <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase;">Yards Per Play (YPP)</div>
+            <div style="font-size:26px; font-weight:800; color:var(--accent-green);">${ym.avg_gain_per_play} <span style="font-size:12px;">yds</span></div>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">
+              Rush: <strong>${ym.avg_rush_gain}</strong> yds &bull; Pass: <strong>${ym.avg_pass_gain}</strong> yds
+            </div>
+          </div>
+
+          <div style="background:#090e19; border:1px solid var(--border); border-radius:10px; padding:16px;">
+            <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase;">Run Stuff Rate (<=0 Yds)</div>
+            <div style="font-size:26px; font-weight:800; color:${ym.stuff_rate_pct > 25 ? 'var(--accent-red)' : 'var(--accent-green)'};">
+              ${ym.stuff_rate_pct}%
+            </div>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">${ym.stuff_count} run plays stopped at/behind line</div>
+          </div>
+        </div>
+
+        <!-- Tendencies Grids -->
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap:18px; margin-bottom:24px;">
+          <!-- Down Breakdown -->
+          <div style="background:#090e19; border:1px solid var(--border); border-radius:10px; padding:16px;">
+            <div style="font-size:14px; font-weight:700; color:#fff; margin-bottom:12px;">📊 Tendency by Down</div>
+            <table style="width:100%; font-size:12px;">
+              <thead>
+                <tr><th>Down</th><th>Plays</th><th>Run %</th><th>Pass %</th><th>Avg Gain</th></tr>
+              </thead>
+              <tbody>
+                ${[1,2,3,4].map(d => {
+                  const s = dt['down_' + d];
+                  return `
+                    <tr>
+                      <td><strong>${d}${d===1?'st':d===2?'nd':d===3?'rd':'th'} Down</strong></td>
+                      <td>${s.total_plays}</td>
+                      <td><span style="color:var(--accent-gold); font-weight:600;">${s.run_pct}%</span></td>
+                      <td><span style="color:var(--accent-blue); font-weight:600;">${s.pass_pct}%</span></td>
+                      <td><strong>${s.avg_gain} yds</strong></td>
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Distance Breakdown -->
+          <div style="background:#090e19; border:1px solid var(--border); border-radius:10px; padding:16px;">
+            <div style="font-size:14px; font-weight:700; color:#fff; margin-bottom:12px;">🎯 Tendency by Distance</div>
+            <table style="width:100%; font-size:12px;">
+              <thead>
+                <tr><th>Situation</th><th>Plays</th><th>Run %</th><th>Pass %</th><th>Avg Gain</th></tr>
+              </thead>
+              <tbody>
+                ${Object.values(dist).map(s => `
+                  <tr>
+                    <td><strong>${escapeHtml(s.label)}</strong></td>
+                    <td>${s.total_plays}</td>
+                    <td><span style="color:var(--accent-gold); font-weight:600;">${s.run_pct}%</span></td>
+                    <td><span style="color:var(--accent-blue); font-weight:600;">${s.pass_pct}%</span></td>
+                    <td><strong>${s.avg_gain} yds</strong></td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Field Zone Breakdown -->
+          <div style="background:#090e19; border:1px solid var(--border); border-radius:10px; padding:16px;">
+            <div style="font-size:14px; font-weight:700; color:#fff; margin-bottom:12px;">📍 Tendency by Field Zone</div>
+            <table style="width:100%; font-size:12px;">
+              <thead>
+                <tr><th>Zone</th><th>Plays</th><th>Run %</th><th>Pass %</th><th>Avg Gain</th></tr>
+              </thead>
+              <tbody>
+                ${Object.values(zt).map(s => `
+                  <tr>
+                    <td><strong>${escapeHtml(s.zone)}</strong></td>
+                    <td>${s.total_plays}</td>
+                    <td><span style="color:var(--accent-gold); font-weight:600;">${s.run_pct}%</span></td>
+                    <td><span style="color:var(--accent-blue); font-weight:600;">${s.pass_pct}%</span></td>
+                    <td><strong>${s.avg_gain} yds</strong></td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Snap-by-Snap Film Log Explorer -->
+        <div style="background:#090e19; border:1px solid var(--border); border-radius:10px; padding:16px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:10px;">
+            <div>
+              <div style="font-size:15px; font-weight:700; color:#fff;">🎬 Situational Film Snaps</div>
+              <div style="font-size:12px; color:var(--text-muted);">Inspect individual play logs and situational metrics.</div>
+            </div>
+
+            <!-- Play Filters -->
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <select id="scoutFilterDown" class="select-input" style="padding:6px 10px; font-size:12px;" onchange="applyScoutFilters()">
+                <option value="all">All Downs</option>
+                <option value="1">1st Down Only</option>
+                <option value="2">2nd Down Only</option>
+                <option value="3">3rd Down Only</option>
+                <option value="4">4th Down Only</option>
+              </select>
+
+              <select id="scoutFilterType" class="select-input" style="padding:6px 10px; font-size:12px;" onchange="applyScoutFilters()">
+                <option value="all">All Play Types</option>
+                <option value="run">Runs Only</option>
+                <option value="pass">Passes Only</option>
+              </select>
+
+              <input type="text" id="scoutSearchDesc" class="search-input" style="min-width:180px; padding:6px 10px; font-size:12px;" placeholder="Search description..." oninput="applyScoutFilters()">
+            </div>
+          </div>
+
+          <div class="table-container" style="max-height: 440px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Play Index Code</th>
+                  <th>Situation</th>
+                  <th>Field Pos</th>
+                  <th>Type</th>
+                  <th>Gain</th>
+                  <th>Success</th>
+                  <th>Explosive Pass</th>
+                  <th>Explosive Run</th>
+                  <th>Description</th>
+                </tr>
+              </thead>
+              <tbody id="scoutPlaysTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      `;
+
+      applyScoutFilters();
+    }
+
+    function applyScoutFilters() {
+      const downVal = document.getElementById("scoutFilterDown") ? document.getElementById("scoutFilterDown").value : "all";
+      const typeVal = document.getElementById("scoutFilterType") ? document.getElementById("scoutFilterType").value : "all";
+      const query = document.getElementById("scoutSearchDesc") ? document.getElementById("scoutSearchDesc").value.toLowerCase().trim() : "";
+
+      const filtered = scoutPlaysList.filter(p => {
+        if (downVal !== "all" && String(p.down) !== downVal) return false;
+        if (typeVal !== "all" && String(p.play_type).toLowerCase() !== typeVal) return false;
+        if (query && !(p.description && p.description.toLowerCase().includes(query))) return false;
+        return true;
+      });
+
+      renderScoutPlaysTable(filtered);
+    }
+
+    function renderScoutPlaysTable(plays) {
+      const tbody = document.getElementById("scoutPlaysTableBody");
+      if (!tbody) return;
+
+      if (plays.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="9" class="empty-state">No plays match the selected filters.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = plays.map(p => `
+        <tr>
+          <td><span class="badge badge-blue"><code>${escapeHtml(p.play_code || '#' + (p.play_id || ''))}</code></span></td>
+          <td><strong>${p.down != null ? p.down + ' & ' + (p.distance != null ? p.distance : '') : "-"}</strong></td>
+          <td>${p.yardline != null ? p.yardline : "-"}</td>
+          <td><span class="badge ${p.play_type === 'run' ? 'badge-gold' : 'badge-blue'}">${p.play_type ? p.play_type.toUpperCase() : "-"}</span></td>
+          <td><strong style="color:${(p.yards_gained || 0) >= 0 ? 'var(--accent-green)' : 'var(--accent-red)'};">${p.yards_gained != null ? (p.yards_gained > 0 ? '+' : '') + p.yards_gained : "-"}</strong></td>
+          <td><span class="badge" style="background:rgba(148,163,184,0.1); color:#94a3b8; font-size:10px;">Undefined (NULL)</span></td>
+          <td><span class="badge" style="background:rgba(148,163,184,0.1); color:#94a3b8; font-size:10px;">Undefined (NULL)</span></td>
+          <td><span class="badge" style="background:rgba(148,163,184,0.1); color:#94a3b8; font-size:10px;">Undefined (NULL)</span></td>
+          <td style="font-size:12px; color:#cbd5e1;">${escapeHtml(p.description || "-")}</td>
+        </tr>
+      `).join("");
     }
 
     function escapeHtml(str) {

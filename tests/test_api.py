@@ -97,6 +97,27 @@ O,1,2,5,40,Pass,12,Pass complete to #84 for first down
     print("✓ Automatic Game & Play ID indexing passed")
 
 
+def test_scouting_report():
+    # Test scouting report endpoint
+    r = client.get(f"/api/scouting/report/Flagler?passkey={API_PASSKEY}")
+    assert r.status_code == 200
+    data = r.json()
+    assert "metrics_status" in data
+    assert data["metrics_status"]["success"] == "undefined"
+    assert data["metrics_status"]["explosive_pass"] == "undefined"
+    assert data["metrics_status"]["explosive_run"] == "undefined"
+    assert "run_pass_ratio" in data
+    assert "downs_tendencies" in data
+    assert "distance_tendencies" in data
+    assert "zone_tendencies" in data
+
+    # Test scouting teams list
+    r_teams = client.get(f"/api/scouting/teams?passkey={API_PASSKEY}")
+    assert r_teams.status_code == 200
+    assert "teams" in r_teams.json()
+    print("✓ Opponent and self-scouting report with undefined metrics passed")
+
+
 if __name__ == "__main__":
     print(f"Running API Tests with Passkey: {API_PASSKEY} ...")
     test_root()
@@ -107,4 +128,5 @@ if __name__ == "__main__":
     test_upload_page()
     test_dashboard()
     test_play_by_play_auto_indexing()
+    test_scouting_report()
     print("\nAll tests passed successfully! ✨")
