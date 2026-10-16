@@ -1,10 +1,13 @@
+import datetime
 from io import StringIO
 import json
 import os
+import re
 import shutil
 import sqlite3
 import sys
 from typing import Optional
+import uuid
 from bs4 import BeautifulSoup
 from fastapi import (
     APIRouter,
@@ -557,7 +560,60 @@ def get_matchup_comparison(team1: str, team2: str):
     }
 
 
-# --- PLAY-BY-PLAY UPLOAD & INGESTION ---
+# --- PLAY-BY-PLAY UPLOAD, INDEXING & INGESTION ---
+def clean_identifier(name: Optional[str]) -> str:
+    """Sanitizes names into uppercase alphanumeric indexable keys."""
+    if not name:
+        return ""
+    cleaned = re.sub(r"[^A-Za-z0-9]+", "_", name.strip()).strip("_").upper()
+    return cleaned
+
+
+def generate_game_id(
+    df: pd.DataFrame,
+    team: str,
+    opponent: Optional[str] = None,
+    provided_game_id: Optional[str] = None,
+) -> str:
+    """
+    Generates an indexable, unique game_id if not already provided.
+    Checks CSV for existing GAME_ID or DATE columns; falls back to Team+Opponent+Timestamp+UUID.
+    """
+    if provided_game_id and provided_game_id.strip():
+        return clean_identifier(provided_game_id)
+
+    col_map = {col.strip().upper(): col for col in df.columns}
+
+    # 1. Check for game id in CSV columns
+    for candidate in ["GAME_ID", "GAME ID", "GAME_TAG", "GAME", "EVENT_ID", "CONTEST_ID"]:
+        if candidate in col_map:
+            val = df[col_map[candidate]].dropna()
+            if not val.empty and str(val.iloc[0]).strip():
+                return clean_identifier(str(val.iloc[0]))
+
+    # 2. Extract date if present in CSV
+    date_str = ""
+    for candidate in ["GAME DATE", "GAME_DATE", "DATE", "PLAY DATE", "CONTEST_DATE"]:
+        if candidate in col_map:
+            val = df[col_map[candidate]].dropna()
+            if not val.empty and str(val.iloc[0]).strip():
+                raw_digits = re.sub(r"[^0-9]", "", str(val.iloc[0]))
+                if len(raw_digits) >= 6:
+                    date_str = raw_digits[:8]
+                    break
+
+    if not date_str:
+        date_str = datetime.datetime.now().strftime("%Y%m%d")
+
+    team_clean = clean_identifier(team) or "TEAM"
+    opp_clean = clean_identifier(opponent) if opponent else None
+    uid = uuid.uuid4().hex[:6].upper()
+
+    if opp_clean:
+        return f"GAME_{team_clean}_VS_{opp_clean}_{date_str}_{uid}"
+    return f"GAME_{team_clean}_{date_str}_{uid}"
+
+
 @api_router.post("/play-by-play/upload")
 async def upload_play_by_play(
     file: UploadFile = File(...),
@@ -567,6 +623,7 @@ async def upload_play_by_play(
 ):
     """
     Uploads a Hudl play-by-play CSV into SQLite.
+    Automatically generates unique, indexable game_id and play_code if missing.
     NOTE: 'is_success' is left UNDEFINED (NULL) per instructions until formula is specified.
     """
     if not file.filename.endswith(".csv"):
@@ -600,11 +657,24 @@ async def upload_play_by_play(
     ydl_series = get_val(["YARD LN", "YARDLINE", "YARD_LINE", "YD LN"])
     desc_series = get_val(["RESULT", "PLAY", "PLAY DESCRIPTION", "DESCRIPTION", "COMMENTS"])
 
+    # Auto-generate or extract indexable Game ID
+    final_game_id = generate_game_id(df, team, opponent, game_id)
+
+    # Detect existing play number column if available in CSV
+    play_num_col = None
+    for candidate in [
+        "PLAY #", "PLAY_NUM", "PLAY NUMBER", "PLAY NO", "PLAY_NO",
+        "SNAP #", "SNAP", "CLIP #", "CLIP NUMBER", "PLAY_ID", "PLAY ID",
+    ]:
+        if candidate in inv_map:
+            play_num_col = inv_map[candidate]
+            break
+
     conn = get_db_connection()
     cursor = conn.cursor()
     inserted_count = 0
 
-    for _, row in df.iterrows():
+    for idx, (_, row) in enumerate(df.iterrows()):
         d = int(row[down_series.name]) if down_series is not None and pd.notna(row[down_series.name]) else None
         dist = int(row[dist_series.name]) if dist_series is not None and pd.notna(row[dist_series.name]) else None
         gain = int(row[gain_series.name]) if gain_series is not None and pd.notna(row[gain_series.name]) else None
@@ -613,17 +683,29 @@ async def upload_play_by_play(
         ydl = int(row[ydl_series.name]) if ydl_series is not None and pd.notna(row[ydl_series.name]) else None
         desc = str(row[desc_series.name]).strip() if desc_series is not None and pd.notna(row[desc_series.name]) else None
 
+        # Determine play number & indexable play code
+        p_num = None
+        if play_num_col is not None and pd.notna(row[play_num_col]):
+            try:
+                p_num = int(float(str(row[play_num_col]).strip()))
+            except (ValueError, TypeError):
+                p_num = idx + 1
+        else:
+            p_num = idx + 1
+
+        play_code = f"{final_game_id}_P{p_num:03d}"
         raw_json = json.dumps(row.dropna().to_dict())
 
         cursor.execute(
             """
             INSERT INTO play_by_play (
                 game_id, team, opponent, quarter, down, distance, yardline,
-                play_type, yards_gained, is_success, raw_play_data, description
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+                play_type, yards_gained, is_success, raw_play_data, description,
+                play_number, play_code
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)
             """,
             (
-                game_id or "UPLOADED_GAME",
+                final_game_id,
                 team,
                 opponent or "OPPONENT",
                 qtr,
@@ -634,6 +716,8 @@ async def upload_play_by_play(
                 gain,
                 raw_json,
                 desc,
+                p_num,
+                play_code,
             ),
         )
         inserted_count += 1
@@ -643,33 +727,117 @@ async def upload_play_by_play(
 
     return {
         "status": "success",
+        "game_id": final_game_id,
         "team": team,
         "opponent": opponent,
         "plays_uploaded": inserted_count,
-        "message": "Play-by-play successfully ingested. Success metric left undefined (NULL).",
+        "sample_play_code": f"{final_game_id}_P001" if inserted_count > 0 else None,
+        "message": (
+            f"Successfully indexed {inserted_count} plays with Game ID '{final_game_id}' "
+            f"and play codes (e.g. '{final_game_id}_P001'). Success metric left undefined (NULL)."
+        ),
     }
 
 
-@api_router.get("/play-by-play/{team_name}")
-def get_team_plays(team_name: str, limit: int = 100):
-    """Retrieves uploaded play-by-play records for a team."""
+@api_router.get("/play-by-play/games/list")
+def list_ingested_games(team: Optional[str] = None):
+    """Lists all unique game IDs and play counts in the database for indexing and retrieval."""
     conn = get_db_connection()
-    rows = conn.execute(
-        """
-        SELECT play_id, game_id, team, opponent, quarter, down, distance,
-               yardline, play_type, yards_gained, is_success, description, created_at
-        FROM play_by_play
-        WHERE LOWER(team) LIKE ?
-        ORDER BY play_id ASC
-        LIMIT ?;
-        """,
-        (f"%{team_name.strip().lower()}%", limit),
-    ).fetchall()
+    if team and team.strip():
+        rows = conn.execute(
+            """
+            SELECT game_id, team, opponent, COUNT(*) AS play_count, MIN(created_at) AS ingested_at
+            FROM play_by_play
+            WHERE LOWER(team) LIKE ?
+            GROUP BY game_id, team, opponent
+            ORDER BY ingested_at DESC;
+            """,
+            (f"%{team.strip().lower()}%",),
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            """
+            SELECT game_id, team, opponent, COUNT(*) AS play_count, MIN(created_at) AS ingested_at
+            FROM play_by_play
+            GROUP BY game_id, team, opponent
+            ORDER BY ingested_at DESC;
+            """
+        ).fetchall()
+    conn.close()
+    return {"total_games": len(rows), "games": [dict(r) for r in rows]}
+
+
+@api_router.get("/play-by-play/play/{play_identifier}")
+def get_single_play(play_identifier: str):
+    """Look up a specific play by its unique play_code (e.g. GAME_FPC_P001) or numeric play_id."""
+    conn = get_db_connection()
+    if play_identifier.isdigit():
+        row = conn.execute(
+            """
+            SELECT play_id, play_code, play_number, game_id, team, opponent, quarter, down, distance,
+                   yardline, play_type, yards_gained, is_success, description, raw_play_data, created_at
+            FROM play_by_play
+            WHERE play_id = ? OR play_code = ?;
+            """,
+            (int(play_identifier), play_identifier),
+        ).fetchone()
+    else:
+        row = conn.execute(
+            """
+            SELECT play_id, play_code, play_number, game_id, team, opponent, quarter, down, distance,
+                   yardline, play_type, yards_gained, is_success, description, raw_play_data, created_at
+            FROM play_by_play
+            WHERE play_code = ? OR LOWER(play_code) = ?;
+            """,
+            (play_identifier, play_identifier.lower()),
+        ).fetchone()
+    conn.close()
+
+    if not row:
+        raise HTTPException(status_code=404, detail=f"Play '{play_identifier}' not found.")
+    play_dict = dict(row)
+    if play_dict.get("raw_play_data"):
+        try:
+            play_dict["raw_play_data"] = json.loads(play_dict["raw_play_data"])
+        except Exception:
+            pass
+    return {"play": play_dict}
+
+
+@api_router.get("/play-by-play/{team_name}")
+def get_team_plays(team_name: str, game_id: Optional[str] = None, limit: int = 100):
+    """Retrieves uploaded play-by-play records for a team, with optional game_id filter."""
+    conn = get_db_connection()
+    if game_id and game_id.strip():
+        rows = conn.execute(
+            """
+            SELECT play_id, play_code, play_number, game_id, team, opponent, quarter, down, distance,
+                   yardline, play_type, yards_gained, is_success, description, created_at
+            FROM play_by_play
+            WHERE LOWER(team) LIKE ? AND (game_id = ? OR LOWER(game_id) LIKE ?)
+            ORDER BY play_number ASC, play_id ASC
+            LIMIT ?;
+            """,
+            (f"%{team_name.strip().lower()}%", game_id.strip(), f"%{game_id.strip().lower()}%", limit),
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            """
+            SELECT play_id, play_code, play_number, game_id, team, opponent, quarter, down, distance,
+                   yardline, play_type, yards_gained, is_success, description, created_at
+            FROM play_by_play
+            WHERE LOWER(team) LIKE ?
+            ORDER BY play_number ASC, play_id ASC
+            LIMIT ?;
+            """,
+            (f"%{team_name.strip().lower()}%", limit),
+        ).fetchall()
     plays = [dict(r) for r in rows]
     conn.close()
 
     return {
         "team": team_name,
+        "game_id": game_id,
         "count": len(plays),
         "plays": plays,
         "success_metric_status": "undefined",
@@ -764,7 +932,7 @@ def upload_page():
             const data = await resp.json();
             if (resp.ok) {{
               resDiv.className = 'success';
-              resDiv.innerHTML = `<strong>Success!</strong> Ingested <strong>${{data.plays_uploaded}}</strong> plays for ${{data.team}}.<br><a href="/api/play-by-play/${{encodeURIComponent(data.team)}}?passkey=${{encodeURIComponent(passkey)}}" target="_blank" style="color:#6ee7b7; text-decoration:underline;">View Ingested Plays</a>`;
+              resDiv.innerHTML = `<strong>Success!</strong> Ingested & indexed <strong>${{data.plays_uploaded}}</strong> plays for ${{data.team}}.<br>🏷️ <strong>Game ID:</strong> <code>${{data.game_id}}</code><br>🔢 <strong>Sample Play Code:</strong> <code>${{data.sample_play_code || ''}}</code><br><br><a href="/api/play-by-play/${{encodeURIComponent(data.team)}}?passkey=${{encodeURIComponent(passkey)}}" target="_blank" style="color:#6ee7b7; text-decoration:underline;">View Ingested Plays API</a> &bull; <a href="/dashboard" style="color:#38bdf8; text-decoration:underline; margin-left:8px;">Open Dashboard</a>`;
               resDiv.style.display = 'block';
               document.getElementById('file').value = '';
             }} else {{

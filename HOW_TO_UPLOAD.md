@@ -31,7 +31,8 @@ flagler-palm-coast-1974
 ### Step 3: Fill in Game Details & Choose Your File
 1. **Team Name**: Defaults to `Flagler Palm Coast`.
 2. **Opponent Name** *(Optional)*: Enter who FPC played (e.g. `Matanzas`, `Tocoi Creek`, `DeLand`).
-3. **Game ID** *(Optional)*: Enter a tag like `2026_WK1_FPC_MAT`.
+3. **Game ID** *(Optional)*: Leave blank or enter a custom tag (e.g. `2026_WK1_FPC_MAT`).
+   - ⚡ **Automatic Indexing**: If left blank, the system automatically detects dates or generates an indexable Game ID (e.g. `GAME_FLAGLER_PALM_COAST_VS_MATANZAS_20261015_A4B2`) and assigns structured play codes (e.g. `..._P001`, `..._P002`) to each snap!
 4. **Select CSV File**: Click **Choose File** (or **Browse**) and select your `.csv` file from your computer.
 
 ---
@@ -40,8 +41,8 @@ flagler-palm-coast-1974
 Click **"Upload & Ingest Snaps"**.
 
 - The system will process every play in 1–2 seconds.
-- You will see a green **"Success!"** message telling you how many plays were saved.
-- A direct link will appear to review the uploaded plays.
+- You will see a green **"Success!"** message with the **Game ID** and sample **Play Index Code**.
+- A direct link will appear to review the uploaded plays in the dashboard or API.
 
 ---
 

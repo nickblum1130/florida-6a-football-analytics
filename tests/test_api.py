@@ -64,6 +64,39 @@ def test_dashboard():
     print("✓ Interactive scouting dashboard UI passed")
 
 
+def test_play_by_play_auto_indexing():
+    csv_content = """ODK,QTR,DOWN,DISTANCE,YARD_LINE,PLAY_TYPE,GAIN,DESCRIPTION
+O,1,1,10,35,Run,5,Rush up the middle by #22
+O,1,2,5,40,Pass,12,Pass complete to #84 for first down
+"""
+    files = {"file": ("hudl_export.csv", csv_content, "text/csv")}
+    data = {"team": "Flagler Palm Coast", "opponent": "Tocoi Creek"}
+    r = client.post(f"/api/play-by-play/upload?passkey={API_PASSKEY}", files=files, data=data)
+    assert r.status_code == 200
+    res = r.json()
+    assert res["plays_uploaded"] == 2
+    assert "game_id" in res
+    assert res["game_id"].startswith("GAME_FLAGLER_PALM_COAST_VS_TOCOI_CREEK")
+    assert "sample_play_code" in res
+    assert "_P001" in res["sample_play_code"]
+
+    # Verify retrieval with indexing
+    r_get = client.get(f"/api/play-by-play/Flagler?game_id={res['game_id']}&passkey={API_PASSKEY}")
+    assert r_get.status_code == 200
+    plays = r_get.json()["plays"]
+    assert len(plays) == 2
+    assert plays[0]["play_code"] == f"{res['game_id']}_P001"
+    assert plays[0]["play_number"] == 1
+    assert plays[1]["play_code"] == f"{res['game_id']}_P002"
+    assert plays[1]["play_number"] == 2
+
+    # Verify single play lookup
+    r_single = client.get(f"/api/play-by-play/play/{plays[0]['play_code']}?passkey={API_PASSKEY}")
+    assert r_single.status_code == 200
+    assert r_single.json()["play"]["play_code"] == plays[0]["play_code"]
+    print("✓ Automatic Game & Play ID indexing passed")
+
+
 if __name__ == "__main__":
     print(f"Running API Tests with Passkey: {API_PASSKEY} ...")
     test_root()
@@ -73,4 +106,5 @@ if __name__ == "__main__":
     test_roster_search()
     test_upload_page()
     test_dashboard()
+    test_play_by_play_auto_indexing()
     print("\nAll tests passed successfully! ✨")

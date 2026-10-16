@@ -773,6 +773,8 @@
             <table>
               <thead>
                 <tr>
+                  <th>Play Index / Code</th>
+                  <th>Game ID</th>
                   <th>Qtr</th>
                   <th>Down & Dist</th>
                   <th>Yardline</th>
@@ -782,7 +784,7 @@
                 </tr>
               </thead>
               <tbody id="playsTableBody">
-                <tr><td colspan="6" class="empty-state">Click "Load Plays" to view ingested snaps.</td></tr>
+                <tr><td colspan="8" class="empty-state">Click "Load Plays" to view ingested snaps.</td></tr>
               </tbody>
             </table>
           </div>
@@ -1295,7 +1297,11 @@
           uploadFeedback.style.background = "rgba(52, 211, 153, 0.15)";
           uploadFeedback.style.border = "1px solid var(--accent-green)";
           uploadFeedback.style.color = "var(--accent-green)";
-          uploadFeedback.innerHTML = `✅ Successfully ingested <strong>${data.plays_uploaded} plays</strong> for <strong>${data.team}</strong>!`;
+          uploadFeedback.innerHTML = `
+            ✅ <strong>Ingested & Indexed ${data.plays_uploaded} plays</strong> for <strong>${escapeHtml(data.team)}</strong>!<br>
+            🏷️ <strong>Game ID:</strong> <code>${escapeHtml(data.game_id || '')}</code><br>
+            🔢 <strong>Sample Play Code:</strong> <code>${escapeHtml(data.sample_play_code || '')}</code>
+          `;
           document.getElementById("uploadFile").value = "";
           document.getElementById("playsTeamQuery").value = data.team;
           loadPlays();
@@ -1317,7 +1323,7 @@
     async function loadPlays() {
       const team = document.getElementById("playsTeamQuery").value.trim();
       const tbody = document.getElementById("playsTableBody");
-      tbody.innerHTML = `<tr><td colspan="6" class="empty-state"><div class="spinner"></div> Fetching plays...</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" class="empty-state"><div class="spinner"></div> Fetching plays...</td></tr>`;
 
       try {
         const res = await fetch(`/api/play-by-play/${encodeURIComponent(team)}?limit=100&passkey=${encodeURIComponent(currentPasskey)}`, {
@@ -1326,22 +1332,24 @@
         const data = await res.json();
         const plays = data.plays || [];
         if (plays.length === 0) {
-          tbody.innerHTML = `<tr><td colspan="6" class="empty-state">No plays ingested yet for "${escapeHtml(team)}". Upload a Hudl CSV on the left to see plays here!</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="8" class="empty-state">No plays ingested yet for "${escapeHtml(team)}". Upload a Hudl CSV on the left to see plays here!</td></tr>`;
           return;
         }
 
         tbody.innerHTML = plays.map(p => `
           <tr>
+            <td><span class="badge badge-blue"><code>${escapeHtml(p.play_code || '#' + (p.play_id || ''))}</code></span></td>
+            <td style="font-size:11px; color:var(--text-muted);"><code>${escapeHtml(p.game_id || '')}</code></td>
             <td>Q${p.quarter || "-"}</td>
             <td><strong>${p.down != null ? p.down + ' & ' + (p.distance != null ? p.distance : '') : "-"}</strong></td>
             <td>${p.yardline != null ? p.yardline : "-"}</td>
-            <td><span class="badge badge-blue">${p.play_type || "-"}</span></td>
+            <td><span class="badge badge-gold">${p.play_type || "-"}</span></td>
             <td><strong style="color:${(p.yards_gained || 0) >= 0 ? 'var(--accent-green)' : 'var(--accent-red)'};">${p.yards_gained != null ? (p.yards_gained > 0 ? '+' : '') + p.yards_gained : "-"}</strong></td>
             <td style="font-size:12px; color:#cbd5e1;">${escapeHtml(p.description || "-")}</td>
           </tr>
         `).join("");
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="6" class="empty-state" style="color:var(--accent-red);">${err.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" class="empty-state" style="color:var(--accent-red);">${err.message}</td></tr>`;
       }
     }
 
