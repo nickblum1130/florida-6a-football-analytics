@@ -880,7 +880,8 @@
               <option value="ALL">All Season Games</option>
             </select>
             <button class="btn btn-secondary" onclick="loadScoutingReport()">Analyze</button>
-            <button class="btn btn-gold" id="btnExportScoutHtml" onclick="exportScoutingHtml()">Export Coaching Report (HTML)</button>
+            <button class="btn btn-gold" id="btnExportScoutPdf" onclick="exportScoutingPdf()">Export Coaching Dossier (PDF)</button>
+            <button class="btn btn-secondary" id="btnExportScoutHtml" onclick="exportScoutingHtml()" style="font-size:11px;">Export HTML</button>
           </div>
         </div>
 
@@ -982,37 +983,21 @@
           <div id="uploadFeedback" style="margin-top:16px; display:none; padding:14px; border-radius:6px; font-size:13px; line-height:1.5;"></div>
         </div>
 
-        <!-- Ingested Plays Viewer Card -->
+        <!-- Ingested Game Progression & Visualizer Card -->
         <div class="card">
           <div class="card-header">
             <div>
-              <div class="card-title">Ingested Snap Visualizer</div>
-              <div class="card-desc">Browse plays stored for any program.</div>
+              <div class="card-title">Ingested Game Progression & Visualizer</div>
+              <div class="card-desc">Game-by-game snap progression, run vs pass distribution, and offensive output.</div>
             </div>
             <div class="controls-row">
               <input type="text" id="playsTeamQuery" class="search-input" style="min-width:180px;" value="Flagler Palm Coast" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
-              <button class="btn btn-secondary" onclick="loadPlays()">Load Plays</button>
+              <button class="btn btn-secondary" onclick="loadPlays()">Load Games</button>
             </div>
           </div>
 
-          <div class="table-container" style="max-height: 480px;">
-            <table>
-              <thead>
-                <tr>
-                  <th>Play Index / Code</th>
-                  <th>Game ID</th>
-                  <th>Qtr</th>
-                  <th>Down & Dist</th>
-                  <th>Yardline</th>
-                  <th>Type</th>
-                  <th>Gain</th>
-                  <th>Description</th>
-                </tr>
-              </thead>
-              <tbody id="playsTableBody">
-                <tr><td colspan="8" class="empty-state">Click "Load Plays" to view ingested snaps.</td></tr>
-              </tbody>
-            </table>
+          <div id="gameProgressContainer" style="padding: 12px 16px;">
+            <div class="empty-state">Click "Load Games" to view game progression bars and tendency splits.</div>
           </div>
         </div>
       </div>
@@ -1393,11 +1378,12 @@
       }
 
       let commonHtml = "";
+      const commonSeason = data.common_opponents_season || "2026";
       if (common.length > 0) {
         commonHtml = `
           <div style="margin-top:20px; background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:16px;">
             <div style="font-weight:700; font-size:13px; color:var(--accent-navy); text-transform:uppercase; margin-bottom:12px;">
-              Common Opponents Comparison (${common.length} Shared Opponents)
+              Current Season (${commonSeason}) Common Opponents (${common.length} Shared Opponents)
             </div>
             <div class="table-container" style="border:none; background:transparent;">
               <table>
@@ -1429,6 +1415,12 @@
                 </tbody>
               </table>
             </div>
+          </div>
+        `;
+      } else {
+        commonHtml = `
+          <div style="margin-top:20px; font-size:13px; color:var(--text-muted); background:#f8fafc; border:1px solid var(--border); border-radius:6px; padding:12px; text-align:center;">
+            No common opponents recorded between ${escapeHtml(ta.school_name)} and ${escapeHtml(tb.school_name)} in the ${commonSeason} season yet.
           </div>
         `;
       }
@@ -2291,6 +2283,50 @@
       }
     }
 
+    // --- EXPORT COACHING REPORT (PDF) ---
+    async function exportScoutingPdf() {
+      const team = currentScoutTeam || "Spruce Creek";
+      const seasonSelect = document.getElementById("scoutSeasonSelect");
+      const season = seasonSelect ? seasonSelect.value : "2026";
+      const btn = document.getElementById("btnExportScoutPdf");
+      const originalText = btn ? btn.textContent : "";
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Generating PDF...";
+      }
+
+      try {
+        const url = `/api/scouting/export-pdf?team_name=${encodeURIComponent(team)}&season=${encodeURIComponent(season)}&passkey=${encodeURIComponent(currentPasskey)}`;
+        const res = await fetch(url, { headers: getAuthHeaders() });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.detail || `Server returned ${res.status}`);
+        }
+
+        const blob = await res.blob();
+        const cleanTeam = team.replace(/[^a-zA-Z0-9]/g, '_');
+        const filename = `Coaching_Dossier_FPC_vs_${cleanTeam}_${season}.pdf`;
+
+        const downloadUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = downloadUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(downloadUrl);
+
+        alert(`Official Coaching Dossier (PDF) successfully generated and saved to your Downloads and Desktop:\n${filename}`);
+      } catch (err) {
+        alert(`Failed to export PDF dossier: ${err.message}`);
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = originalText;
+        }
+      }
+    }
+
     // --- TAB 6: FILM & PLAY-BY-PLAY ---
     async function loadFpcSchedule() {
       const tbody = document.getElementById("fpcScheduleBody");
@@ -2460,35 +2496,93 @@
 
     async function loadPlays() {
       const team = document.getElementById("playsTeamQuery").value.trim();
-      const tbody = document.getElementById("playsTableBody");
-      tbody.innerHTML = `<tr><td colspan="8" class="empty-state"><div class="spinner"></div> Fetching plays...</td></tr>`;
+      const container = document.getElementById("gameProgressContainer");
+      if (!container) return;
+      container.innerHTML = `<div class="empty-state"><div class="spinner"></div> Computing game progression bars...</div>`;
 
       try {
-        const res = await fetch(`/api/play-by-play/${encodeURIComponent(team)}?limit=100&passkey=${encodeURIComponent(currentPasskey)}`, {
+        const res = await fetch(`/api/play-by-play/${encodeURIComponent(team)}?limit=500&passkey=${encodeURIComponent(currentPasskey)}`, {
           headers: getAuthHeaders()
         });
         const data = await res.json();
+        const summaries = data.game_summaries || [];
         const plays = data.plays || [];
-        if (plays.length === 0) {
-          tbody.innerHTML = `<tr><td colspan="8" class="empty-state">No plays ingested yet for "${escapeHtml(team)}". Upload a Hudl CSV on the left to see plays here.</td></tr>`;
+
+        if (summaries.length === 0 && plays.length === 0) {
+          container.innerHTML = `<div class="empty-state">No ingested film records found for "${escapeHtml(team)}". Upload a Hudl CSV on the left to see game progression bars here.</div>`;
           return;
         }
 
-        tbody.innerHTML = plays.map(p => `
-          <tr>
-            <td><span class="badge badge-blue"><code>${escapeHtml(p.play_code || '#' + (p.play_id || ''))}</code></span></td>
-            <td style="font-size:11px; color:var(--text-muted);"><code>${escapeHtml(p.game_id || '')}</code></td>
-            <td>Q${p.quarter || "-"}</td>
-            <td><strong>${p.down != null ? p.down + ' & ' + (p.distance != null ? p.distance : '') : "-"}</strong></td>
-            <td>${p.yardline != null ? p.yardline : "-"}</td>
-            <td><span class="badge badge-gold">${p.play_type || "-"}</span></td>
-            <td><strong style="color:${(p.yards_gained || 0) >= 0 ? 'var(--accent-green)' : 'var(--accent-red)'};">${p.yards_gained != null ? (p.yards_gained > 0 ? '+' : '') + p.yards_gained : "-"}</strong></td>
-            <td style="font-size:12px; color:var(--text-muted);">${escapeHtml(p.description || "-")}</td>
-          </tr>
-        `).join("");
+        container.innerHTML = summaries.map((g, idx) => {
+          const gamePlays = plays.filter(p => (p.game_id || '') === g.game_id);
+          const oppLabel = g.opponent ? `vs ${escapeHtml(g.opponent)}` : 'Recorded Game';
+          return `
+            <div style="background:#ffffff; border:1px solid var(--border); border-radius:8px; padding:16px; margin-bottom:14px; box-shadow:0 1px 2px rgba(0,0,0,0.03);">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <div style="display:flex; align-items:center; gap:10px;">
+                  <span class="badge badge-blue"><code>${escapeHtml(g.game_id)}</code></span>
+                  <strong style="font-size:15px; color:var(--accent-navy);">${oppLabel}</strong>
+                </div>
+                <div style="font-size:12px; font-weight:700; color:var(--text-muted);">
+                  <strong>${g.total_plays}</strong> Snaps &bull; <strong>${g.avg_gain}</strong> YPP (${g.total_gain > 0 ? '+' : ''}${g.total_gain} Yds)
+                </div>
+              </div>
+
+              <!-- Run vs Pass Dual Progress Bar -->
+              <div style="margin-bottom:8px;">
+                <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:4px;">
+                  <span><strong style="color:var(--accent-gold);">${g.run_pct}% Run</strong> (${g.runs} runs)</span>
+                  <span><strong style="color:var(--accent-blue);">${g.pass_pct}% Pass</strong> (${g.passes} passes)</span>
+                </div>
+                <div style="height:14px; background:#e2e8f0; border-radius:6px; overflow:hidden; display:flex;">
+                  <div style="width:${g.run_pct}%; background:var(--accent-gold);"></div>
+                  <div style="width:${g.pass_pct}%; background:var(--accent-blue);"></div>
+                </div>
+              </div>
+
+              <!-- Metric Badges Row -->
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:11px; color:var(--text-muted); margin-top:10px; padding-top:8px; border-top:1px dashed var(--border);">
+                <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+                  <span>Run Stuff Rate: <strong>${g.stuff_rate_pct}%</strong> (${g.stuff_count} stopped)</span>
+                  <span>Success: <span class="badge badge-neutral" style="font-size:9.5px;">Undefined (NULL)</span></span>
+                  <span>Explosive Run: <span class="badge badge-neutral" style="font-size:9.5px;">Undefined (NULL)</span></span>
+                  <span>Explosive Pass: <span class="badge badge-neutral" style="font-size:9.5px;">Undefined (NULL)</span></span>
+                </div>
+                <button class="btn btn-secondary" style="padding:2px 8px; font-size:11px;" onclick="toggleGamePlays('game_plays_${idx}')">Toggle Plays (${gamePlays.length})</button>
+              </div>
+
+              <!-- Collapsible Individual Plays (Optional Drill-Down) -->
+              <div id="game_plays_${idx}" style="display:none; margin-top:12px; overflow-x:auto;">
+                <table style="font-size:11px;">
+                  <thead>
+                    <tr><th>Code</th><th>Qtr</th><th>Down & Dist</th><th>Yardline</th><th>Type</th><th>Gain</th><th>Description</th></tr>
+                  </thead>
+                  <tbody>
+                    ${gamePlays.map(p => `
+                      <tr>
+                        <td><code>${escapeHtml(p.play_code || '#' + (p.play_id || ''))}</code></td>
+                        <td>Q${p.quarter || "-"}</td>
+                        <td><strong>${p.down != null ? p.down + ' & ' + (p.distance != null ? p.distance : '') : "-"}</strong></td>
+                        <td>${p.yardline != null ? p.yardline : "-"}</td>
+                        <td><span class="badge ${p.play_type === 'run' ? 'badge-gold' : 'badge-blue'}">${p.play_type || "-"}</span></td>
+                        <td><strong style="color:${(p.yards_gained || 0) >= 0 ? 'var(--accent-green)' : 'var(--accent-red)'};">${p.yards_gained != null ? (p.yards_gained > 0 ? '+' : '') + p.yards_gained : "-"}</strong></td>
+                        <td style="color:var(--text-muted);">${escapeHtml(p.description || "-")}</td>
+                      </tr>
+                    `).join("")}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          `;
+        }).join("");
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="8" class="empty-state" style="color:var(--accent-red);">${err.message}</td></tr>`;
+        container.innerHTML = `<div class="empty-state" style="color:var(--accent-red);">${err.message}</div>`;
       }
+    }
+
+    function toggleGamePlays(id) {
+      const el = document.getElementById(id);
+      if (el) el.style.display = (el.style.display === "none" ? "block" : "none");
     }
 
     // --- TAB 7: DATABASE MANAGEMENT ---

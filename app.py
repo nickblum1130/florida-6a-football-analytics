@@ -556,7 +556,8 @@ def get_team_schedule(
 def get_matchup_comparison(
     team1: str,
     team2: str,
-    venue: str = Query("team_a_home", description="Venue location: 'team_a_home', 'team_b_home', or 'neutral'")
+    venue: str = Query("team_a_home", description="Venue location: 'team_a_home', 'team_b_home', or 'neutral'"),
+    season: Optional[str] = Query("2026", description="Season year for common opponents")
 ):
     """
     Compares two Class 6A teams head-to-head using a deterministic, calibrated rating model:
@@ -670,9 +671,22 @@ def get_matchup_comparison(
     else:
         series_status = "No prior head-to-head games recorded in database"
 
-    # 8. Common Opponents Analysis
+    # 8. Common Opponents Analysis (Current Season by default)
+    season_val = (season or "2026").strip()
+    season_clause = "AND SUBSTR(date, 1, 4) = ?" if season_val.lower() != "all" else ""
+    common_params = [
+        f"%{team1.strip().lower()}%", f"%{team1.strip().lower()}%", f"%{team1.strip().lower()}%", f"%{team1.strip().lower()}%", f"%{team1.strip().lower()}%",
+    ]
+    if season_val.lower() != "all":
+        common_params.append(season_val)
+    common_params.extend([
+        f"%{team2.strip().lower()}%", f"%{team2.strip().lower()}%", f"%{team2.strip().lower()}%", f"%{team2.strip().lower()}%", f"%{team2.strip().lower()}%",
+    ])
+    if season_val.lower() != "all":
+        common_params.append(season_val)
+
     common_rows = conn.execute(
-        """
+        f"""
         WITH team1_games AS (
             SELECT CASE WHEN LOWER(home_team) LIKE ? THEN away_team ELSE home_team END as opp,
                    date, home_score, away_score, winner,
@@ -681,6 +695,7 @@ def get_matchup_comparison(
             FROM game_scores
             WHERE (LOWER(home_team) LIKE ? OR LOWER(away_team) LIKE ?)
               AND home_score IS NOT NULL AND away_score IS NOT NULL
+              {season_clause}
         ),
         team2_games AS (
             SELECT CASE WHEN LOWER(home_team) LIKE ? THEN away_team ELSE home_team END as opp,
@@ -690,6 +705,7 @@ def get_matchup_comparison(
             FROM game_scores
             WHERE (LOWER(home_team) LIKE ? OR LOWER(away_team) LIKE ?)
               AND home_score IS NOT NULL AND away_score IS NOT NULL
+              {season_clause}
         )
         SELECT g1.opp,
                g1.date as t1_date, g1.pts_for as t1_pts_for, g1.pts_against as t1_pts_against, g1.winner as t1_winner,
@@ -698,8 +714,7 @@ def get_matchup_comparison(
         JOIN team2_games g2 ON LOWER(g1.opp) = LOWER(g2.opp)
         ORDER BY g1.date DESC;
         """,
-        (f"%{team1.strip().lower()}%", f"%{team1.strip().lower()}%", f"%{team1.strip().lower()}%", f"%{team1.strip().lower()}%", f"%{team1.strip().lower()}%",
-         f"%{team2.strip().lower()}%", f"%{team2.strip().lower()}%", f"%{team2.strip().lower()}%", f"%{team2.strip().lower()}%", f"%{team2.strip().lower()}%")
+        tuple(common_params)
     ).fetchall()
     common_opponents = [dict(r) for r in common_rows]
 
@@ -742,6 +757,7 @@ def get_matchup_comparison(
             "ties": ties,
             "games": h2h
         },
+        "common_opponents_season": season_val,
         "common_opponents": common_opponents,
         "head_to_head_games": h2h,
     }
@@ -1101,10 +1117,60 @@ def get_team_plays(team_name: str, game_id: Optional[str] = None, limit: int = 1
     plays = [dict(r) for r in rows]
     conn.close()
 
+    # Group plays by game_id for game-level progress bars
+    game_dict = {}
+    for p in plays:
+        gid = p.get("game_id") or "UNKNOWN_GAME"
+        if gid not in game_dict:
+            game_dict[gid] = {
+                "game_id": gid,
+                "opponent": p.get("opponent") or "",
+                "total_plays": 0,
+                "runs": 0,
+                "passes": 0,
+                "total_gain": 0,
+                "stuff_count": 0,
+                "plays": []
+            }
+        g = game_dict[gid]
+        g["total_plays"] += 1
+        g["plays"].append(p)
+        ptype = (p.get("play_type") or "").strip().lower()
+        gain = p.get("yards_gained") or 0
+        g["total_gain"] += gain
+        if "run" in ptype or "rush" in ptype:
+            g["runs"] += 1
+            if gain <= 0:
+                g["stuff_count"] += 1
+        elif "pass" in ptype:
+            g["passes"] += 1
+
+    game_summaries = []
+    for gid, g in game_dict.items():
+        tot = g["total_plays"] or 1
+        run_pct = round((g["runs"] / tot) * 100, 1)
+        pass_pct = round((g["passes"] / tot) * 100, 1)
+        avg_gain = round(g["total_gain"] / tot, 1)
+        stuff_rate = round((g["stuff_count"] / (g["runs"] or 1)) * 100, 1)
+        game_summaries.append({
+            "game_id": gid,
+            "opponent": g["opponent"],
+            "total_plays": g["total_plays"],
+            "runs": g["runs"],
+            "passes": g["passes"],
+            "run_pct": run_pct,
+            "pass_pct": pass_pct,
+            "total_gain": g["total_gain"],
+            "avg_gain": avg_gain,
+            "stuff_rate_pct": stuff_rate,
+            "stuff_count": g["stuff_count"],
+        })
+
     return {
         "team": team_name,
         "game_id": game_id,
         "count": len(plays),
+        "game_summaries": game_summaries,
         "plays": plays,
         "metrics_status": {
             "success": "undefined",
@@ -1791,6 +1857,68 @@ def export_scouting_report(
             "Content-Disposition": f'attachment; filename="{filename}"',
             "X-Export-Filename": filename,
             "X-Export-Filepath": filepath or "",
+        }
+    )
+
+
+@api_router.get("/scouting/export-pdf")
+def export_scouting_pdf(
+    team_name: str = Query("Spruce Creek", description="Opponent team name to scout"),
+    host_team: str = Query("Flagler Palm Coast", description="Host team"),
+    venue: str = Query("team_a_home", description="Venue: team_a_home, team_b_home, neutral"),
+    season: str = Query("2026", description="Season year"),
+    passkey: Optional[str] = Depends(verify_passkey),
+):
+    """
+    Exports a print-ready multi-page Coaching PDF Dossier with Cover Page Matchup Predictor,
+    live team stats, calibrated win probability, 2026 common opponents, all-time series,
+    statewide statistical leaderboards, and Opponent Offense & Defense breakdowns.
+    Directly saves a copy to ~/Downloads/ and returns it as a binary PDF attachment.
+    """
+    import tempfile
+    import shutil
+    from generate_coaching_report import generate_html_report, convert_html_to_pdf
+
+    clean_team = re.sub(r'[^a-zA-Z0-9]', '_', team_name)
+    timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    pdf_filename = f"Coaching_Dossier_FPC_vs_{clean_team}_{season}_{timestamp}.pdf"
+
+    downloads_dir = os.path.expanduser("~/Downloads")
+    desktop_dir = os.path.expanduser("~/Desktop")
+
+    temp_html = os.path.join(tempfile.gettempdir(), f"report_{clean_team}_{timestamp}.html")
+    generate_html_report(temp_html)
+
+    pdf_path = os.path.join(downloads_dir, pdf_filename)
+    success = convert_html_to_pdf(temp_html, pdf_path)
+
+    # Also place a copy on Desktop
+    desktop_copy = os.path.join(desktop_dir, f"FPC_vs_{clean_team}_Game_Week_Scouting_Report.pdf")
+    if success and os.path.exists(pdf_path):
+        try:
+            shutil.copy2(pdf_path, desktop_copy)
+        except Exception:
+            pass
+
+    if not success or not os.path.exists(pdf_path):
+        with open(temp_html, "r", encoding="utf-8") as f:
+            html_text = f.read()
+        return Response(
+            content=html_text,
+            media_type="text/html",
+            headers={"Content-Disposition": f'inline; filename="{pdf_filename.replace(".pdf", ".html")}"'}
+        )
+
+    with open(pdf_path, "rb") as f:
+        pdf_bytes = f.read()
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{pdf_filename}"',
+            "X-Export-Filename": pdf_filename,
+            "X-Export-Filepath": pdf_path,
         }
     )
 

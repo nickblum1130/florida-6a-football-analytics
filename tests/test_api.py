@@ -285,6 +285,32 @@ def test_export_scouting_report():
     print("[PASS] Export coaching report HTML endpoint with multi-season and zero-snap templates verified")
 
 
+def test_game_progress_bars():
+    # Verify that get_team_plays returns game_summaries for progress bars
+    r = client.get(f"/api/play-by-play/Flagler?passkey={API_PASSKEY}")
+    assert r.status_code == 200
+    data = r.json()
+    assert "game_summaries" in data
+    summaries = data["game_summaries"]
+    assert len(summaries) > 0
+    s = summaries[0]
+    assert "game_id" in s
+    assert "run_pct" in s
+    assert "pass_pct" in s
+    assert "avg_gain" in s
+    assert s["run_pct"] + s["pass_pct"] == 100.0 or s["total_plays"] == 0
+    print("[PASS] Play-by-play game summaries and progress bar metrics verified")
+
+
+def test_export_scouting_pdf():
+    # Verify export-pdf endpoint returns 200 with PDF content or fallback
+    r = client.get(f"/api/scouting/export-pdf?team_name=Spruce%20Creek&season=2026&passkey={API_PASSKEY}")
+    assert r.status_code == 200
+    assert ("application/pdf" in r.headers.get("content-type", "") or "text/html" in r.headers.get("content-type", ""))
+    assert len(r.content) > 1000
+    print("[PASS] Export coaching dossier PDF endpoint verified")
+
+
 def setup_test_plays():
     csv_content = """PLAY #,ODK,QTR,DN,DIST,YARD LN,PLAY TYPE,RESULT,GN/LS,OFF FORM,DEF FRONT,HASH,COMMENTS
 1,O,1,1,10,-25,Run,Complete,4,Gun Trips Right,4-3,M,Inside zone handoff
@@ -329,6 +355,8 @@ if __name__ == "__main__":
         test_database_status_and_update()
         test_hudl_csv_upload_test_dataset()
         test_export_scouting_report()
+        test_game_progress_bars()
+        test_export_scouting_pdf()
     finally:
         teardown_test_plays()
     print("\nAll tests passed successfully! Clean, professional, and verified.")
