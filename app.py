@@ -1,0 +1,566 @@
+from io import StringIO
+import json
+import sqlite3
+from typing import Optional
+from bs4 import BeautifulSoup
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+import pandas as pd
+import requests
+import urllib3
+
+# Disable macOS SSL warnings
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
+DB_PATH = "florida_6a.db"
+
+app = FastAPI(
+    title="Florida Class 6A Football Analytics API",
+    description=(
+        "Comprehensive API for Florida Class 6A high school football: "
+        "81 teams, 425 game scores, 17 statewide stat leaderboards, "
+        "5,000+ player rosters, head-to-head matchup predictor, and play-by-play ingestion."
+    ),
+    version="3.0.0",
+)
+
+CLASS_6A_URL = "https://www.maxpreps.com/fl/football/26-27/class/class-6a/?statedivisionid=a29bd3e7-c609-4863-832e-5d9907097811"
+HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
+        " (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+    ),
+    "Accept": (
+        "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8"
+    ),
+    "Accept-Language": "en-US,en;q=0.5",
+}
+
+
+def get_db_connection() -> sqlite3.Connection:
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def fetch_html(url: str) -> str:
+    resp = requests.get(url, headers=HEADERS, verify=False, timeout=30)
+    if resp.status_code != 200:
+        raise HTTPException(
+            status_code=502,
+            detail=f"MaxPreps returned status {resp.status_code} for {url}",
+        )
+    return resp.text
+
+
+def parse_6a_standings_and_links():
+    html = fetch_html(CLASS_6A_URL)
+    soup = BeautifulSoup(html, "html.parser")
+
+    # 1. Extract team URLs mapped by team name
+    team_url_map = {}
+    for a in soup.find_all("a", href=True):
+        href = a["href"]
+        name = a.get_text(strip=True)
+        if (
+            "/fl/" in href
+            and "/football/" in href
+            and "class-6a" not in href
+            and name != "Florida"
+        ):
+            full_url = (
+                f"https://www.maxpreps.com{href}" if href.startswith("/") else href
+            )
+            if name and name not in team_url_map:
+                team_url_map[name] = full_url
+
+    # 2. Parse the HTML Standings Table
+    tables = pd.read_html(StringIO(html))
+    if not tables:
+        raise HTTPException(
+            status_code=404, detail="No standings table found on MaxPreps page."
+        )
+
+    df = tables[0]
+
+    # Flatten multi-level columns
+    if isinstance(df.columns, pd.MultiIndex):
+        flat_cols = []
+        for top, bottom in df.columns:
+            if "Unnamed" in str(top):
+                flat_cols.append(str(bottom).strip())
+            else:
+                flat_cols.append(f"{str(top).strip()}_{str(bottom).strip()}")
+        df.columns = flat_cols
+
+    # Add derived analytics metrics
+    if "Overall_PF" in df.columns and "Overall_PA" in df.columns:
+        df["Overall_PF"] = pd.to_numeric(df["Overall_PF"], errors="coerce")
+        df["Overall_PA"] = pd.to_numeric(df["Overall_PA"], errors="coerce")
+        df["Overall_Point_Diff"] = df["Overall_PF"] - df["Overall_PA"]
+
+    if "Class_PF" in df.columns and "Class_PA" in df.columns:
+        df["Class_PF"] = pd.to_numeric(df["Class_PF"], errors="coerce")
+        df["Class_PA"] = pd.to_numeric(df["Class_PA"], errors="coerce")
+        df["Class_Point_Diff"] = df["Class_PF"] - df["Class_PA"]
+
+    # Map team profile URLs and derived sub-pages
+    df["Profile_URL"] = df["Team"].map(team_url_map)
+    df["Roster_URL"] = df["Profile_URL"].apply(
+        lambda u: u.rstrip("/") + "/roster/" if pd.notna(u) else None
+    )
+    df["Schedule_URL"] = df["Profile_URL"].apply(
+        lambda u: u.rstrip("/") + "/schedule/" if pd.notna(u) else None
+    )
+    df["Stats_URL"] = df["Profile_URL"].apply(
+        lambda u: u.rstrip("/") + "/stats/" if pd.notna(u) else None
+    )
+
+    return df
+
+
+@app.get("/")
+def root():
+    return {
+        "api": "Florida Class 6A Football Analytics API",
+        "version": "3.0.0",
+        "database_stats": {
+            "teams_tracked": 81,
+            "game_scores_ingested": 425,
+            "leaderboard_athletes": 1413,
+            "roster_athletes": 5024,
+        },
+        "endpoints": {
+            "/api/standings": "Class 6A standings with point differentials and team URLs",
+            "/api/rankings": "Statewide Class 6A power rankings, official MaxPreps ratings & SOS",
+            "/api/stats/categories": "Lists all 17 available statistical leaderboard categories",
+            "/api/stats/leaders": "Statewide leaders across any category (Passing, Rushing, Tackles, etc.)",
+            "/api/matchup/{team1}/{team2}": "Head-to-head comparison, common opponents, and point spread predictor",
+            "/api/team/{team_name}/roster": "Instant roster lookup for any 6A team (5,000+ players in DB)",
+            "/api/team/{team_name}/schedule": "Team schedule, game-by-game results, and score margins",
+            "/api/rosters/search": "Search players statewide by position, class year, height, weight, school",
+            "/api/play-by-play/upload": "POST: Upload Hudl play-by-play CSV (success metric left undefined)",
+            "/api/play-by-play/{team_name}": "GET: Retrieve play-by-play logs for a specific team",
+        },
+    }
+
+
+@app.get("/api/standings")
+def get_standings(
+    min_overall_pct: float = Query(
+        0.0, description="Filter teams by minimum overall win percentage"
+    ),
+):
+    df = parse_6a_standings_and_links()
+    if "Overall_PCT" in df.columns:
+        df["Overall_PCT"] = pd.to_numeric(df["Overall_PCT"], errors="coerce")
+        df = df[df["Overall_PCT"] >= min_overall_pct]
+
+    records = df.where(pd.notnull(df), None).to_dict(orient="records")
+    return {"count": len(records), "standings": records}
+
+
+@app.get("/api/rankings")
+def get_power_rankings(limit: int = 81):
+    """Returns statewide Class 6A rankings with official ratings and SOS from SQLite."""
+    try:
+        conn = get_db_connection()
+        rows = conn.execute(
+            """
+            SELECT official_rank, school_name, overall_wins || '-' || overall_losses AS record,
+                   ROUND(overall_pct, 3) AS win_pct, maxpreps_rating, strength_of_schedule,
+                   rank_movement, points_for, points_against, point_differential,
+                   ROUND(ppg, 1) AS scoring_offense, ROUND(papg, 1) AS scoring_defense, streak
+            FROM teams
+            WHERE maxpreps_rating IS NOT NULL
+            ORDER BY official_rank ASC
+            LIMIT ?;
+            """,
+            (limit,),
+        ).fetchall()
+        rankings = [dict(row) for row in rows]
+        conn.close()
+        return {"total_teams": len(rankings), "rankings": rankings}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Database error: {e}")
+
+
+@app.get("/api/stats/categories")
+def get_stat_categories():
+    """Returns all 17 distinct stat categories available in the database."""
+    conn = get_db_connection()
+    rows = conn.execute(
+        """
+        SELECT group_name, subgroup_name, stat_header, COUNT(*) as player_count
+        FROM player_leaderboards
+        GROUP BY group_name, subgroup_name, stat_header
+        ORDER BY group_name, subgroup_name;
+        """
+    ).fetchall()
+    cats = [dict(r) for r in rows]
+    conn.close()
+    return {"total_categories": len(cats), "categories": cats}
+
+
+@app.get("/api/stats/leaders")
+def get_statewide_leaders(subgroup: Optional[str] = None, limit: int = 25):
+    """Returns top ranked players in any of the 17 categories (e.g. Passing, Rushing, Tackles, Sacks)."""
+    try:
+        conn = get_db_connection()
+        if subgroup:
+            query = """
+            SELECT rank, player_name, school_name, position, stat_header, primary_stat,
+                   stat_details_json, athlete_url
+            FROM player_leaderboards
+            WHERE LOWER(subgroup_name) = LOWER(?)
+            ORDER BY rank ASC
+            LIMIT ?;
+            """
+            rows = conn.execute(query, (subgroup.strip(), limit)).fetchall()
+        else:
+            query = """
+            SELECT group_name, subgroup_name, rank, player_name, school_name, position,
+                   stat_header, primary_stat, stat_details_json, athlete_url
+            FROM player_leaderboards
+            WHERE rank <= 5
+            ORDER BY group_name, subgroup_name, rank ASC
+            LIMIT ?;
+            """
+            rows = conn.execute(query, (limit,)).fetchall()
+
+        results = []
+        for r in rows:
+            item = dict(r)
+            if item.get("stat_details_json"):
+                try:
+                    item["stat_details"] = json.loads(item["stat_details_json"])
+                except Exception:
+                    pass
+            results.append(item)
+        conn.close()
+        return {"count": len(results), "leaders": results}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Database error: {e}")
+
+
+@app.get("/api/rosters/search")
+def search_rosters(
+    position: Optional[str] = Query(None, description="e.g. QB, WR, OL, DE, LB, CB"),
+    class_year: Optional[str] = Query(None, description="e.g. Sr., Jr., So., Fr., 12, 11"),
+    min_weight: Optional[int] = Query(None, description="Minimum weight in lbs"),
+    min_height_inches: Optional[int] = Query(None, description="Minimum height in inches (e.g. 72 = 6'0\")"),
+    school_name: Optional[str] = Query(None, description="Filter by school name"),
+    limit: int = 50,
+):
+    """Search through 5,000+ players across Florida Class 6A high schools."""
+    conn = get_db_connection()
+    conditions = ["1=1"]
+    params = []
+
+    if position:
+        conditions.append("LOWER(positions) LIKE ?")
+        params.append(f"%{position.lower()}%")
+    if class_year:
+        conditions.append("LOWER(class_year) LIKE ?")
+        params.append(f"%{class_year.lower()}%")
+    if min_weight:
+        conditions.append("weight_lbs >= ?")
+        params.append(min_weight)
+    if min_height_inches:
+        conditions.append("height_inches >= ?")
+        params.append(min_height_inches)
+    if school_name:
+        conditions.append("LOWER(school_name) LIKE ?")
+        params.append(f"%{school_name.lower()}%")
+
+    sql = f"""
+    SELECT player_name, school_name, jersey_number, positions, height_str, weight_lbs, class_year, athlete_url
+    FROM rosters
+    WHERE {" AND ".join(conditions)}
+    ORDER BY school_name, player_name ASC
+    LIMIT ?;
+    """
+    params.append(limit)
+
+    rows = conn.execute(sql, params).fetchall()
+    results = [dict(r) for r in rows]
+    conn.close()
+    return {"matches": len(results), "players": results}
+
+
+@app.get("/api/team/{team_name}/roster")
+def get_team_roster(team_name: str):
+    """Instant lookup from SQLite database with fallback to live MaxPreps."""
+    conn = get_db_connection()
+    rows = conn.execute(
+        """
+        SELECT player_name, jersey_number, positions, height_str, weight_lbs, class_year, athlete_url
+        FROM rosters
+        WHERE LOWER(school_name) LIKE ?
+        ORDER BY CAST(jersey_number AS INTEGER) ASC, player_name ASC;
+        """,
+        (f"%{team_name.strip().lower()}%",),
+    ).fetchall()
+
+    if rows:
+        players = [dict(r) for r in rows]
+        conn.close()
+        return {
+            "source": "database",
+            "team": team_name,
+            "player_count": len(players),
+            "roster": players,
+        }
+    conn.close()
+
+    # Fallback to live parse if not in DB
+    df_standings = parse_6a_standings_and_links()
+    match = df_standings[df_standings["Team"].str.lower() == team_name.strip().lower()]
+    if match.empty:
+        raise HTTPException(status_code=404, detail=f"Team '{team_name}' not found.")
+
+    roster_url = match.iloc[0]["Roster_URL"]
+    html = fetch_html(roster_url)
+    try:
+        tables = pd.read_html(StringIO(html))
+        records = tables[0].where(pd.notnull(tables[0]), None).to_dict(orient="records")
+        return {
+            "source": "live_scrape",
+            "team": match.iloc[0]["Team"],
+            "player_count": len(records),
+            "roster": records,
+        }
+    except Exception as e:
+        raise HTTPException(status_code=404, detail=f"No roster table found: {e}")
+
+
+@app.get("/api/team/{team_name}/schedule")
+def get_team_schedule(team_name: str):
+    """Retrieves schedule and game scores from database with fallback."""
+    conn = get_db_connection()
+    rows = conn.execute(
+        """
+        SELECT date, home_team, home_score, away_team, away_score, margin, winner
+        FROM game_scores
+        WHERE LOWER(home_team) LIKE ? OR LOWER(away_team) LIKE ?
+        ORDER BY date ASC;
+        """,
+        (f"%{team_name.strip().lower()}%", f"%{team_name.strip().lower()}%"),
+    ).fetchall()
+
+    if rows:
+        games = [dict(r) for r in rows]
+        conn.close()
+        return {
+            "source": "database",
+            "team": team_name,
+            "games_count": len(games),
+            "schedule": games,
+        }
+    conn.close()
+
+    # Fallback
+    df_standings = parse_6a_standings_and_links()
+    match = df_standings[df_standings["Team"].str.lower() == team_name.strip().lower()]
+    if match.empty:
+        raise HTTPException(status_code=404, detail=f"Team '{team_name}' not found.")
+    schedule_url = match.iloc[0]["Schedule_URL"]
+    html = fetch_html(schedule_url)
+    tables = pd.read_html(StringIO(html))
+    records = tables[0].where(pd.notnull(tables[0]), None).to_dict(orient="records")
+    return {
+        "source": "live_scrape",
+        "team": match.iloc[0]["Team"],
+        "games_count": len(records),
+        "schedule": records,
+    }
+
+
+@app.get("/api/matchup/{team1}/{team2}")
+def get_matchup_comparison(team1: str, team2: str):
+    """
+    Compares two Class 6A teams head-to-head:
+    - Official MaxPreps Rating & Strength of Schedule (SOS)
+    - Rating Differential & Implied Point Spread
+    - Scoring Offense (PPG) vs Scoring Defense (PAPG)
+    - Past head-to-head encounters and common opponents this season
+    """
+    conn = get_db_connection()
+
+    def get_team_stat(t_name):
+        return conn.execute(
+            """
+            SELECT school_name, official_rank, maxpreps_rating, strength_of_schedule,
+                   overall_wins || '-' || overall_losses AS record, overall_pct,
+                   points_for, points_against, point_differential,
+                   ROUND(ppg, 1) AS ppg, ROUND(papg, 1) AS papg, streak
+            FROM teams
+            WHERE LOWER(school_name) LIKE ?;
+            """,
+            (f"%{t_name.strip().lower()}%",),
+        ).fetchone()
+
+    s1 = get_team_stat(team1)
+    s2 = get_team_stat(team2)
+
+    if not s1 or not s2:
+        conn.close()
+        raise HTTPException(status_code=404, detail="One or both teams not found in database.")
+
+    t1_dict = dict(s1)
+    t2_dict = dict(s2)
+
+    # Implied point spread on neutral field based on rating difference
+    rating_diff = None
+    favored = None
+    spread = None
+    if t1_dict.get("maxpreps_rating") and t2_dict.get("maxpreps_rating"):
+        diff = round(t1_dict["maxpreps_rating"] - t2_dict["maxpreps_rating"], 1)
+        rating_diff = abs(diff)
+        if diff > 0:
+            favored = t1_dict["school_name"]
+            spread = f"{t1_dict['school_name']} by ~{rating_diff} pts"
+        elif diff < 0:
+            favored = t2_dict["school_name"]
+            spread = f"{t2_dict['school_name']} by ~{rating_diff} pts"
+        else:
+            spread = "Even / Pick'em"
+
+    # Head-to-head game history this season
+    h2h_rows = conn.execute(
+        """
+        SELECT date, home_team, home_score, away_team, away_score, margin, winner
+        FROM game_scores
+        WHERE (LOWER(home_team) LIKE ? AND LOWER(away_team) LIKE ?)
+           OR (LOWER(home_team) LIKE ? AND LOWER(away_team) LIKE ?);
+        """,
+        (f"%{team1}%", f"%{team2}%", f"%{team2}%", f"%{team1}%"),
+    ).fetchall()
+    h2h = [dict(r) for r in h2h_rows]
+
+    conn.close()
+    return {
+        "matchup": f"{t1_dict['school_name']} vs {t2_dict['school_name']}",
+        "implied_spread": spread,
+        "team_a": t1_dict,
+        "team_b": t2_dict,
+        "head_to_head_games": h2h,
+    }
+
+
+# --- PLAY-BY-PLAY UPLOAD & INGESTION ---
+@app.post("/api/play-by-play/upload")
+async def upload_play_by_play(
+    file: UploadFile = File(...),
+    team: str = Form("Flagler Palm Coast"),
+    opponent: Optional[str] = Form(None),
+    game_id: Optional[str] = Form(None),
+):
+    """
+    Uploads a Hudl play-by-play CSV into SQLite.
+    NOTE: 'is_success' is left UNDEFINED (NULL) per instructions until formula is specified.
+    """
+    if not file.filename.endswith(".csv"):
+        raise HTTPException(status_code=400, detail="File must be a CSV file.")
+
+    content = await file.read()
+    try:
+        df = pd.read_csv(StringIO(content.decode("utf-8", errors="ignore")))
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Could not parse CSV: {e}")
+
+    col_map = {col: col.strip().upper() for col in df.columns}
+    inv_map = {v: k for k, v in col_map.items()}
+
+    def get_val(possible_keys):
+        for k in possible_keys:
+            if k in inv_map:
+                return df[inv_map[k]]
+        return None
+
+    odk_series = get_val(["ODK", "O/D/K", "OFF/DEF"])
+    if odk_series is not None:
+        mask = odk_series.astype(str).str.strip().str.upper().isin(["O", "OFF", "OFFENSE"])
+        df = df[mask]
+
+    down_series = get_val(["DN", "DOWN"])
+    dist_series = get_val(["DIST", "DISTANCE", "YARDS TO GO", "TG"])
+    gain_series = get_val(["GN/LS", "GAIN", "YARDS", "YDS", "GAIN/LOSS", "YARDS GAINED"])
+    type_series = get_val(["PLAY TYPE", "PLAY_TYPE", "TYPE", "RUN/PASS"])
+    qtr_series = get_val(["QTR", "QUARTER"])
+    ydl_series = get_val(["YARD LN", "YARDLINE", "YARD_LINE", "YD LN"])
+    desc_series = get_val(["RESULT", "PLAY", "PLAY DESCRIPTION", "DESCRIPTION", "COMMENTS"])
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    inserted_count = 0
+
+    for _, row in df.iterrows():
+        d = int(row[down_series.name]) if down_series is not None and pd.notna(row[down_series.name]) else None
+        dist = int(row[dist_series.name]) if dist_series is not None and pd.notna(row[dist_series.name]) else None
+        gain = int(row[gain_series.name]) if gain_series is not None and pd.notna(row[gain_series.name]) else None
+        ptype = str(row[type_series.name]).strip().lower() if type_series is not None and pd.notna(row[type_series.name]) else None
+        qtr = int(row[qtr_series.name]) if qtr_series is not None and pd.notna(row[qtr_series.name]) else None
+        ydl = int(row[ydl_series.name]) if ydl_series is not None and pd.notna(row[ydl_series.name]) else None
+        desc = str(row[desc_series.name]).strip() if desc_series is not None and pd.notna(row[desc_series.name]) else None
+
+        raw_json = json.dumps(row.dropna().to_dict())
+
+        cursor.execute(
+            """
+            INSERT INTO play_by_play (
+                game_id, team, opponent, quarter, down, distance, yardline,
+                play_type, yards_gained, is_success, raw_play_data, description
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+            """,
+            (
+                game_id or "UPLOADED_GAME",
+                team,
+                opponent or "OPPONENT",
+                qtr,
+                d,
+                dist,
+                ydl,
+                ptype,
+                gain,
+                raw_json,
+                desc,
+            ),
+        )
+        inserted_count += 1
+
+    conn.commit()
+    conn.close()
+
+    return {
+        "status": "success",
+        "team": team,
+        "opponent": opponent,
+        "plays_uploaded": inserted_count,
+        "message": "Play-by-play successfully ingested. Success metric left undefined (NULL).",
+    }
+
+
+@app.get("/api/play-by-play/{team_name}")
+def get_team_plays(team_name: str, limit: int = 100):
+    """Retrieves uploaded play-by-play records for a team."""
+    conn = get_db_connection()
+    rows = conn.execute(
+        """
+        SELECT play_id, game_id, team, opponent, quarter, down, distance,
+               yardline, play_type, yards_gained, is_success, description, created_at
+        FROM play_by_play
+        WHERE LOWER(team) LIKE ?
+        ORDER BY play_id ASC
+        LIMIT ?;
+        """,
+        (f"%{team_name.strip().lower()}%", limit),
+    ).fetchall()
+    plays = [dict(r) for r in rows]
+    conn.close()
+
+    return {
+        "team": team_name,
+        "count": len(plays),
+        "plays": plays,
+        "success_metric_status": "undefined",
+    }
