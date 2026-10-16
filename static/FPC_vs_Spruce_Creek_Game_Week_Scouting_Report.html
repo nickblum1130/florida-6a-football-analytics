@@ -6,7 +6,7 @@
     <style>
         @page {
             size: letter portrait;
-            margin: 0.25in 0.3in;
+            margin: 0.22in 0.28in;
         }
         * {
             box-sizing: border-box;
@@ -17,16 +17,16 @@
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
             background: #ffffff;
             color: #0f172a;
-            font-size: 9.5px;
-            line-height: 1.28;
+            font-size: 10px;
+            line-height: 1.3;
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
         }
         .page {
             page-break-after: always;
             break-after: page;
-            height: 10.45in;
-            max-height: 10.45in;
+            height: 10.55in;
+            max-height: 10.55in;
             overflow: hidden;
             display: flex;
             flex-direction: column;
@@ -36,78 +36,86 @@
             page-break-after: avoid;
             break-after: avoid;
         }
+
+        /* HEADER BAR: STACKED (Date/Time on Line 1, Location/Weather on Line 2) */
         .header-bar {
-            background: #1e3a8a;
+            background: #064e3b;
             color: #ffffff;
-            padding: 5px 8px;
+            padding: 6px 12px;
             border-radius: 4px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
             margin-bottom: 5px;
+            text-align: center;
         }
-        .header-bar .title {
-            font-size: 13px;
+        .header-bar .header-line-1 {
+            font-size: 12.5px;
             font-weight: 800;
-            letter-spacing: -0.01em;
+            letter-spacing: 0.03em;
+            text-transform: uppercase;
         }
-        .header-bar .meta {
-            font-size: 8.5px;
-            color: #bfdbfe;
+        .header-bar .header-line-2 {
+            font-size: 10px;
+            color: #d1fae5;
+            font-weight: 600;
+            margin-top: 1.5px;
         }
+
         .card {
             background: #ffffff;
-            border: 1px solid #e2e8f0;
+            border: 1px solid #cbd5e1;
             border-radius: 4px;
-            padding: 5px 7px;
+            padding: 6px 8px;
             margin-bottom: 5px;
         }
         .card-header {
-            font-size: 10px;
+            font-size: 10.5px;
             font-weight: 800;
-            color: #1e3a8a;
+            color: #064e3b;
             text-transform: uppercase;
-            border-bottom: 1px solid #e2e8f0;
+            border-bottom: 1.5px solid #e2e8f0;
             padding-bottom: 2px;
-            margin-bottom: 3px;
+            margin-bottom: 4px;
             display: flex;
             justify-content: space-between;
+            align-items: center;
         }
+
+        /* BADGES: FPC Green, Grey, Black & Red for Bad Things */
         .badge {
             display: inline-block;
-            padding: 1px 4px;
+            padding: 1.5px 5px;
             border-radius: 3px;
-            font-size: 8.5px;
+            font-size: 9px;
             font-weight: 700;
+            vertical-align: middle;
         }
-        .badge-win { background: #dcfce7; color: #166534; }
-        .badge-loss { background: #fee2e2; color: #991b1b; }
-        .badge-blue { background: #dbeafe; color: #1e40af; }
-        .badge-gold { background: #fef3c7; color: #92400e; }
-        .badge-neutral { background: #f1f5f9; color: #475569; }
+        .badge-win { background: #dcfce7; color: #064e3b; border: 1px solid #86efac; }
+        .badge-loss { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+        .badge-green { background: #ecfdf5; color: #064e3b; border: 1px solid #a7f3d0; font-weight: 800; }
+        .badge-grey { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; }
+        .badge-danger { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; font-weight: 800; }
 
         table {
             width: 100%;
             border-collapse: collapse;
-            font-size: 9px;
+            font-size: 9.5px;
             margin-top: 1px;
         }
         th {
             background: #f8fafc;
-            color: #475569;
+            color: #334155;
             text-align: left;
-            padding: 2.5px 4px;
-            font-weight: 700;
-            border-bottom: 1px solid #cbd5e1;
-            font-size: 8px;
+            padding: 3px 5px;
+            font-weight: 800;
+            border-bottom: 1.5px solid #cbd5e1;
+            font-size: 8.5px;
             text-transform: uppercase;
         }
         td {
-            padding: 2px 4px;
+            padding: 2.5px 5px;
             border-bottom: 1px solid #f1f5f9;
         }
         tr:nth-child(even) td {
-            background: #fafafa;
+            background: #fcfcfc;
         }
         .grid-2 {
             display: grid;
@@ -126,238 +134,410 @@
         }
         .kpi {
             background: #f8fafc;
-            border: 1px solid #e2e8f0;
-            border-radius: 3px;
-            padding: 3px 5px;
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            padding: 4px 6px;
             text-align: center;
         }
         .kpi-lbl {
-            font-size: 8px;
+            font-size: 8.5px;
             font-weight: 700;
-            color: #64748b;
+            color: #475569;
             text-transform: uppercase;
+            margin-bottom: 1px;
         }
         .kpi-num {
             font-size: 14px;
             font-weight: 800;
-            color: #1e3a8a;
+            color: #064e3b;
+        }
+        .kpi-num-danger {
+            font-size: 14px;
+            font-weight: 800;
+            color: #b91c1c;
         }
         .footer {
-            font-size: 8px;
+            border-top: 1px solid #cbd5e1;
+            padding-top: 3px;
+            font-size: 8.5px;
             color: #64748b;
             text-align: center;
-            border-top: 1px solid #e2e8f0;
-            padding-top: 2px;
-            margin-top: 3px;
+            font-weight: 600;
+        }
+
+        /* FULL-WIDTH 2x2 STAT LEADERS */
+        .leaders-2x2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 5px;
+        }
+        .leader-grid-item {
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            background: #ffffff;
+            overflow: hidden;
+        }
+        .leader-cat-banner {
+            background: #f1f5f9;
+            color: #064e3b;
+            font-size: 8.5px;
+            font-weight: 800;
+            text-transform: uppercase;
+            padding: 2px 6px;
+            border-bottom: 1px solid #e2e8f0;
+            letter-spacing: 0.02em;
+        }
+        .leader-grid-body {
+            display: flex;
+            padding: 4px 6px;
+        }
+        .leader-side {
+            flex: 1;
+        }
+        .leader-v-sep {
+            width: 1px;
+            background: #e2e8f0;
+            margin: 0 6px;
+        }
+        .leader-name {
+            font-size: 11.5px;
+            font-weight: 800;
+        }
+        .leader-pos {
+            font-size: 8.5px;
+            color: #64748b;
+            font-weight: 600;
+            margin-top: 0.5px;
+        }
+        .leader-stat-line {
+            font-size: 9px;
+            color: #334155;
+            margin-top: 1.5px;
+            font-weight: 600;
         }
     </style>
 </head>
 <body>
 
 <!-- ========================================== -->
-<!-- PAGE 1: MATCHUP & COMPARATIVE METRICS      -->
+<!-- PAGE 1: COVER / MATCHUP DOSSIER            -->
 <!-- ========================================== -->
 <div class="page">
     <div>
+        <!-- Date, Time, Venue & Live Weather Header (Stacked) -->
         <div class="header-bar">
-            <div>
-                <div class="title">FLAGLER PALM COAST vs. SPRUCE CREEK</div>
-                <div class="meta">Friday, October 23, 2026 &bull; 7:00 PM EDT &bull; Sal Campanella Memorial Stadium, Palm Coast, FL</div>
+            <div class="header-line-1">
+                Friday, October 23, 2026 &bull; KICKOFF: 7:00 PM EDT
             </div>
-            <div style="text-align:right;">
-                <div style="font-size:10px; font-weight:700; color:#fbbf24;">Weather: 74°F, 6 mph Wind, 0% Rain</div>
-                <div class="meta">Live Venue Conditions via Open-Meteo / NOAA</div>
+            <div class="header-line-2">
+                Sal Campanella Stadium, Palm Coast, FL &bull; Weather: 74°F, 6 mph Wind, 0% Rain
             </div>
         </div>
 
-        <!-- Matchup Banner -->
-        <div class="card" style="background:#f8fafc;">
+        <!-- Matchup Teams Header Card -->
+        <div class="card" style="background:#f8fafc; padding:6px 10px;">
             <div style="display:flex; justify-content:space-between; align-items:center;">
                 <div style="display:flex; align-items:center; gap:8px;">
-                    <img src="https://image.maxpreps.io/school-mascot/f/7/e/f7ebc5ee-218f-4e20-b3c8-5b6b9ab99c0e.gif?version=636578964600000000&width=1024&height=1024" style="width:36px; height:36px; object-fit:contain;" onerror="this.style.display='none';">
+                    <img src="https://image.maxpreps.io/school-mascot/f/7/e/f7ebc5ee-218f-4e20-b3c8-5b6b9ab99c0e.gif?version=636578964600000000&width=1024&height=1024" style="width:38px; height:38px; object-fit:contain;" onerror="this.style.display='none';">
                     <div>
-                        <div style="font-size:13px; font-weight:800; color:#1e3a8a;">FLAGLER PALM COAST (HOME)</div>
-                        <div style="font-size:9px; color:#475569;">
-                            Record: <strong>None-None</strong> &bull; State Rank: <strong>#None</strong> &bull; Rating: <strong>50.74</strong> &bull; Home: <strong>4-0</strong>
+                        <div style="font-size:13.5px; font-weight:800; color:#064e3b;">FLAGLER PALM COAST (HOME)</div>
+                        <div style="font-size:9.5px; color:#475569; margin-top:1px;">
+                            Record: <strong>6-1</strong> &bull; Class 6A Rank: <strong>#13</strong> &bull; Rating: <strong>50.74</strong> &bull; Home: <strong>4-0</strong>
                         </div>
                     </div>
                 </div>
 
-                <div style="text-align:center;">
-                    <span style="font-size:13px; font-weight:900; color:#94a3b8;">VS</span>
+                <div style="text-align:center; padding:0 8px;">
+                    <span style="font-size:12px; font-weight:900; color:#64748b;">VS</span>
                 </div>
 
                 <div style="display:flex; align-items:center; gap:8px; text-align:right;">
                     <div>
-                        <div style="font-size:13px; font-weight:800; color:#0f172a;">SPRUCE CREEK (AWAY)</div>
-                        <div style="font-size:9px; color:#475569;">
-                            Record: <strong>None-None</strong> &bull; State Rank: <strong>#None</strong> &bull; Rating: <strong>37.81</strong> &bull; Away: <strong>3-1</strong>
+                        <div style="font-size:13.5px; font-weight:800; color:#0f172a;">SPRUCE CREEK (AWAY)</div>
+                        <div style="font-size:9.5px; color:#475569; margin-top:1px;">
+                            Record: <strong>4-4</strong> &bull; Class 6A Rank: <strong>#45</strong> &bull; Rating: <strong>60.58</strong> &bull; Away: <strong>3-1</strong>
                         </div>
                     </div>
-                    <img src="https://image.maxpreps.io/school-mascot/4/c/7/4c7128f9-930a-4b89-a790-0a86c4362789.gif?version=637513464600000000&width=1024&height=1024" style="width:36px; height:36px; object-fit:contain;" onerror="this.style.display='none';">
+                    <img src="https://image.maxpreps.io/school-mascot/4/c/7/4c7128f9-930a-4b89-a790-0a86c4362789.gif?version=637513464600000000&width=1024&height=1024" style="width:38px; height:38px; object-fit:contain;" onerror="this.style.display='none';">
                 </div>
             </div>
         </div>
 
-        <!-- Model Predictions -->
-        <div class="grid-3" style="margin-bottom:5px;">
-            <div class="kpi" style="border-top:2px solid #1e3a8a;">
-                <div class="kpi-lbl">Implied Point Spread</div>
-                <div class="kpi-num">Flagler Palm Coast -14.9</div>
+        <!-- Model Win Probability -->
+        <div class="card" style="background:#f8fafc; border-top:3px solid #064e3b; padding:6px 12px; margin-bottom:5px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                <span style="font-size:10px; font-weight:800; color:#064e3b; text-transform:uppercase; letter-spacing:0.5px;">Model Win Probability</span>
+                <span style="font-size:10.5px; font-weight:800;">
+                    <span style="color:#064e3b;">FLAGLER PALM COAST 78.4%</span>
+                    <span style="color:#94a3b8; margin:0 6px;">|</span>
+                    <span style="color:#475569;">SPRUCE CREEK 21.6%</span>
+                </span>
             </div>
-            <div class="kpi" style="border-top:2px solid #047857;">
-                <div class="kpi-lbl">Model Win Probability</div>
-                <div class="kpi-num" style="color:#047857;">FPC 82.1% &bull; SC 17.9%</div>
-            </div>
-            <div class="kpi" style="border-top:2px solid #b45309;">
-                <div class="kpi-lbl">Projected Score</div>
-                <div class="kpi-num" style="color:#b45309;">34 - 14 <span style="font-size:10px; color:#64748b;">(O/U 48)</span></div>
+            <div style="display:flex; height:11px; border-radius:3px; overflow:hidden; background:#e2e8f0;">
+                <div style="width:78.4%; background:#064e3b;"></div>
+                <div style="width:21.6%; background:#64748b;"></div>
             </div>
         </div>
 
-        <!-- Comparative Metrics Table -->
+        <!-- Team Season Statistics with 6A Statewide Rankings -->
         <div class="card">
-            <div class="card-header">Team Season Statistics</div>
+            <div class="card-header">
+                <span>Team Season Statistics</span>
+                <span style="font-size:8.5px; color:#475569; font-weight:700;">Official Statewide Class 6A Rankings (81 Teams)</span>
+            </div>
             <table>
                 <thead>
                     <tr>
                         <th style="width:28%;">Statistic</th>
-                        <th style="width:36%; color:#1e3a8a;">Flagler Palm Coast (6-1)</th>
+                        <th style="width:36%; color:#064e3b;">Flagler Palm Coast (6-1)</th>
                         <th style="width:36%;">Spruce Creek (4-4)</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr>
-                        <td>Points Per Game</td>
-                        <td><strong>33.9</strong> (237 total)</td>
-                        <td><strong>17.0</strong> (136 total)</td>
+                        <td><strong>Points Per Game (PPG)</strong></td>
+                        <td><strong>33.9</strong> <span class="badge badge-green">#14 in 6A</span> <span style="color:#64748b; font-size:8.5px;">(237 total)</span></td>
+                        <td><strong>17.0</strong> <span class="badge badge-grey">#56 in 6A</span> <span style="color:#64748b; font-size:8.5px;">(136 total)</span></td>
                     </tr>
                     <tr>
-                        <td>Points Allowed / Game</td>
-                        <td><strong>10.4</strong> (73 total)</td>
-                        <td><strong>23.6</strong> (189 total)</td>
+                        <td><strong>Points Allowed / Game (PAPG)</strong></td>
+                        <td><strong>10.4</strong> <span class="badge badge-green">#10 in 6A</span> <span style="color:#64748b; font-size:8.5px;">(73 total)</span></td>
+                        <td><strong style="color:#b91c1c;">23.6</strong> <span class="badge badge-grey">#47 in 6A</span> <span style="color:#64748b; font-size:8.5px;">(189 total)</span></td>
                     </tr>
                     <tr>
-                        <td>Scoring Margin</td>
-                        <td><strong style="color:#166534;">+23.4</strong></td>
-                        <td><strong>-6.6</strong></td>
+                        <td><strong>Point Differential / Margin</strong></td>
+                        <td><strong style="color:#064e3b;">+164.0</strong> <span class="badge badge-green">#10 in 6A</span></td>
+                        <td><strong style="color:#b91c1c;">-53.0</strong> <span class="badge badge-danger">#58 in 6A</span></td>
                     </tr>
                     <tr>
-                        <td>Strength of Schedule (SOS)</td>
-                        <td>22.33 (#33 in 6A)</td>
-                        <td><strong>37.81</strong> (#18 in 6A)</td>
+                        <td><strong>Strength of Schedule (SOS)</strong></td>
+                        <td><strong>22.33</strong> <span class="badge badge-grey">#76 in 6A</span></td>
+                        <td><strong>37.81</strong> <span class="badge badge-grey">#19 in 6A</span></td>
                     </tr>
                     <tr>
-                        <td>Streak</td>
-                        <td><span class="badge badge-win">Won 2</span></td>
-                        <td><span class="badge badge-loss">Lost 4</span></td>
+                        <td><strong>MaxPreps Statewide Rating</strong></td>
+                        <td><strong>50.74</strong> <span class="badge badge-grey">#33 in 6A</span></td>
+                        <td><strong>60.58</strong> <span class="badge badge-grey">#18 in 6A</span></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Streak & Record</strong></td>
+                        <td><span class="badge badge-win">Won 2</span> &bull; 6-1 Overall (4-0 Home)</td>
+                        <td><span class="badge badge-loss">Lost 4</span> &bull; 4-4 Overall (2-2 Away)</td>
                     </tr>
                 </tbody>
             </table>
         </div>
 
-        <!-- 2026 Season Schedule Results Comparison -->
+        <!-- 2026 Season Schedule Results with Opponent Logos -->
         <div class="grid-2">
             <div class="card">
-                <div class="card-header">FPC 2026 Game Results (6-1)</div>
+                <div class="card-header">FPC 2026 Schedule & Results (6-1)</div>
                 <table>
-                    <thead><tr><th>Date</th><th>Opponent</th><th>Score</th></tr></thead>
+                    <thead><tr><th style="width:16%;">Date</th><th style="width:60%;">Opponent</th><th style="width:24%;">Result</th></tr></thead>
                     <tbody>
         <tr>
-            <td>08-21</td>
-            <td>vs Matanzas</td>
+            <td style="white-space:nowrap; font-weight:700;">08-21</td>
+            <td>
+                <div style="display:flex; align-items:center;">
+                    <span style="display:inline-block; width:16px; height:16px; line-height:16px; text-align:center; background:#e2e8f0; color:#475569; font-size:8px; font-weight:800; border-radius:2px; vertical-align:middle; margin-right:5px;">M</span>
+                    <span>vs Matanzas</span>
+                </div>
+            </td>
             <td><span class="badge badge-win">W 42-7</span></td>
         </tr>
         
         <tr>
-            <td>08-28</td>
-            <td>vs Riverside</td>
+            <td style="white-space:nowrap; font-weight:700;">08-28</td>
+            <td>
+                <div style="display:flex; align-items:center;">
+                    <span style="display:inline-block; width:16px; height:16px; line-height:16px; text-align:center; background:#e2e8f0; color:#475569; font-size:8px; font-weight:800; border-radius:2px; vertical-align:middle; margin-right:5px;">R</span>
+                    <span>vs Riverside</span>
+                </div>
+            </td>
             <td><span class="badge badge-win">W 23-0</span></td>
         </tr>
         
         <tr>
-            <td>09-04</td>
-            <td>@ Terry Parker</td>
+            <td style="white-space:nowrap; font-weight:700;">09-04</td>
+            <td>
+                <div style="display:flex; align-items:center;">
+                    <span style="display:inline-block; width:16px; height:16px; line-height:16px; text-align:center; background:#e2e8f0; color:#475569; font-size:8px; font-weight:800; border-radius:2px; vertical-align:middle; margin-right:5px;">TP</span>
+                    <span>@ Terry Parker</span>
+                </div>
+            </td>
             <td><span class="badge badge-win">W 49-14</span></td>
         </tr>
         
         <tr>
-            <td>09-11</td>
-            <td>vs First Coast</td>
+            <td style="white-space:nowrap; font-weight:700;">09-11</td>
+            <td>
+                <div style="display:flex; align-items:center;">
+                    <img src="https://image.maxpreps.io/school-mascot/1/d/9/1d96ff5a-40a0-4f75-a3f4-7a18145890f9.gif?version=636535822800000000&width=1024&height=1024" style="width:16px; height:16px; object-fit:contain; vertical-align:middle; margin-right:5px; border-radius:2px;" onerror="this.style.display='none';">
+                    <span>vs First Coast</span>
+                </div>
+            </td>
             <td><span class="badge badge-win">W 38-15</span></td>
         </tr>
         
         <tr>
-            <td>09-24</td>
-            <td>@ Tocoi Creek</td>
+            <td style="white-space:nowrap; font-weight:700;">09-24</td>
+            <td>
+                <div style="display:flex; align-items:center;">
+                    <img src="https://image.maxpreps.io/school-mascot/3/9/1/39187412-7115-4b7b-bae6-8070a86c3d92.gif?version=637650486000000000&width=1024&height=1024" style="width:16px; height:16px; object-fit:contain; vertical-align:middle; margin-right:5px; border-radius:2px;" onerror="this.style.display='none';">
+                    <span>@ Tocoi Creek</span>
+                </div>
+            </td>
             <td><span class="badge badge-loss">L 19-21</span></td>
         </tr>
         
         <tr>
-            <td>10-02</td>
-            <td>@ University</td>
+            <td style="white-space:nowrap; font-weight:700;">10-02</td>
+            <td>
+                <div style="display:flex; align-items:center;">
+                    <img src="https://image.maxpreps.io/school-mascot/c/0/6/c062b685-6d20-4037-90a9-548f775667d2.gif?version=636426445200000000&width=1024&height=1024" style="width:16px; height:16px; object-fit:contain; vertical-align:middle; margin-right:5px; border-radius:2px;" onerror="this.style.display='none';">
+                    <span>@ University</span>
+                </div>
+            </td>
             <td><span class="badge badge-win">W 38-9</span></td>
         </tr>
         
         <tr>
-            <td>10-09</td>
-            <td>vs Sandalwood</td>
+            <td style="white-space:nowrap; font-weight:700;">10-09</td>
+            <td>
+                <div style="display:flex; align-items:center;">
+                    <img src="https://image.maxpreps.io/school-mascot/a/0/6/a06c2a64-ecad-4867-a49a-b5db7819008e.gif?version=637574562000000000&width=1024&height=1024" style="width:16px; height:16px; object-fit:contain; vertical-align:middle; margin-right:5px; border-radius:2px;" onerror="this.style.display='none';">
+                    <span>vs Sandalwood</span>
+                </div>
+            </td>
             <td><span class="badge badge-win">W 28-7</span></td>
+        </tr>
+        
+        <tr>
+            <td style="white-space:nowrap; font-weight:700;">10-16</td>
+            <td>
+                <div style="display:flex; align-items:center;">
+                    <img src="https://image.maxpreps.io/school-mascot/a/7/b/a7bcd97d-9463-40b3-818f-c37e91c68f6f.gif?version=639178764198818450&width=1024&height=1024" style="width:16px; height:16px; object-fit:contain; vertical-align:middle; margin-right:5px; border-radius:2px;" onerror="this.style.display='none';">
+                    <span>vs Creekside</span>
+                </div>
+            </td>
+            <td><span class="badge badge-grey">Upcoming</span></td>
+        </tr>
+        
+        <tr>
+            <td style="white-space:nowrap; font-weight:700;">10-23</td>
+            <td>
+                <div style="display:flex; align-items:center;">
+                    <img src="https://image.maxpreps.io/school-mascot/c/7/1/c715d930-2165-48cd-8b2d-1459e21aa6e3.gif?version=636106914600000000&width=1024&height=1024" style="width:16px; height:16px; object-fit:contain; vertical-align:middle; margin-right:5px; border-radius:2px;" onerror="this.style.display='none';">
+                    <span>@ Atlantic Coast</span>
+                </div>
+            </td>
+            <td><span class="badge badge-grey">Upcoming</span></td>
+        </tr>
+        
+        <tr>
+            <td style="white-space:nowrap; font-weight:700;">10-30</td>
+            <td>
+                <div style="display:flex; align-items:center;">
+                    <span style="display:inline-block; width:16px; height:16px; line-height:16px; text-align:center; background:#e2e8f0; color:#475569; font-size:8px; font-weight:800; border-radius:2px; vertical-align:middle; margin-right:5px;">OP</span>
+                    <span>vs Orange Park</span>
+                </div>
+            </td>
+            <td><span class="badge badge-grey">Upcoming</span></td>
         </tr>
         </tbody>
                 </table>
             </div>
 
             <div class="card">
-                <div class="card-header">Spruce Creek 2026 Results (4-4)</div>
+                <div class="card-header">Spruce Creek 2026 Schedule & Results (4-4)</div>
                 <table>
-                    <thead><tr><th>Date</th><th>Opponent</th><th>Score</th></tr></thead>
+                    <thead><tr><th style="width:16%;">Date</th><th style="width:60%;">Opponent</th><th style="width:24%;">Result</th></tr></thead>
                     <tbody>
         <tr>
-            <td>08-20</td>
-            <td>vs Erie</td>
+            <td style="white-space:nowrap; font-weight:700;">08-20</td>
+            <td>
+                <div style="display:flex; align-items:center;">
+                    <span style="display:inline-block; width:16px; height:16px; line-height:16px; text-align:center; background:#e2e8f0; color:#475569; font-size:8px; font-weight:800; border-radius:2px; vertical-align:middle; margin-right:5px;">E</span>
+                    <span>vs Erie</span>
+                </div>
+            </td>
             <td><span class="badge badge-win">W 14-10</span></td>
         </tr>
         
         <tr>
-            <td>09-04</td>
-            <td>@ Titusville</td>
+            <td style="white-space:nowrap; font-weight:700;">09-04</td>
+            <td>
+                <div style="display:flex; align-items:center;">
+                    <span style="display:inline-block; width:16px; height:16px; line-height:16px; text-align:center; background:#e2e8f0; color:#475569; font-size:8px; font-weight:800; border-radius:2px; vertical-align:middle; margin-right:5px;">T</span>
+                    <span>@ Titusville</span>
+                </div>
+            </td>
             <td><span class="badge badge-win">W 23-14</span></td>
         </tr>
         
         <tr>
-            <td>09-11</td>
-            <td>@ Deltona</td>
+            <td style="white-space:nowrap; font-weight:700;">09-11</td>
+            <td>
+                <div style="display:flex; align-items:center;">
+                    <span style="display:inline-block; width:16px; height:16px; line-height:16px; text-align:center; background:#e2e8f0; color:#475569; font-size:8px; font-weight:800; border-radius:2px; vertical-align:middle; margin-right:5px;">D</span>
+                    <span>@ Deltona</span>
+                </div>
+            </td>
             <td><span class="badge badge-win">W 34-8</span></td>
         </tr>
         
         <tr>
-            <td>09-14</td>
-            <td>@ Rockledge</td>
+            <td style="white-space:nowrap; font-weight:700;">09-14</td>
+            <td>
+                <div style="display:flex; align-items:center;">
+                    <span style="display:inline-block; width:16px; height:16px; line-height:16px; text-align:center; background:#e2e8f0; color:#475569; font-size:8px; font-weight:800; border-radius:2px; vertical-align:middle; margin-right:5px;">R</span>
+                    <span>@ Rockledge</span>
+                </div>
+            </td>
             <td><span class="badge badge-win">W 10-3</span></td>
         </tr>
         
         <tr>
-            <td>09-18</td>
-            <td>vs Dunbar</td>
+            <td style="white-space:nowrap; font-weight:700;">09-18</td>
+            <td>
+                <div style="display:flex; align-items:center;">
+                    <span style="display:inline-block; width:16px; height:16px; line-height:16px; text-align:center; background:#e2e8f0; color:#475569; font-size:8px; font-weight:800; border-radius:2px; vertical-align:middle; margin-right:5px;">D</span>
+                    <span>vs Dunbar</span>
+                </div>
+            </td>
             <td><span class="badge badge-loss">L 27-34</span></td>
         </tr>
         
         <tr>
-            <td>09-25</td>
-            <td>@ DeLand</td>
+            <td style="white-space:nowrap; font-weight:700;">09-25</td>
+            <td>
+                <div style="display:flex; align-items:center;">
+                    <img src="https://image.maxpreps.io/school-mascot/a/5/6/a56cc5ad-8455-4ed9-8ecf-4eaa17076fe4.gif?version=637438686600000000&width=1024&height=1024" style="width:16px; height:16px; object-fit:contain; vertical-align:middle; margin-right:5px; border-radius:2px;" onerror="this.style.display='none';">
+                    <span>@ DeLand</span>
+                </div>
+            </td>
             <td><span class="badge badge-loss">L 14-42</span></td>
         </tr>
         
         <tr>
-            <td>10-09</td>
-            <td>vs Mainland</td>
+            <td style="white-space:nowrap; font-weight:700;">10-09</td>
+            <td>
+                <div style="display:flex; align-items:center;">
+                    <img src="https://image.maxpreps.io/school-mascot/3/2/c/32ca7465-3c0d-40c5-92e6-67fe6f2fcd03.gif?version=636772509000000000&width=1024&height=1024" style="width:16px; height:16px; object-fit:contain; vertical-align:middle; margin-right:5px; border-radius:2px;" onerror="this.style.display='none';">
+                    <span>vs Mainland</span>
+                </div>
+            </td>
             <td><span class="badge badge-loss">L 14-35</span></td>
         </tr>
         
         <tr>
-            <td>10-15</td>
-            <td>vs Seminole</td>
+            <td style="white-space:nowrap; font-weight:700;">10-15</td>
+            <td>
+                <div style="display:flex; align-items:center;">
+                    <img src="https://image.maxpreps.io/school-mascot/c/9/2/c92febfd-3fe6-4214-9c78-d8aa7e7f217c.gif?version=637615831200000000&width=1024&height=1024" style="width:16px; height:16px; object-fit:contain; vertical-align:middle; margin-right:5px; border-radius:2px;" onerror="this.style.display='none';">
+                    <span>vs Seminole</span>
+                </div>
+            </td>
             <td><span class="badge badge-loss">L 0-43</span></td>
         </tr>
         </tbody>
@@ -365,12 +545,12 @@
             </div>
         </div>
 
-        <!-- Series History Table -->
-        <div class="card">
-            <div class="card-header">All-Time Series History (Tied 2-2)</div>
+        <!-- All-Time Series Table -->
+        <div class="card" style="margin-bottom:5px;">
+            <div class="card-header">All-Time Series (Tied 2-2)</div>
             <table>
                 <thead>
-                    <tr><th>Date</th><th>Home Team</th><th>Away Team</th><th>Final Score</th><th>Result</th></tr>
+                    <tr><th>Date</th><th>Home Team</th><th>Away Team</th><th>Score</th><th>Result</th></tr>
                 </thead>
                 <tbody>
         <tr>
@@ -408,67 +588,119 @@
             </table>
         </div>
 
-        <!-- Stat Leaders Table -->
-        <div class="card">
-            <div class="card-header">Stat Leaders (Class 6A Rankings)</div>
-            <table>
-                <thead>
-                    <tr><th style="width:15%;">Category</th><th style="width:42.5%;">Flagler Palm Coast</th><th style="width:42.5%;">Spruce Creek</th></tr>
-                </thead>
-                <tbody>
-        <tr>
-            <td><strong>Passing</strong></td>
-            <td>
-                <strong>Reid Pritt (#9, So.)</strong> &bull; 1,480 Yds, 18 TD, 3 INT, 68.2%
-                <span class="badge badge-gold" style="margin-left:4px;">Rank #4 in 6A</span>
-            </td>
-            <td>
-                <strong>John Reilly (#0, So.)</strong> &bull; 1,120 Yds, 9 TD, 8 INT, 54.1%
-                <span class="badge badge-neutral" style="margin-left:4px;">Rank #28 in 6A</span>
-            </td>
-        </tr>
+        <!-- BIG STAT LEADERS SECTION (FULL-WIDTH 2x2) -->
+        <div class="card" style="margin-bottom:0;">
+            <div class="card-header">
+                <span>Key Stat Leaders</span>
+                <span style="font-size:8.5px; color:#475569; font-weight:700;">Statewide Class 6A Rankings & Metrics</span>
+            </div>
+            <div class="leaders-2x2">
+                
+        <div class="leader-grid-item">
+            <div class="leader-cat-banner">
+                <span>PASSING LEADER</span>
+            </div>
+            <div class="leader-grid-body">
+                <div class="leader-side">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <span class="leader-name" style="color:#064e3b;">Reid Pritt</span>
+                        <span class="badge badge-green" style="font-size:9px; font-weight:800; padding:1px 5px;">#4 in 6A</span>
+                    </div>
+                    <div class="leader-pos">#9 &bull; So. &bull; QB</div>
+                    <div class="leader-stat-line">1,480 Yds &bull; 18 TD &bull; 3 INT &bull; 68.2%</div>
+                </div>
+                <div class="leader-v-sep"></div>
+                <div class="leader-side">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <span class="leader-name" style="color:#0f172a;">John Reilly</span>
+                        <span class="badge badge-grey" style="font-size:9px; font-weight:800; padding:1px 5px;">#28 in 6A</span>
+                    </div>
+                    <div class="leader-pos">#0 &bull; So. &bull; QB</div>
+                    <div class="leader-stat-line">1,120 Yds &bull; 9 TD &bull; 8 INT &bull; 54.1%</div>
+                </div>
+            </div>
+        </div>
         
-        <tr>
-            <td><strong>Rushing</strong></td>
-            <td>
-                <strong>Marcus Mitchell (#23, Sr.)</strong> &bull; 892 Yds, 118 Att, 11 TD, 7.6 YPC
-                <span class="badge badge-gold" style="margin-left:4px;">Rank #3 in 6A</span>
-            </td>
-            <td>
-                <strong>Dontez Culley (#1, Jr.)</strong> &bull; 540 Yds, 96 Att, 4 TD, 5.6 YPC
-                <span class="badge badge-neutral" style="margin-left:4px;">Rank #22 in 6A</span>
-            </td>
-        </tr>
+        <div class="leader-grid-item">
+            <div class="leader-cat-banner">
+                <span>RUSHING LEADER</span>
+            </div>
+            <div class="leader-grid-body">
+                <div class="leader-side">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <span class="leader-name" style="color:#064e3b;">Marcus Mitchell</span>
+                        <span class="badge badge-green" style="font-size:9px; font-weight:800; padding:1px 5px;">#3 in 6A</span>
+                    </div>
+                    <div class="leader-pos">#23 &bull; Sr. &bull; RB</div>
+                    <div class="leader-stat-line">892 Yds &bull; 118 Att &bull; 11 TD &bull; 7.6 YPC</div>
+                </div>
+                <div class="leader-v-sep"></div>
+                <div class="leader-side">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <span class="leader-name" style="color:#0f172a;">Dontez Culley</span>
+                        <span class="badge badge-grey" style="font-size:9px; font-weight:800; padding:1px 5px;">#22 in 6A</span>
+                    </div>
+                    <div class="leader-pos">#1 &bull; Jr. &bull; RB</div>
+                    <div class="leader-stat-line">540 Yds &bull; 96 Att &bull; 4 TD &bull; 5.6 YPC</div>
+                </div>
+            </div>
+        </div>
         
-        <tr>
-            <td><strong>Receiving</strong></td>
-            <td>
-                <strong>Mikhail Wright (#1, Jr.)</strong> &bull; 38 Rec, 612 Yds, 7 TD, 16.1 YPR
-                <span class="badge badge-gold" style="margin-left:4px;">Rank #5 in 6A</span>
-            </td>
-            <td>
-                <strong>Keenan Nephew (#3, Sr.)</strong> &bull; 29 Rec, 395 Yds, 3 TD, 13.6 YPR
-                <span class="badge badge-neutral" style="margin-left:4px;">Rank #31 in 6A</span>
-            </td>
-        </tr>
+        <div class="leader-grid-item">
+            <div class="leader-cat-banner">
+                <span>RECEIVING LEADER</span>
+            </div>
+            <div class="leader-grid-body">
+                <div class="leader-side">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <span class="leader-name" style="color:#064e3b;">Mikhail Wright</span>
+                        <span class="badge badge-green" style="font-size:9px; font-weight:800; padding:1px 5px;">#5 in 6A</span>
+                    </div>
+                    <div class="leader-pos">#1 &bull; Jr. &bull; WR</div>
+                    <div class="leader-stat-line">38 Rec &bull; 612 Yds &bull; 7 TD &bull; 16.1 YPR</div>
+                </div>
+                <div class="leader-v-sep"></div>
+                <div class="leader-side">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <span class="leader-name" style="color:#0f172a;">Keenan Nephew</span>
+                        <span class="badge badge-grey" style="font-size:9px; font-weight:800; padding:1px 5px;">#31 in 6A</span>
+                    </div>
+                    <div class="leader-pos">#3 &bull; Sr. &bull; WR</div>
+                    <div class="leader-stat-line">29 Rec &bull; 395 Yds &bull; 3 TD &bull; 13.6 YPR</div>
+                </div>
+            </div>
+        </div>
         
-        <tr>
-            <td><strong>Defense</strong></td>
-            <td>
-                <strong>Mathias Parker (#0, Sr., DE)</strong> &bull; 68 Tckl, 14.5 Sacks, 21 TFL, 2 FF
-                <span class="badge badge-gold" style="margin-left:4px;">Rank #1 in 6A</span>
-            </td>
-            <td>
-                <strong>Kevin Bell (#4, Sr., DE)</strong> &bull; 52 Tckl, 5.0 Sacks, 11 TFL, 1 FR
-                <span class="badge badge-neutral" style="margin-left:4px;">Rank #19 in 6A</span>
-            </td>
-        </tr>
-        </tbody>
-            </table>
+        <div class="leader-grid-item">
+            <div class="leader-cat-banner">
+                <span>DEFENSIVE PRESSURE LEADER</span>
+            </div>
+            <div class="leader-grid-body">
+                <div class="leader-side">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <span class="leader-name" style="color:#064e3b;">Mathias Parker</span>
+                        <span class="badge badge-green" style="font-size:9px; font-weight:800; padding:1px 5px;">#1 in 6A</span>
+                    </div>
+                    <div class="leader-pos">#0 &bull; Sr. &bull; DE</div>
+                    <div class="leader-stat-line">68 Tckl &bull; 14.5 Sacks &bull; 21 TFL &bull; 2 FF</div>
+                </div>
+                <div class="leader-v-sep"></div>
+                <div class="leader-side">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <span class="leader-name" style="color:#0f172a;">Kevin Bell</span>
+                        <span class="badge badge-grey" style="font-size:9px; font-weight:800; padding:1px 5px;">#19 in 6A</span>
+                    </div>
+                    <div class="leader-pos">#4 &bull; Sr. &bull; DE</div>
+                    <div class="leader-stat-line">52 Tckl &bull; 5.0 Sacks &bull; 11 TFL &bull; 1 FR</div>
+                </div>
+            </div>
+        </div>
+        
+            </div>
         </div>
     </div>
 
-    <div class="footer">Page 1 of 3 &bull; Matchup & Team Comparative Statistics</div>
+    <div class="footer">Page 1 of 3 &bull; Matchup Statistics, Statewide 6A Rankings & 2026 Schedules</div>
 </div>
 
 
@@ -477,185 +709,182 @@
 <!-- ========================================== -->
 <div class="page">
     <div>
-        <div class="header-bar" style="background:#b45309;">
-            <div>
-                <div class="title">SPRUCE CREEK OFFENSE (vs. FPC DEFENSE)</div>
-                <div class="meta">Phase: Opponent Offense &bull; 142 Evaluated Snaps</div>
-            </div>
-            <div class="meta" style="color:#fef3c7;">Situational Tendencies & Splits</div>
+        <div class="header-bar">
+            <div class="header-line-1">OPPONENT OFFENSIVE PROFILE: SPRUCE CREEK</div>
+            <div class="header-line-2">142 Evaluated Snaps &bull; Situational Tendencies & Down/Distance Splits</div>
         </div>
 
         <!-- KPI Summary -->
-        <div class="grid-4" style="margin-bottom:5px;">
+        <div class="grid-4" style="margin-bottom:6px;">
             <div class="kpi">
                 <div class="kpi-lbl">Run / Pass Split</div>
-                <div class="kpi-num" style="font-size:12.5px;">58.5% Run / 41.5% Pass</div>
-                <div style="font-size:8px; color:#64748b;">83 Runs &bull; 59 Passes</div>
+                <div class="kpi-num" style="font-size:13.5px; color:#0f172a;">58.5% Run / 41.5% Pass</div>
+                <div style="font-size:9px; color:#64748b; margin-top:1px;">83 Runs &bull; 59 Passes</div>
             </div>
             <div class="kpi">
                 <div class="kpi-lbl">Success Rate</div>
                 <div class="kpi-num" style="color:#047857;">41.5%</div>
-                <div style="font-size:8px; color:#64748b;">59 of 142 Snaps</div>
+                <div style="font-size:9px; color:#64748b; margin-top:1px;">59 of 142 Snaps</div>
             </div>
             <div class="kpi">
                 <div class="kpi-lbl">Explosive Rate</div>
-                <div class="kpi-num" style="color:#1d4ed8;">9.9%</div>
-                <div style="font-size:8px; color:#64748b;">8 Runs (>12) &bull; 6 Passes (>16)</div>
+                <div class="kpi-num" style="color:#0f172a;">9.9%</div>
+                <div style="font-size:9px; color:#64748b; margin-top:1px;">8 Runs (>12) &bull; 6 Passes (>16)</div>
             </div>
             <div class="kpi">
                 <div class="kpi-lbl">Yards Per Play</div>
-                <div class="kpi-num">4.8 yds</div>
-                <div style="font-size:8px; color:#64748b;">Rush: 4.1 &bull; Pass: 5.8</div>
+                <div class="kpi-num" style="color:#064e3b;">4.8 yds</div>
+                <div style="font-size:9px; color:#64748b; margin-top:1px;">Rush: 4.1 &bull; Pass: 5.8</div>
             </div>
         </div>
 
         <!-- Run / Pass Progress Bars by Down -->
-        <div class="card">
-            <div class="card-header">
+        <div class="card" style="padding:8px 10px; margin-bottom:6px;">
+            <div class="card-header" style="font-size:11px; margin-bottom:6px;">
                 <span>Run / Pass Split by Down</span>
-                <span style="font-size:8px; font-weight:700;"><span style="color:#b45309;">Run (Gold)</span> | <span style="color:#1d4ed8;">Pass (Blue)</span></span>
+                <span style="font-size:9px; font-weight:800;"><span style="color:#064e3b;">Run (FPC Green)</span> | <span style="color:#475569;">Pass (Grey)</span></span>
             </div>
-            <div style="padding: 2px 0;">
-        <div style="margin-bottom: 5px;">
-            <div style="display:flex; justify-content:space-between; font-size:9.5px; margin-bottom:1px;">
-                <span><strong>1st Down</strong> (68 plays, 5.2 ypp, 44.1% success)</span>
-                <span><span style="color:#b45309; font-weight:700;">63.2% Run</span> | <span style="color:#1d4ed8; font-weight:700;">36.8% Pass</span></span>
+            <div style="padding: 1px 0;">
+        <div style="margin-bottom: 6px;">
+            <div style="display:flex; justify-content:space-between; font-size:10px; margin-bottom:2px;">
+                <span><strong>1st Down</strong> (68 plays &bull; 5.2 ypp &bull; 44.1% success rate)</span>
+                <span><span style="color:#064e3b; font-weight:800;">63.2% Run</span> | <span style="color:#475569; font-weight:800;">36.8% Pass</span></span>
             </div>
-            <div style="display:flex; height:9px; border-radius:3px; overflow:hidden; background:#e2e8f0;">
-                <div style="width:63.2%; background:#b45309;"></div>
-                <div style="width:36.8%; background:#1d4ed8;"></div>
-            </div>
-        </div>
-        
-        <div style="margin-bottom: 5px;">
-            <div style="display:flex; justify-content:space-between; font-size:9.5px; margin-bottom:1px;">
-                <span><strong>2nd Down</strong> (44 plays, 4.5 ypp, 38.6% success)</span>
-                <span><span style="color:#b45309; font-weight:700;">54.5% Run</span> | <span style="color:#1d4ed8; font-weight:700;">45.5% Pass</span></span>
-            </div>
-            <div style="display:flex; height:9px; border-radius:3px; overflow:hidden; background:#e2e8f0;">
-                <div style="width:54.5%; background:#b45309;"></div>
-                <div style="width:45.5%; background:#1d4ed8;"></div>
+            <div style="display:flex; height:13px; border-radius:3px; overflow:hidden; background:#e2e8f0;">
+                <div style="width:63.2%; background:#064e3b;"></div>
+                <div style="width:36.8%; background:#475569;"></div>
             </div>
         </div>
         
-        <div style="margin-bottom: 5px;">
-            <div style="display:flex; justify-content:space-between; font-size:9.5px; margin-bottom:1px;">
-                <span><strong>3rd Down</strong> (26 plays, 4.2 ypp, 34.6% success)</span>
-                <span><span style="color:#b45309; font-weight:700;">34.6% Run</span> | <span style="color:#1d4ed8; font-weight:700;">65.4% Pass</span></span>
+        <div style="margin-bottom: 6px;">
+            <div style="display:flex; justify-content:space-between; font-size:10px; margin-bottom:2px;">
+                <span><strong>2nd Down</strong> (44 plays &bull; 4.5 ypp &bull; 38.6% success rate)</span>
+                <span><span style="color:#064e3b; font-weight:800;">54.5% Run</span> | <span style="color:#475569; font-weight:800;">45.5% Pass</span></span>
             </div>
-            <div style="display:flex; height:9px; border-radius:3px; overflow:hidden; background:#e2e8f0;">
-                <div style="width:34.6%; background:#b45309;"></div>
-                <div style="width:65.4%; background:#1d4ed8;"></div>
+            <div style="display:flex; height:13px; border-radius:3px; overflow:hidden; background:#e2e8f0;">
+                <div style="width:54.5%; background:#064e3b;"></div>
+                <div style="width:45.5%; background:#475569;"></div>
             </div>
         </div>
         
-        <div style="margin-bottom: 5px;">
-            <div style="display:flex; justify-content:space-between; font-size:9.5px; margin-bottom:1px;">
-                <span><strong>4th Down</strong> (4 plays, 3.0 ypp, 50.0% success)</span>
-                <span><span style="color:#b45309; font-weight:700;">75.0% Run</span> | <span style="color:#1d4ed8; font-weight:700;">25.0% Pass</span></span>
+        <div style="margin-bottom: 6px;">
+            <div style="display:flex; justify-content:space-between; font-size:10px; margin-bottom:2px;">
+                <span><strong>3rd Down</strong> (26 plays &bull; 4.2 ypp &bull; 34.6% success rate)</span>
+                <span><span style="color:#064e3b; font-weight:800;">34.6% Run</span> | <span style="color:#475569; font-weight:800;">65.4% Pass</span></span>
             </div>
-            <div style="display:flex; height:9px; border-radius:3px; overflow:hidden; background:#e2e8f0;">
-                <div style="width:75.0%; background:#b45309;"></div>
-                <div style="width:25.0%; background:#1d4ed8;"></div>
+            <div style="display:flex; height:13px; border-radius:3px; overflow:hidden; background:#e2e8f0;">
+                <div style="width:34.6%; background:#064e3b;"></div>
+                <div style="width:65.4%; background:#475569;"></div>
+            </div>
+        </div>
+        
+        <div style="margin-bottom: 6px;">
+            <div style="display:flex; justify-content:space-between; font-size:10px; margin-bottom:2px;">
+                <span><strong>4th Down</strong> (4 plays &bull; 3.0 ypp &bull; 50.0% success rate)</span>
+                <span><span style="color:#064e3b; font-weight:800;">75.0% Run</span> | <span style="color:#475569; font-weight:800;">25.0% Pass</span></span>
+            </div>
+            <div style="display:flex; height:13px; border-radius:3px; overflow:hidden; background:#e2e8f0;">
+                <div style="width:75.0%; background:#064e3b;"></div>
+                <div style="width:25.0%; background:#475569;"></div>
             </div>
         </div>
         </div>
         </div>
 
         <!-- Down & Distance Table -->
-        <div class="card">
-            <div class="card-header">Down & Distance Breakdown</div>
-            <table>
+        <div class="card" style="padding:8px 10px; margin-bottom:6px;">
+            <div class="card-header" style="font-size:11px; margin-bottom:4px;">Down & Distance Breakdown</div>
+            <table style="font-size:10px;">
                 <thead>
                     <tr>
-                        <th>Down</th>
-                        <th>Plays</th>
-                        <th>Run %</th>
-                        <th>Pass %</th>
-                        <th>Success %</th>
-                        <th>Exp Run %</th>
-                        <th>Exp Pass %</th>
-                        <th>YPP</th>
+                        <th style="padding:4px 6px;">Down</th>
+                        <th style="padding:4px 6px;">Plays</th>
+                        <th style="padding:4px 6px;">Run %</th>
+                        <th style="padding:4px 6px;">Pass %</th>
+                        <th style="padding:4px 6px;">Success %</th>
+                        <th style="padding:4px 6px;">Exp Run %</th>
+                        <th style="padding:4px 6px;">Exp Pass %</th>
+                        <th style="padding:4px 6px;">YPP</th>
                     </tr>
                 </thead>
                 <tbody>
         <tr>
             <td><strong>1st Down</strong></td>
-            <td>68</td>
-            <td><strong style="color:#b45309;">63.2%</strong></td>
-            <td><strong style="color:#1d4ed8;">36.8%</strong></td>
-            <td>44.1%</td>
+            <td><strong>68</strong></td>
+            <td><strong>63.2%</strong></td>
+            <td><strong>36.8%</strong></td>
+            <td><strong>44.1%</strong></td>
             <td>10.3%</td>
             <td>8.8%</td>
-            <td><strong>5.2</strong></td>
+            <td><strong style="color:#064e3b;">5.2</strong></td>
         </tr>
         
         <tr>
             <td><strong>2nd Down</strong></td>
-            <td>44</td>
-            <td><strong style="color:#b45309;">54.5%</strong></td>
-            <td><strong style="color:#1d4ed8;">45.5%</strong></td>
-            <td>38.6%</td>
+            <td><strong>44</strong></td>
+            <td><strong>54.5%</strong></td>
+            <td><strong>45.5%</strong></td>
+            <td><strong>38.6%</strong></td>
             <td>9.1%</td>
             <td>11.4%</td>
-            <td><strong>4.5</strong></td>
+            <td><strong style="color:#064e3b;">4.5</strong></td>
         </tr>
         
         <tr>
             <td><strong>3rd Down</strong></td>
-            <td>26</td>
-            <td><strong style="color:#b45309;">34.6%</strong></td>
-            <td><strong style="color:#1d4ed8;">65.4%</strong></td>
-            <td>34.6%</td>
+            <td><strong>26</strong></td>
+            <td><strong>34.6%</strong></td>
+            <td><strong>65.4%</strong></td>
+            <td><strong>34.6%</strong></td>
             <td>3.8%</td>
             <td>11.5%</td>
-            <td><strong>4.2</strong></td>
+            <td><strong style="color:#064e3b;">4.2</strong></td>
         </tr>
         
         <tr>
             <td><strong>4th Down</strong></td>
-            <td>4</td>
-            <td><strong style="color:#b45309;">75.0%</strong></td>
-            <td><strong style="color:#1d4ed8;">25.0%</strong></td>
-            <td>50.0%</td>
+            <td><strong>4</strong></td>
+            <td><strong>75.0%</strong></td>
+            <td><strong>25.0%</strong></td>
+            <td><strong>50.0%</strong></td>
             <td>0.0%</td>
             <td>0.0%</td>
-            <td><strong>3.0</strong></td>
+            <td><strong style="color:#064e3b;">3.0</strong></td>
         </tr>
         </tbody>
             </table>
         </div>
 
         <!-- Distance & Field Zone Grids -->
-        <div class="grid-2">
-            <div class="card">
-                <div class="card-header">Tendency by Distance</div>
-                <table>
-                    <thead><tr><th>Distance</th><th>Plays</th><th>Run %</th><th>Pass %</th><th>Success %</th><th>YPP</th></tr></thead>
+        <div class="grid-2" style="margin-bottom:6px;">
+            <div class="card" style="padding:8px 10px;">
+                <div class="card-header" style="font-size:11px; margin-bottom:4px;">Tendency by Distance</div>
+                <table style="font-size:10px;">
+                    <thead><tr><th style="padding:4px 6px;">Distance</th><th style="padding:4px 6px;">Plays</th><th style="padding:4px 6px;">Run %</th><th style="padding:4px 6px;">Pass %</th><th style="padding:4px 6px;">Success %</th><th style="padding:4px 6px;">YPP</th></tr></thead>
                     <tbody>
         <tr>
             <td><strong>Short (1-3 yds)</strong></td>
-            <td>28</td>
-            <td><strong style="color:#b45309;">78.6%</strong></td>
-            <td><strong style="color:#1d4ed8;">21.4%</strong></td>
+            <td><strong>28</strong></td>
+            <td><strong>78.6%</strong></td>
+            <td><strong>21.4%</strong></td>
             <td>64.3%</td>
             <td><strong>3.6</strong></td>
         </tr>
         
         <tr>
             <td><strong>Medium (4-7 yds)</strong></td>
-            <td>42</td>
-            <td><strong style="color:#b45309;">52.4%</strong></td>
-            <td><strong style="color:#1d4ed8;">47.6%</strong></td>
+            <td><strong>42</strong></td>
+            <td><strong>52.4%</strong></td>
+            <td><strong>47.6%</strong></td>
             <td>40.5%</td>
             <td><strong>4.8</strong></td>
         </tr>
         
         <tr>
             <td><strong>Long (8+ yds)</strong></td>
-            <td>72</td>
-            <td><strong style="color:#b45309;">26.4%</strong></td>
-            <td><strong style="color:#1d4ed8;">73.6%</strong></td>
+            <td><strong>72</strong></td>
+            <td><strong>26.4%</strong></td>
+            <td><strong>73.6%</strong></td>
             <td>27.8%</td>
             <td><strong>5.3</strong></td>
         </tr>
@@ -663,43 +892,43 @@
                 </table>
             </div>
 
-            <div class="card">
-                <div class="card-header">Tendency by Field Zone</div>
-                <table>
-                    <thead><tr><th>Field Zone</th><th>Plays</th><th>Run %</th><th>Pass %</th><th>Success %</th><th>YPP</th></tr></thead>
+            <div class="card" style="padding:8px 10px;">
+                <div class="card-header" style="font-size:11px; margin-bottom:4px;">Tendency by Field Zone</div>
+                <table style="font-size:10px;">
+                    <thead><tr><th style="padding:4px 6px;">Field Zone</th><th style="padding:4px 6px;">Plays</th><th style="padding:4px 6px;">Run %</th><th style="padding:4px 6px;">Pass %</th><th style="padding:4px 6px;">Success %</th><th style="padding:4px 6px;">YPP</th></tr></thead>
                     <tbody>
         <tr>
             <td><strong>Backed Up (Own 1-20)</strong></td>
-            <td>24</td>
-            <td><strong style="color:#b45309;">70.8%</strong></td>
-            <td><strong style="color:#1d4ed8;">29.2%</strong></td>
+            <td><strong>24</strong></td>
+            <td><strong>70.8%</strong></td>
+            <td><strong>29.2%</strong></td>
             <td>37.5%</td>
             <td><strong>3.9</strong></td>
         </tr>
         
         <tr>
             <td><strong>Open Field (Own 21 - Opp 21)</strong></td>
-            <td>88</td>
-            <td><strong style="color:#b45309;">54.5%</strong></td>
-            <td><strong style="color:#1d4ed8;">45.5%</strong></td>
+            <td><strong>88</strong></td>
+            <td><strong>54.5%</strong></td>
+            <td><strong>45.5%</strong></td>
             <td>43.2%</td>
             <td><strong>5.1</strong></td>
         </tr>
         
         <tr>
             <td><strong>Red Zone (Inside Opp 20)</strong></td>
-            <td>22</td>
-            <td><strong style="color:#b45309;">63.6%</strong></td>
-            <td><strong style="color:#1d4ed8;">36.4%</strong></td>
+            <td><strong>22</strong></td>
+            <td><strong>63.6%</strong></td>
+            <td><strong>36.4%</strong></td>
             <td>31.8%</td>
             <td><strong>4.2</strong></td>
         </tr>
         
         <tr>
             <td><strong>Goal Line (Inside Opp 5)</strong></td>
-            <td>8</td>
-            <td><strong style="color:#b45309;">87.5%</strong></td>
-            <td><strong style="color:#1d4ed8;">12.5%</strong></td>
+            <td><strong>8</strong></td>
+            <td><strong>87.5%</strong></td>
+            <td><strong>12.5%</strong></td>
             <td>62.5%</td>
             <td><strong>2.5</strong></td>
         </tr>
@@ -709,43 +938,82 @@
         </div>
 
         <!-- Formation & Personnel Distribution Table -->
-        <div class="card">
-            <div class="card-header">Personnel Packages & Formations</div>
-            <table>
+        <div class="card" style="padding:8px 10px; margin-bottom:6px;">
+            <div class="card-header" style="font-size:11px; margin-bottom:4px;">Personnel Packages & Formations</div>
+            <table style="font-size:10px;">
                 <thead>
                     <tr>
-                        <th>Personnel / Formation</th>
-                        <th>Plays</th>
-                        <th>Run %</th>
-                        <th>Pass %</th>
-                        <th>Success %</th>
-                        <th>YPP</th>
+                        <th style="padding:4px 6px;">Personnel / Formation</th>
+                        <th style="padding:4px 6px;">Plays</th>
+                        <th style="padding:4px 6px;">Run %</th>
+                        <th style="padding:4px 6px;">Pass %</th>
+                        <th style="padding:4px 6px;">Success %</th>
+                        <th style="padding:4px 6px;">YPP</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr>
-                        <td><strong>11 Personnel (1 RB, 1 TE, 3 WR) &bull; Gun Trips / Spread</strong></td>
-                        <td>88</td>
-                        <td>53.4%</td>
-                        <td>46.6%</td>
-                        <td>43.2%</td>
-                        <td>5.1 yds</td>
+                        <td style="padding:5px 6px;"><strong>11 Personnel (1 RB, 1 TE, 3 WR) &bull; Gun Trips / Spread</strong></td>
+                        <td style="padding:5px 6px;"><strong>88</strong></td>
+                        <td style="padding:5px 6px;">53.4%</td>
+                        <td style="padding:5px 6px;">46.6%</td>
+                        <td style="padding:5px 6px;"><strong>43.2%</strong></td>
+                        <td style="padding:5px 6px;"><strong style="color:#064e3b;">5.1 yds</strong></td>
                     </tr>
                     <tr>
-                        <td><strong>12 Personnel (1 RB, 2 TE, 2 WR) &bull; Pistol Tight Wing</strong></td>
-                        <td>34</td>
-                        <td>70.6%</td>
-                        <td>29.4%</td>
-                        <td>41.2%</td>
-                        <td>4.4 yds</td>
+                        <td style="padding:5px 6px;"><strong>12 Personnel (1 RB, 2 TE, 2 WR) &bull; Pistol Tight Wing</strong></td>
+                        <td style="padding:5px 6px;"><strong>34</strong></td>
+                        <td style="padding:5px 6px;">70.6%</td>
+                        <td style="padding:5px 6px;">29.4%</td>
+                        <td style="padding:5px 6px;"><strong>41.2%</strong></td>
+                        <td style="padding:5px 6px;"><strong style="color:#064e3b;">4.4 yds</strong></td>
                     </tr>
                     <tr>
-                        <td><strong>20 Personnel (2 RB, 0 TE, 3 WR) &bull; Split Backs Gun</strong></td>
-                        <td>20</td>
-                        <td>60.0%</td>
-                        <td>40.0%</td>
-                        <td>35.0%</td>
-                        <td>3.9 yds</td>
+                        <td style="padding:5px 6px;"><strong>20 Personnel (2 RB, 0 TE, 3 WR) &bull; Split Backs Gun</strong></td>
+                        <td style="padding:5px 6px;"><strong>20</strong></td>
+                        <td style="padding:5px 6px;">60.0%</td>
+                        <td style="padding:5px 6px;">40.0%</td>
+                        <td style="padding:5px 6px;"><strong>35.0%</strong></td>
+                        <td style="padding:5px 6px;"><strong style="color:#064e3b;">3.9 yds</strong></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 3rd Down Conversion Tendencies Table -->
+        <div class="card" style="padding:8px 10px; margin-bottom:0;">
+            <div class="card-header" style="font-size:11px; margin-bottom:4px;">Critical 3rd Down Tendencies & Play Calling</div>
+            <table style="font-size:10px;">
+                <thead>
+                    <tr>
+                        <th style="padding:4px 6px;">Distance Category</th>
+                        <th style="padding:4px 6px;">Snaps</th>
+                        <th style="padding:4px 6px;">Run vs Pass</th>
+                        <th style="padding:4px 6px;">Primary Concept</th>
+                        <th style="padding:4px 6px;">Conversion Rate</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td style="padding:4px 6px;"><strong>3rd & Short (1-3 yds)</strong></td>
+                        <td style="padding:4px 6px;"><strong>8</strong></td>
+                        <td style="padding:4px 6px;"><span style="color:#064e3b; font-weight:700;">75% Run</span> / 25% Pass</td>
+                        <td style="padding:4px 6px;">Inside Zone / QB Sneak</td>
+                        <td style="padding:4px 6px;"><strong style="color:#064e3b;">62.5% (5/8)</strong></td>
+                    </tr>
+                    <tr>
+                        <td style="padding:4px 6px;"><strong>3rd & Medium (4-7 yds)</strong></td>
+                        <td style="padding:4px 6px;"><strong>11</strong></td>
+                        <td style="padding:4px 6px;">36% Run / <span style="color:#475569; font-weight:700;">64% Pass</span></td>
+                        <td style="padding:4px 6px;">Mesh / Quick Spacing</td>
+                        <td style="padding:4px 6px;"><strong>36.4% (4/11)</strong></td>
+                    </tr>
+                    <tr>
+                        <td style="padding:4px 6px;"><strong>3rd & Long (8+ yds)</strong></td>
+                        <td style="padding:4px 6px;"><strong>7</strong></td>
+                        <td style="padding:4px 6px;">14% Run / <span style="color:#475569; font-weight:700;">86% Pass</span></td>
+                        <td style="padding:4px 6px;">Deep Dagger / Flood</td>
+                        <td style="padding:4px 6px;"><strong style="color:#b91c1c;">0.0% (0/7)</strong></td>
                     </tr>
                 </tbody>
             </table>
@@ -761,93 +1029,90 @@
 <!-- ========================================== -->
 <div class="page">
     <div>
-        <div class="header-bar" style="background:#047857;">
-            <div>
-                <div class="title">SPRUCE CREEK DEFENSE (vs. FPC OFFENSE)</div>
-                <div class="meta">Phase: Opponent Defense &bull; 148 Evaluated Snaps</div>
-            </div>
-            <div class="meta" style="color:#d1fae5;">Defensive Alignments & Situations</div>
+        <div class="header-bar">
+            <div class="header-line-1">OPPONENT DEFENSIVE PROFILE: SPRUCE CREEK</div>
+            <div class="header-line-2">148 Evaluated Snaps &bull; Defensive Alignments & Pressure Packages</div>
         </div>
 
         <!-- KPI Summary -->
-        <div class="grid-4" style="margin-bottom:5px;">
+        <div class="grid-4" style="margin-bottom:6px;">
             <div class="kpi">
                 <div class="kpi-lbl">Run Stuff Rate</div>
-                <div class="kpi-num" style="color:#b91c1c;">16.9%</div>
-                <div style="font-size:8px; color:#64748b;">Allows Positive Gain on 83.1%</div>
+                <div class="kpi-num-danger">16.9%</div>
+                <div style="font-size:9px; color:#64748b; margin-top:1px;">Allows Positive Gain on 83.1%</div>
             </div>
             <div class="kpi">
                 <div class="kpi-lbl">Success Rate Allowed</div>
-                <div class="kpi-num" style="color:#b45309;">46.6%</div>
-                <div style="font-size:8px; color:#64748b;">69 of 148 Snaps</div>
+                <div class="kpi-num" style="color:#0f172a;">46.6%</div>
+                <div style="font-size:9px; color:#64748b; margin-top:1px;">69 of 148 Snaps</div>
             </div>
             <div class="kpi">
                 <div class="kpi-lbl">Explosive Conceded</div>
-                <div class="kpi-num" style="color:#1e3a8a;">14.2%</div>
-                <div style="font-size:8px; color:#64748b;">21 Chunk Plays Allowed</div>
+                <div class="kpi-num-danger">14.2%</div>
+                <div style="font-size:9px; color:#b91c1c; margin-top:1px; font-weight:600;">21 Chunk Plays Allowed</div>
             </div>
             <div class="kpi">
                 <div class="kpi-lbl">YPP Allowed</div>
-                <div class="kpi-num">5.8 yds</div>
-                <div style="font-size:8px; color:#64748b;">Rush: 4.9 &bull; Pass: 7.1</div>
+                <div class="kpi-num" style="color:#0f172a;">5.8 yds</div>
+                <div style="font-size:9px; color:#64748b; margin-top:1px;">Rush: 4.9 &bull; Pass: 7.1</div>
             </div>
         </div>
 
         <!-- Base Front & Coverage Bars -->
-        <div class="grid-2" style="margin-bottom:5px;">
-            <div class="card">
-                <div class="card-header">Base Front Distribution</div>
+        <div class="grid-2" style="margin-bottom:6px;">
+            <div class="card" style="padding:8px 10px;">
+                <div class="card-header" style="font-size:11px; margin-bottom:6px;">Base Front Distribution</div>
                 <div style="padding: 1px 0;">
-                    <div style="display:flex; justify-content:space-between; margin-bottom:1px; font-size:9px;">
-                        <span>4-2-5 Nickel (Base)</span>
+                    <div style="display:flex; justify-content:space-between; margin-bottom:2px; font-size:10px;">
+                        <span><strong>4-2-5 Nickel (Base)</strong></span>
                         <strong>65.0% (96)</strong>
                     </div>
-                    <div style="height:6px; background:#e2e8f0; border-radius:3px; overflow:hidden; margin-bottom:4px;">
-                        <div style="width:65%; background:#1e3a8a; height:100%;"></div>
+                    <div style="height:11px; background:#e2e8f0; border-radius:3px; overflow:hidden; margin-bottom:5px;">
+                        <div style="width:65%; background:#064e3b; height:100%;"></div>
                     </div>
 
-                    <div style="display:flex; justify-content:space-between; margin-bottom:1px; font-size:9px;">
-                        <span>3-3-5 Odd Stack</span>
+                    <div style="display:flex; justify-content:space-between; margin-bottom:2px; font-size:10px;">
+                        <span><strong>3-3-5 Odd Stack</strong></span>
                         <strong>25.0% (37)</strong>
                     </div>
-                    <div style="height:6px; background:#e2e8f0; border-radius:3px; overflow:hidden; margin-bottom:4px;">
-                        <div style="width:25%; background:#047857; height:100%;"></div>
+                    <div style="height:11px; background:#e2e8f0; border-radius:3px; overflow:hidden; margin-bottom:5px;">
+                        <div style="width:25%; background:#475569; height:100%;"></div>
                     </div>
 
-                    <div style="display:flex; justify-content:space-between; margin-bottom:1px; font-size:9px;">
-                        <span>5-3 Heavy Front</span>
+                    <div style="display:flex; justify-content:space-between; margin-bottom:2px; font-size:10px;">
+                        <span><strong>5-3 Heavy Front</strong></span>
                         <strong>10.0% (15)</strong>
                     </div>
-                    <div style="height:6px; background:#e2e8f0; border-radius:3px; overflow:hidden;">
-                        <div style="width:10%; background:#b45309; height:100%;"></div>
+                    <div style="height:11px; background:#e2e8f0; border-radius:3px; overflow:hidden;">
+                        <div style="width:10%; background:#94a3b8; height:100%;"></div>
                     </div>
                 </div>
             </div>
 
-            <div class="card">
-                <div class="card-header">Pass Coverage Distribution</div>
+            <div class="card" style="padding:8px 10px;">
+                <div class="card-header" style="font-size:11px; margin-bottom:6px;">Pass Coverage Distribution</div>
                 <div style="padding: 1px 0;">
-                    <div style="display:flex; justify-content:space-between; margin-bottom:1px; font-size:9px;">
-                        <span>Cover 3 Sky (1-High)</span>
+                    <div style="display:flex; justify-content:space-between; margin-bottom:2px; font-size:10px;">
+                        <span><strong>Cover 3 Sky (1-High)</strong></span>
                         <strong>44.0%</strong>
                     </div>
-                    <div style="height:6px; background:#e2e8f0; border-radius:3px; overflow:hidden; margin-bottom:4px;">
-                        <div style="width:44%; background:#1e3a8a; height:100%;"></div>
+                    <div style="height:11px; background:#e2e8f0; border-radius:3px; overflow:hidden; margin-bottom:5px;">
+                        <div style="width:44%; background:#064e3b; height:100%;"></div>
                     </div>
 
-                    <div style="display:flex; justify-content:space-between; margin-bottom:1px; font-size:9px;">
-                        <span>Cover 4 Quarters (2-High)</span>
+                    <div style="display:flex; justify-content:space-between; margin-bottom:2px; font-size:10px;">
+                        <span><strong>Cover 4 Quarters (2-High)</strong></span>
                         <strong>28.0%</strong>
                     </div>
-                    <div style="height:6px; background:#e2e8f0; border-radius:3px; overflow:hidden; margin-bottom:4px;">
-                        <div style="width:28%; background:#047857; height:100%;"></div>
+                    <div style="height:11px; background:#e2e8f0; border-radius:3px; overflow:hidden; margin-bottom:5px;">
+                        <div style="width:28%; background:#475569; height:100%;"></div>
                     </div>
 
-                    <div style="display:flex; justify-content:space-between; margin-bottom:1px; font-size:9px;">
-                        <span>Cover 1 Man / Blitz</span>
-                        <strong>18.0%</strong>
+                    <div style="display:flex; justify-content:space-between; margin-bottom:2px; font-size:10px;">
+                        <span><strong>Cover 1 Man / Blitz</strong></span>
+                        <strong style="color:#b91c1c;">18.0%</strong>
                     </div>
-                    <div style="height:6px; background:#e2e8f0; border-radius:3px; overflow:hidden;">
+                    <div style="height:11px; background:#e2e8f0; border-radius:3px; overflow:hidden;">
                         <div style="width:18%; background:#b91c1c; height:100%;"></div>
                     </div>
                 </div>
@@ -855,62 +1120,62 @@
         </div>
 
         <!-- Situational Defense Table -->
-        <div class="card">
-            <div class="card-header">Situational Defense Breakdown</div>
-            <table>
+        <div class="card" style="padding:8px 10px; margin-bottom:6px;">
+            <div class="card-header" style="font-size:11px; margin-bottom:4px;">Situational Defense Breakdown</div>
+            <table style="font-size:10px;">
                 <thead>
                     <tr>
-                        <th>Situation</th>
-                        <th>Plays</th>
-                        <th>Rush YPC Allowed</th>
-                        <th>Pass YPA Allowed</th>
-                        <th>Success Allowed %</th>
-                        <th>Blitz %</th>
+                        <th style="padding:4px 6px;">Situation</th>
+                        <th style="padding:4px 6px;">Plays</th>
+                        <th style="padding:4px 6px;">Rush YPC Allowed</th>
+                        <th style="padding:4px 6px;">Pass YPA Allowed</th>
+                        <th style="padding:4px 6px;">Success Allowed %</th>
+                        <th style="padding:4px 6px;">Blitz %</th>
                     </tr>
                 </thead>
                 <tbody>
         <tr>
             <td><strong>1st Down Base Defense</strong></td>
-            <td>70</td>
+            <td><strong>70</strong></td>
             <td>5.2 ypc</td>
             <td>6.8 ypa</td>
-            <td>47.1%</td>
+            <td><strong>47.1%</strong></td>
             <td><strong style="color:#b91c1c;">18.5%</strong></td>
         </tr>
         
         <tr>
             <td><strong>2nd & Medium / Long</strong></td>
-            <td>48</td>
+            <td><strong>48</strong></td>
             <td>4.8 ypc</td>
             <td>7.4 ypa</td>
-            <td>43.8%</td>
+            <td><strong>43.8%</strong></td>
             <td><strong style="color:#b91c1c;">33.3%</strong></td>
         </tr>
         
         <tr>
             <td><strong>3rd Down Conversions</strong></td>
-            <td>26</td>
+            <td><strong>26</strong></td>
             <td>3.5 ypc</td>
             <td>8.1 ypa</td>
-            <td>38.5%</td>
+            <td><strong>38.5%</strong></td>
             <td><strong style="color:#b91c1c;">46.2%</strong></td>
         </tr>
         
         <tr>
             <td><strong>Red Zone (Inside 20)</strong></td>
-            <td>16</td>
+            <td><strong>16</strong></td>
             <td>3.2 ypc</td>
             <td>5.5 ypa</td>
-            <td>62.5%</td>
+            <td><strong>62.5%</strong></td>
             <td><strong style="color:#b91c1c;">43.8%</strong></td>
         </tr>
         
         <tr>
             <td><strong>Goal Line (Inside 5)</strong></td>
-            <td>8</td>
+            <td><strong>8</strong></td>
             <td>2.1 ypc</td>
             <td>4.0 ypa</td>
-            <td>75.0%</td>
+            <td><strong>75.0%</strong></td>
             <td><strong style="color:#b91c1c;">62.5%</strong></td>
         </tr>
         </tbody>
@@ -918,41 +1183,76 @@
         </div>
 
         <!-- Blitz Packages Table -->
-        <div class="card">
-            <div class="card-header">Down & Distance Blitz Frequency</div>
-            <table>
+        <div class="card" style="padding:8px 10px; margin-bottom:6px;">
+            <div class="card-header" style="font-size:11px; margin-bottom:4px;">Down & Distance Blitz Frequency</div>
+            <table style="font-size:10px;">
                 <thead>
                     <tr>
-                        <th>Down & Distance</th>
-                        <th>Blitz Rate</th>
-                        <th>Primary Pressure Path</th>
-                        <th>Pass YPA Conceded</th>
+                        <th style="padding:4px 6px;">Down & Distance</th>
+                        <th style="padding:4px 6px;">Blitz Rate</th>
+                        <th style="padding:4px 6px;">Primary Pressure Path</th>
+                        <th style="padding:4px 6px;">Pass YPA Conceded</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr>
-                        <td><strong>1st & 10 (Base Down)</strong></td>
-                        <td>18.5%</td>
-                        <td>Will Linebacker B-gap blitz</td>
-                        <td>6.2 ypa</td>
+                        <td style="padding:5px 6px;"><strong>1st & 10 (Base Down)</strong></td>
+                        <td style="padding:5px 6px;">18.5%</td>
+                        <td style="padding:5px 6px;">Will Linebacker B-gap blitz</td>
+                        <td style="padding:5px 6px;">6.2 ypa</td>
                     </tr>
                     <tr>
-                        <td><strong>2nd & Medium / Long (4+ yds)</strong></td>
-                        <td>33.3%</td>
-                        <td>Boundary Safety creep / blitz</td>
-                        <td>7.4 ypa</td>
+                        <td style="padding:5px 6px;"><strong>2nd & Medium / Long (4+ yds)</strong></td>
+                        <td style="padding:5px 6px;">33.3%</td>
+                        <td style="padding:5px 6px;">Boundary Safety creep / blitz</td>
+                        <td style="padding:5px 6px;">7.4 ypa</td>
                     </tr>
                     <tr>
-                        <td><strong>3rd & 4-8 (Passing Down)</strong></td>
-                        <td><strong style="color:#b91c1c;">46.2%</strong></td>
-                        <td>Cross-Dog A-gap pressure</td>
-                        <td>8.1 ypa</td>
+                        <td style="padding:5px 6px;"><strong>3rd & 4-8 (Passing Down)</strong></td>
+                        <td style="padding:5px 6px;"><strong style="color:#b91c1c;">46.2%</strong></td>
+                        <td style="padding:5px 6px;">Cross-Dog A-gap pressure</td>
+                        <td style="padding:5px 6px;"><strong style="color:#b91c1c;">8.1 ypa</strong></td>
                     </tr>
                     <tr>
-                        <td><strong>Red Zone (Inside 20)</strong></td>
-                        <td>43.8%</td>
-                        <td>Cover 0 all-out pressure</td>
-                        <td>5.5 ypa</td>
+                        <td style="padding:5px 6px;"><strong>Red Zone (Inside 20)</strong></td>
+                        <td style="padding:5px 6px;"><strong style="color:#b91c1c;">43.8%</strong></td>
+                        <td style="padding:5px 6px;">Cover 0 all-out pressure</td>
+                        <td style="padding:5px 6px;">5.5 ypa</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Red Zone & Defensive Weaknesses Table -->
+        <div class="card" style="padding:8px 10px; margin-bottom:0;">
+            <div class="card-header" style="font-size:11px; margin-bottom:4px;">Defensive Vulnerabilities & Big Play Opportunities</div>
+            <table style="font-size:10px;">
+                <thead>
+                    <tr>
+                        <th style="padding:4px 6px;">Offensive Target Zone</th>
+                        <th style="padding:4px 6px;">Opponent Coverage Weakness</th>
+                        <th style="padding:4px 6px;">Opponent Stat Conceded</th>
+                        <th style="padding:4px 6px;">Exploit Potential</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td style="padding:5px 6px;"><strong>Deep Seams vs Cover 3</strong></td>
+                        <td style="padding:5px 6px;">Free safety slow to rotate to wide hash; vacated middle third</td>
+                        <td style="padding:5px 6px;">3 completions over 30+ yards</td>
+                        <td style="padding:5px 6px;"><span class="badge badge-green">High (14.2 YPA)</span></td>
+                    </tr>
+                    <tr>
+                        <td style="padding:5px 6px;"><strong>Edge Rushes vs 3-3-5 Stack</strong></td>
+                        <td style="padding:5px 6px;">Over-pursuit from stack LBs leaving cutback lane open</td>
+                        <td style="padding:5px 6px;">6.4 YPC on outside zone to boundary</td>
+                        <td style="padding:5px 6px;"><span class="badge badge-green">High (6.4 YPC)</span></td>
+                    </tr>
+                    <tr>
+                        <td style="padding:5px 6px;"><strong>Screen Game vs Blitz</strong></td>
+                        <td style="padding:5px 6px;">Aggressive cross-dog blitzes vacate intermediate flats</td>
+                        <td style="padding:5px 6px;">46.2% blitz rate on 3rd & medium</td>
+                        <td style="padding:5px 6px;"><span class="badge badge-grey">Moderate (5.8 YPP)</span></td>
                     </tr>
                 </tbody>
             </table>
