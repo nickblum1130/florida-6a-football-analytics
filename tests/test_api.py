@@ -264,20 +264,50 @@ def test_export_scouting_report():
     print("[PASS] Export coaching report HTML endpoint with tables/charts and no raw play data verified")
 
 
+def setup_test_plays():
+    csv_content = """PLAY #,ODK,QTR,DN,DIST,YARD LN,PLAY TYPE,RESULT,GN/LS,OFF FORM,DEF FRONT,HASH,COMMENTS
+1,O,1,1,10,-25,Run,Complete,4,Gun Trips Right,4-3,M,Inside zone handoff
+2,O,1,2,6,-29,Pass,Complete,15,Gun Trips Right,Cover 3,R,Quick out to #7
+3,D,1,1,10,-44,Run,Complete,-2,Gun Doubles,4-3,R,Defense tackles behind line
+4,D,1,2,12,-42,Pass,Incomplete,0,Gun Empty,Cover 2,M,Defensive pass breakup
+5,O,1,3,12,-42,Pass,Complete,18,Gun Trips Left,Cover 1,L,Post route across the middle
+"""
+    files1 = {"file": ("test_export.csv", csv_content, "text/csv")}
+    data1 = {"team": "Flagler Palm Coast", "opponent": "Matanzas", "game_id": "TEST_GAME_FPC_MAT"}
+    client.post(f"/api/play-by-play/upload?passkey={API_PASSKEY}", files=files1, data=data1)
+
+    files2 = {"file": ("test_export.csv", csv_content, "text/csv")}
+    data2 = {"team": "Matanzas", "opponent": "Flagler Palm Coast", "game_id": "TEST_GAME_MAT_FPC"}
+    client.post(f"/api/play-by-play/upload?passkey={API_PASSKEY}", files=files2, data=data2)
+
+
+def teardown_test_plays():
+    import sqlite3
+    from app import DB_PATH
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute("DELETE FROM play_by_play;")
+        conn.commit()
+
+
 if __name__ == "__main__":
     print(f"Running API Tests with Passkey: {API_PASSKEY} ...")
-    test_root()
-    test_unauthorized()
-    test_rankings()
-    test_matchup()
-    test_roster_search()
-    test_upload_page()
-    test_dashboard()
-    test_play_by_play_auto_indexing()
-    test_scouting_report()
-    test_scouting_phase_flip()
-    test_fpc_schedule_and_upcoming()
-    test_database_status_and_update()
-    test_hudl_csv_upload_test_dataset()
-    test_export_scouting_report()
+    teardown_test_plays()
+    setup_test_plays()
+    try:
+        test_root()
+        test_unauthorized()
+        test_rankings()
+        test_matchup()
+        test_roster_search()
+        test_upload_page()
+        test_dashboard()
+        test_play_by_play_auto_indexing()
+        test_scouting_report()
+        test_scouting_phase_flip()
+        test_fpc_schedule_and_upcoming()
+        test_database_status_and_update()
+        test_hudl_csv_upload_test_dataset()
+        test_export_scouting_report()
+    finally:
+        teardown_test_plays()
     print("\nAll tests passed successfully! Clean, professional, and verified.")
