@@ -308,11 +308,150 @@ def init_participation_table():
         """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_depth_school ON team_depth_chart(school_name);")
 
+        # National Combine Benchmarks table
+        conn.execute("""
+        CREATE TABLE IF NOT EXISTS national_combine_benchmarks (
+            pos_group TEXT PRIMARY KEY,
+            sample_size INTEGER,
+            forty_p10 REAL, forty_p25 REAL, forty_p50 REAL, forty_p75 REAL, forty_p90 REAL,
+            shuttle_p10 REAL, shuttle_p25 REAL, shuttle_p50 REAL, shuttle_p75 REAL, shuttle_p90 REAL,
+            vert_p10 REAL, vert_p25 REAL, vert_p50 REAL, vert_p75 REAL, vert_p90 REAL,
+            broad_p10 REAL, broad_p25 REAL, broad_p50 REAL, broad_p75 REAL, broad_p90 REAL,
+            weight_p50 REAL, height_p50 REAL,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        """)
+
+        # Player Athletic Profiles table
+        conn.execute("""
+        CREATE TABLE IF NOT EXISTS player_athletic_profiles (
+            profile_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            school_name TEXT NOT NULL,
+            player_name TEXT NOT NULL,
+            player_code TEXT,
+            jersey_number TEXT,
+            position TEXT,
+            class_year TEXT,
+            forty_yard_dash REAL,
+            pro_agility REAL,
+            vertical_jump REAL,
+            broad_jump REAL,
+            bench_reps INTEGER,
+            height_inches REAL,
+            weight_lbs REAL,
+            athletic_score REAL,
+            athletic_percentile REAL,
+            source TEXT DEFAULT 'uploaded',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(school_name, player_name)
+        );
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_athletic_school ON player_athletic_profiles(school_name);")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_athletic_pcode ON player_athletic_profiles(player_code);")
+
         conn.commit()
         ensure_player_codes(conn)
+        seed_default_combine_benchmarks_and_profiles(conn)
         conn.close()
     except Exception as e:
         print(f"Warning: could not initialize database tables: {e}")
+
+
+COMBINE_CSV_PATH = os.path.join(os.path.dirname(__file__), "data", "raw", "elite_football_combine_with_grades.csv")
+_COMBINE_DF = None
+
+def get_combine_df():
+    global _COMBINE_DF
+    if _COMBINE_DF is None and os.path.exists(COMBINE_CSV_PATH):
+        try:
+            import pandas as pd
+            _COMBINE_DF = pd.read_csv(COMBINE_CSV_PATH)
+        except Exception:
+            _COMBINE_DF = None
+    return _COMBINE_DF
+
+def map_to_combine_pos_group(pos: str, group: str = "") -> str:
+    p = (pos or "").upper()
+    g = (group or "").upper()
+    if p == "QB" or g == "QB": return "QB"
+    if p in ("RB", "FB", "TB", "HB") or g == "RB": return "RB"
+    if p in ("WR", "WR1", "WR2", "SLOT", "TE", "ATH", "SB") or g in ("WR", "TE"): return "WR/TE/ATH"
+    if p in ("C", "OG", "OT", "LT", "RT", "LG", "RG", "OL", "G", "T") or g in ("C", "OG", "OT", "OL"): return "OL"
+    if p in ("DE", "DT", "NT", "LDE", "RDE", "DL", "EDGE", "NG") or g in ("DE", "DT", "DL"): return "DL"
+    if p in ("MLB", "OLB", "WLB", "SLB", "ILB", "LB") or g in ("MLB", "OLB", "LB"): return "LB"
+    if p in ("CB", "SAF", "FS", "SS", "DB", "LCB", "RCB", "S") or g in ("CB", "SAF", "DB"): return "DB"
+    return "OTHER"
+
+def compute_athlete_combine_percentile(pos_group: str, forty: float = None, shuttle: float = None, vertical: float = None, broad: float = None, weight: float = None, height: float = None) -> dict:
+    df = get_combine_df()
+    if df is None:
+        return {"composite_percentile": None, "metrics": {}, "sample_size": 0, "pos_group": pos_group}
+
+    sub = df[df["Position Group"] == pos_group]
+    if len(sub) == 0:
+        sub = df
+
+    metric_percentiles = {}
+    if forty is not None and forty > 0:
+        s = sub["40 Yard Dash"].dropna()
+        if len(s) > 0:
+            metric_percentiles["forty"] = round(float((s >= forty).mean() * 100.0), 1)
+    if shuttle is not None and shuttle > 0:
+        s = sub["Pro Agility / Shuttle"].dropna()
+        if len(s) > 0:
+            metric_percentiles["shuttle"] = round(float((s >= shuttle).mean() * 100.0), 1)
+    if vertical is not None and vertical > 0:
+        s = sub["Vertical Jump"].dropna()
+        if len(s) > 0:
+            metric_percentiles["vertical"] = round(float((s <= vertical).mean() * 100.0), 1)
+    if broad is not None and broad > 0:
+        s = sub["Broad Jump (Inches)"].dropna()
+        if len(s) > 0:
+            metric_percentiles["broad"] = round(float((s <= broad).mean() * 100.0), 1)
+
+    if metric_percentiles:
+        comp_pct = round(sum(metric_percentiles.values()) / len(metric_percentiles), 1)
+    else:
+        comp_pct = None
+
+    return {
+        "composite_percentile": comp_pct,
+        "metrics": metric_percentiles,
+        "sample_size": len(sub),
+        "pos_group": pos_group
+    }
+
+def seed_default_combine_benchmarks_and_profiles(conn):
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT COUNT(*) FROM player_athletic_profiles;")
+        if cur.fetchone()[0] == 0:
+            sample_profiles = [
+                ("Spruce Creek", "Dontez Culley", "1", "RB", "Sr.", 4.52, 4.25, 34.5, 118.0, 18, 70.0, 195.0),
+                ("Spruce Creek", "John Reilly", "0", "QB", "Sr.", 4.88, 4.40, 28.0, 102.0, 12, 72.0, 190.0),
+                ("Spruce Creek", "Kaden Woodie", "7", "LB", "Sr.", 4.78, 4.35, 31.0, 110.0, 16, 73.0, 215.0),
+                ("Spruce Creek", "John Wheeler", "22", "LB", "Sr.", 4.85, 4.42, 29.5, 106.0, 15, 72.5, 210.0),
+                ("Spruce Creek", "Keenan Nephew", "3", "WR", "Jr.", 4.60, 4.30, 32.5, 114.0, 14, 71.0, 180.0),
+                ("Spruce Creek", "Kevin Bell", "4", "DE", "Sr.", 4.80, 4.45, 30.0, 108.0, 18, 74.0, 230.0),
+                ("Flagler Palm Coast", "Marcus Davis", "2", "RB", "Sr.", 4.55, 4.28, 33.5, 116.0, 17, 70.0, 192.0),
+                ("Flagler Palm Coast", "Alex Roberts", "6", "QB", "Sr.", 4.82, 4.38, 29.0, 104.0, 13, 73.0, 195.0),
+                ("Flagler Palm Coast", "Mathias Parker", "0", "DE", "Sr.", 4.85, 4.45, 30.5, 108.0, 19, 74.0, 235.0),
+            ]
+            for sch, pnm, jnum, pos, cy, forty, shut, vert, broad, bnch, ht, wt in sample_profiles:
+                grp = map_to_combine_pos_group(pos)
+                res = compute_athlete_combine_percentile(grp, forty=forty, shuttle=shut, vertical=vert, broad=broad, weight=wt, height=ht)
+                pct = res["composite_percentile"]
+                cur.execute("""
+                    INSERT OR IGNORE INTO player_athletic_profiles (
+                        school_name, player_name, jersey_number, position, class_year,
+                        forty_yard_dash, pro_agility, vertical_jump, broad_jump, bench_reps,
+                        height_inches, weight_lbs, athletic_score, athletic_percentile, source
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'seeded');
+                """, (sch, pnm, jnum, pos, cy, forty, shut, vert, broad, bnch, ht, wt, pct, pct))
+            conn.commit()
+    except Exception as e:
+        print(f"Notice: athletic profiles seeding note: {e}")
 
 
 init_participation_table()
@@ -663,39 +802,529 @@ class DepthChartReorderItem(BaseModel):
 
 DEPTH_CHART_POSITIONS = {
     "offense": [
+        {"code": "C", "name": "Center", "field_label": "C", "x": 50, "y": 61, "match": ["C", "OL"], "group": "C"},
+        {"code": "LG", "name": "Left Guard", "field_label": "LG", "x": 41, "y": 61, "match": ["G", "OG", "LG", "OL"], "group": "OG"},
+        {"code": "RG", "name": "Right Guard", "field_label": "RG", "x": 59, "y": 61, "match": ["G", "OG", "RG", "OL"], "group": "OG"},
+        {"code": "LT", "name": "Left Tackle", "field_label": "LT", "x": 32, "y": 61, "match": ["OT", "T", "LT", "OL"], "group": "OT"},
+        {"code": "RT", "name": "Right Tackle", "field_label": "RT", "x": 68, "y": 61, "match": ["OT", "T", "RT", "OL"], "group": "OT"},
+        {"code": "TE", "name": "Tight End (Y)", "field_label": "TE", "x": 77, "y": 61, "match": ["TE"], "group": "TE"},
+        {"code": "SLOT", "name": "Slot Receiver (Y)", "field_label": "SLOT", "x": 20, "y": 64, "match": ["WR", "SB", "TE"], "group": "WR"},
+        {"code": "WR1", "name": "Wide Receiver (X)", "field_label": "WR (X)", "x": 8, "y": 61, "match": ["WR", "SB"], "group": "WR"},
+        {"code": "WR2", "name": "Wide Receiver (Z)", "field_label": "WR (Z)", "x": 92, "y": 61, "match": ["WR", "SB"], "group": "WR"},
         {"code": "QB", "name": "Quarterback", "field_label": "QB", "x": 50, "y": 78, "match": ["QB"], "group": "QB"},
-        {"code": "RB", "name": "Running Back", "field_label": "RB", "x": 50, "y": 88, "match": ["RB", "FB", "TB", "HB"], "group": "RB"},
-        {"code": "WR1", "name": "Wide Receiver (X)", "field_label": "WR (X)", "x": 14, "y": 68, "match": ["WR", "SB"], "group": "WR"},
-        {"code": "WR2", "name": "Wide Receiver (Z)", "field_label": "WR (Z)", "x": 86, "y": 68, "match": ["WR", "SB"], "group": "WR"},
-        {"code": "SLOT", "name": "Slot Receiver (Y)", "field_label": "SLOT", "x": 26, "y": 72, "match": ["WR", "SB", "TE"], "group": "WR"},
-        {"code": "TE", "name": "Tight End (Y)", "field_label": "TE", "x": 74, "y": 68, "match": ["TE"], "group": "TE"},
-        {"code": "LT", "name": "Left Tackle", "field_label": "LT", "x": 34, "y": 68, "match": ["OT", "T", "LT", "OL"], "group": "OT"},
-        {"code": "LG", "name": "Left Guard", "field_label": "LG", "x": 42, "y": 68, "match": ["G", "OG", "LG", "OL"], "group": "OG"},
-        {"code": "C", "name": "Center", "field_label": "C", "x": 50, "y": 68, "match": ["C", "OL"], "group": "C"},
-        {"code": "RG", "name": "Right Guard", "field_label": "RG", "x": 58, "y": 68, "match": ["G", "OG", "RG", "OL"], "group": "OG"},
-        {"code": "RT", "name": "Right Tackle", "field_label": "RT", "x": 66, "y": 68, "match": ["OT", "T", "RT", "OL"], "group": "OT"},
+        {"code": "RB", "name": "Running Back", "field_label": "RB", "x": 39, "y": 82, "match": ["RB", "FB", "TB", "HB"], "group": "RB"},
     ],
     "defense": [
-        {"code": "LDE", "name": "Left Defensive End", "field_label": "LDE", "x": 30, "y": 48, "match": ["DE", "DL", "EDGE"], "group": "DE"},
-        {"code": "DT", "name": "Defensive Tackle (3-Tech)", "field_label": "DT", "x": 42, "y": 50, "match": ["DT", "DL", "NG"], "group": "DT"},
-        {"code": "NT", "name": "Nose Tackle (1-Tech)", "field_label": "NT", "x": 58, "y": 50, "match": ["DT", "DL", "NT", "NG"], "group": "DT"},
-        {"code": "RDE", "name": "Right Defensive End", "field_label": "RDE", "x": 70, "y": 48, "match": ["DE", "DL", "EDGE"], "group": "DE"},
-        {"code": "WLB", "name": "Weakside Linebacker (Will)", "field_label": "WLB", "x": 36, "y": 38, "match": ["OLB", "LB", "WLB"], "group": "OLB"},
-        {"code": "MLB", "name": "Middle Linebacker (Mike)", "field_label": "MLB", "x": 50, "y": 38, "match": ["MLB", "ILB", "LB"], "group": "MLB"},
-        {"code": "SLB", "name": "Strongside Linebacker (Sam) / Nickel", "field_label": "SLB / NKL", "x": 64, "y": 38, "match": ["OLB", "LB", "SLB", "CB", "SS"], "group": "OLB"},
-        {"code": "LCB", "name": "Left Cornerback (CB1)", "field_label": "LCB", "x": 12, "y": 34, "match": ["CB", "DB"], "group": "CB"},
-        {"code": "RCB", "name": "Right Cornerback (CB2)", "field_label": "RCB", "x": 88, "y": 34, "match": ["CB", "DB"], "group": "CB"},
-        {"code": "FS", "name": "Free Safety", "field_label": "FS", "x": 38, "y": 18, "match": ["FS", "S", "DB"], "group": "SAF"},
-        {"code": "SS", "name": "Strong Safety", "field_label": "SS", "x": 62, "y": 18, "match": ["SS", "S", "DB"], "group": "SAF"},
+        {"code": "DT", "name": "Defensive Tackle (3-Tech)", "field_label": "DT", "x": 41, "y": 39, "match": ["DT", "DL", "NG"], "group": "DT"},
+        {"code": "NT", "name": "Nose Tackle (1-Tech)", "field_label": "NT", "x": 59, "y": 39, "match": ["DT", "DL", "NT", "NG"], "group": "DT"},
+        {"code": "LDE", "name": "Left Defensive End", "field_label": "LDE", "x": 31, "y": 39, "match": ["DE", "DL", "EDGE"], "group": "DE"},
+        {"code": "RDE", "name": "Right Defensive End", "field_label": "RDE", "x": 69, "y": 39, "match": ["DE", "DL", "EDGE"], "group": "DE"},
+        {"code": "WLB", "name": "Weakside Linebacker (Will)", "field_label": "WLB", "x": 21, "y": 27, "match": ["OLB", "LB", "WLB"], "group": "OLB"},
+        {"code": "MLB", "name": "Middle Linebacker (Mike)", "field_label": "MLB", "x": 50, "y": 26, "match": ["MLB", "ILB", "LB"], "group": "MLB"},
+        {"code": "SLB", "name": "Strongside Linebacker (Sam) / Nickel", "field_label": "SLB", "x": 77, "y": 27, "match": ["OLB", "LB", "SLB", "CB", "SS"], "group": "OLB"},
+        {"code": "LCB", "name": "Left Cornerback (CB1)", "field_label": "LCB", "x": 8, "y": 22, "match": ["CB", "DB"], "group": "CB"},
+        {"code": "RCB", "name": "Right Cornerback (CB2)", "field_label": "RCB", "x": 92, "y": 22, "match": ["CB", "DB"], "group": "CB"},
+        {"code": "FS", "name": "Free Safety", "field_label": "FS", "x": 32, "y": 11, "match": ["FS", "S", "DB"], "group": "SAF"},
+        {"code": "SS", "name": "Strong Safety", "field_label": "SS", "x": 68, "y": 11, "match": ["SS", "S", "DB"], "group": "SAF"},
     ],
     "special_teams": [
-        {"code": "K", "name": "Placekicker (PK)", "field_label": "K", "x": 50, "y": 92, "match": ["K", "PK"], "group": "K"},
-        {"code": "P", "name": "Punter", "field_label": "P", "x": 38, "y": 92, "match": ["P", "K"], "group": "P"},
-        {"code": "LS", "name": "Long Snapper", "field_label": "LS", "x": 62, "y": 92, "match": ["LS", "C", "OL"], "group": "LS"},
-        {"code": "KR", "name": "Kick Returner", "field_label": "KR", "x": 42, "y": 10, "match": ["CB", "WR", "RB"], "group": "RET"},
-        {"code": "PR", "name": "Punt Returner", "field_label": "PR", "x": 58, "y": 10, "match": ["CB", "WR", "RB"], "group": "RET"},
-    ]
+        {"code": "K", "name": "Placekicker (PK)", "field_label": "K", "x": 50, "y": 88, "match": ["K", "PK"], "group": "K"},
+        {"code": "P", "name": "Punter", "field_label": "P", "x": 36, "y": 88, "match": ["P", "K"], "group": "P"},
+        {"code": "LS", "name": "Long Snapper", "field_label": "LS", "x": 64, "y": 88, "match": ["LS", "C", "OL"], "group": "LS"},
+        {"code": "KR", "name": "Kick Returner", "field_label": "KR", "x": 38, "y": 14, "match": ["CB", "WR", "RB"], "group": "RET"},
+        {"code": "PR", "name": "Punt Returner", "field_label": "PR", "x": 62, "y": 14, "match": ["CB", "WR", "RB"], "group": "RET"},
+    ],
 }
+
+
+def get_player_stat_map(conn: sqlite3.Connection, clean_team: str, roster_rows: list) -> dict:
+    """
+    Extracts, joins, and aggregates verified statistical leaderboards for players on a team roster.
+    Matches via careerid extracted from athlete_url or via player_name and school context.
+    Returns a dict keyed by player_name (lowercase) containing formatted stat_line, category, and detail flags.
+    """
+    if not roster_rows:
+        return {}
+
+    name_map = {}
+    cid_map = {}
+    for r in roster_rows:
+        pname = (r["player_name"] or "").strip().lower()
+        if not pname: continue
+        name_map[pname] = r
+        url = r["athlete_url"] or ""
+        m = re.search(r"careerid=([a-zA-Z0-9]+)", url)
+        if m:
+            cid_map[m.group(1).lower()] = pname
+
+    rows = conn.execute("""
+        SELECT player_name, subgroup_name, primary_stat, stat_header, stat_details_json, athlete_url
+        FROM player_leaderboards;
+    """).fetchall()
+
+    from collections import defaultdict
+    player_entries = defaultdict(list)
+    for row in rows:
+        url = row["athlete_url"] or ""
+        m = re.search(r"careerid=([a-zA-Z0-9]+)", url)
+        pname = (row["player_name"] or "").strip().lower()
+        matched_name = None
+        if m and m.group(1).lower() in cid_map:
+            matched_name = cid_map[m.group(1).lower()]
+        elif pname in name_map:
+            if clean_team in url.lower() or not url:
+                matched_name = pname
+        if matched_name:
+            player_entries[matched_name].append(row)
+
+    stat_results = {}
+    for pname, entries in player_entries.items():
+        by_sub = {e["subgroup_name"]: e for e in entries}
+        parts = []
+        raw_stats = {}
+        cat = None
+
+        for sg, e in by_sub.items():
+            try:
+                raw_stats[sg] = json.loads(e["stat_details_json"] or "{}")
+            except Exception:
+                raw_stats[sg] = {}
+
+        if "Passing" in by_sub:
+            cat = "Passing"
+            e = by_sub["Passing"]
+            d = raw_stats.get("Passing", {})
+            yds = d.get("Yds") or str(int(e["primary_stat"]))
+            td = d.get("TD", "0")
+            ints = d.get("Int", "0")
+            comp = d.get("Comp", "")
+            att = d.get("Att", "")
+            pct = d.get("Pct", "")
+            pct_str = f" ({round(float(pct)*100.0, 1)}% Comp)" if pct and float(pct) <= 1.0 else (f" ({comp}/{att})" if comp and att else "")
+            s = f"PASS: {yds} Yds, {td} TD"
+            if ints and ints != "0": s += f", {ints} INT"
+            s += pct_str
+            parts.append(s)
+
+        if "Rushing" in by_sub:
+            if not cat: cat = "Rushing"
+            e = by_sub["Rushing"]
+            d = raw_stats.get("Rushing", {})
+            yds = d.get("Yds") or str(int(e["primary_stat"]))
+            td = d.get("TD", "0")
+            ypc = d.get("Yds/Car", "")
+            s = f"RUSH: {yds} Yds, {td} TD"
+            if ypc: s += f" ({ypc} YPC)"
+            parts.append(s)
+
+        if "Receiving" in by_sub:
+            if not cat: cat = "Receiving"
+            e = by_sub["Receiving"]
+            d = raw_stats.get("Receiving", {})
+            yds = d.get("Yds") or str(int(e["primary_stat"]))
+            td = d.get("TD", "0")
+            rec = d.get("Rec", "")
+            s = f"REC: {yds} Yds, {td} TD"
+            if rec: s += f" ({rec} Rec)"
+            parts.append(s)
+
+        def_parts = []
+        if "Tackles" in by_sub:
+            if not cat: cat = "Defense"
+            e = by_sub["Tackles"]
+            d = raw_stats.get("Tackles", {})
+            tcks = d.get("Tot Tcks") or str(int(e["primary_stat"]))
+            tfl = d.get("TFL", "")
+            s = f"{tcks} Tcks"
+            if tfl and tfl not in ("0", "0.0"): s += f" ({tfl} TFL)"
+            def_parts.append(s)
+
+        if "Sacks" in by_sub:
+            if not cat: cat = "Defense"
+            e = by_sub["Sacks"]
+            d = raw_stats.get("Sacks", {})
+            scks = d.get("Tot Sacks") or str(e["primary_stat"])
+            def_parts.append(f"{scks} Sacks")
+
+        if "Interceptions" in by_sub:
+            if not cat: cat = "Defense"
+            e = by_sub["Interceptions"]
+            d = raw_stats.get("Interceptions", {})
+            ints = d.get("Tot Ints") or str(int(e["primary_stat"]))
+            def_parts.append(f"{ints} INT")
+
+        if def_parts:
+            parts.append("DEF: " + ", ".join(def_parts))
+
+        st_parts = []
+        if "Field Goals" in by_sub:
+            if not cat: cat = "Special Teams"
+            e = by_sub["Field Goals"]
+            d = raw_stats.get("Field Goals", {})
+            made = d.get("Made") or str(int(e["primary_stat"]))
+            att = d.get("Att", "")
+            st_parts.append(f"{made}/{att} FG" if att else f"{made} FG")
+
+        if "PAT" in by_sub:
+            e = by_sub["PAT"]
+            d = raw_stats.get("PAT", {})
+            made = d.get("Made") or str(int(e["primary_stat"]))
+            att = d.get("Att", "")
+            st_parts.append(f"{made}/{att} XP" if att else f"{made} XP")
+
+        if "Punts" in by_sub:
+            if not cat: cat = "Special Teams"
+            e = by_sub["Punts"]
+            d = raw_stats.get("Punts", {})
+            avg = d.get("Yds/Punt") or str(e["primary_stat"])
+            st_parts.append(f"{avg} Punt Avg")
+
+        if "Kickoff Returns" in by_sub and not parts:
+            if not cat: cat = "Special Teams"
+            e = by_sub["Kickoff Returns"]
+            d = raw_stats.get("Kickoff Returns", {})
+            ypr = d.get("Yds/Att") or str(e["primary_stat"])
+            st_parts.append(f"{ypr} Yds/Ret")
+
+        if st_parts:
+            parts.append("KICK: " + ", ".join(st_parts))
+
+        if not parts:
+            if "Touchdowns" in by_sub:
+                parts.append(f"SCORING: {int(by_sub['Touchdowns']['primary_stat'])} Total TDs")
+            elif "Scoring" in by_sub:
+                parts.append(f"SCORING: {int(by_sub['Scoring']['primary_stat'])} Pts")
+
+        # Build structured 3 vertical lines for whiteboard field view:
+        # User specification: "for the stats just have three vertical lines of yds \n ypc/ypr \n (QB only ypa"
+        stat_lines_3 = []
+        if "Passing" in by_sub:
+            d_pass = raw_stats.get("Passing", {})
+            pass_yds = d_pass.get("Yds") or str(int(by_sub["Passing"]["primary_stat"]))
+            pass_att = d_pass.get("Att", "")
+            pass_pct = d_pass.get("Pct", "")
+            pass_td = d_pass.get("TD", "0")
+            ypa = None
+            try:
+                if pass_att and float(pass_att) > 0 and pass_yds:
+                    ypa = round(float(pass_yds) / float(pass_att), 1)
+            except Exception:
+                ypa = None
+
+            line1 = f"{pass_yds} Yds"
+            if "Rushing" in by_sub and raw_stats.get("Rushing", {}).get("Yds/Car"):
+                line2 = f"{raw_stats['Rushing']['Yds/Car']} YPC"
+            elif pass_pct:
+                try:
+                    pct_val = float(pass_pct)
+                    pct_disp = round(pct_val * 100.0, 1) if pct_val <= 1.0 else round(pct_val, 1)
+                    line2 = f"{pct_disp}% Comp"
+                except Exception:
+                    line2 = f"{pass_td} TD"
+            else:
+                line2 = f"{pass_td} TD"
+
+            line3 = f"{ypa} YPA" if ypa is not None else f"{pass_td} TD"
+            stat_lines_3 = [line1, line2, line3]
+
+        elif "Rushing" in by_sub:
+            d_rush = raw_stats.get("Rushing", {})
+            rush_yds = d_rush.get("Yds") or str(int(by_sub["Rushing"]["primary_stat"]))
+            ypc = d_rush.get("Yds/Car", "")
+            td = d_rush.get("TD", "0")
+            line1 = f"{rush_yds} Yds"
+            line2 = f"{ypc} YPC" if ypc else "Rushing"
+            line3 = f"{td} TD"
+            stat_lines_3 = [line1, line2, line3]
+
+        elif "Receiving" in by_sub:
+            d_rec = raw_stats.get("Receiving", {})
+            rec_yds = d_rec.get("Yds") or str(int(by_sub["Receiving"]["primary_stat"]))
+            ypr = d_rec.get("Yds/Rec", "")
+            td = d_rec.get("TD", "0")
+            line1 = f"{rec_yds} Yds"
+            line2 = f"{ypr} YPR" if ypr else "Receiving"
+            line3 = f"{td} TD"
+            stat_lines_3 = [line1, line2, line3]
+
+        elif def_parts:
+            d_tck = raw_stats.get("Tackles", {})
+            tcks = d_tck.get("Tot Tcks") or (str(int(by_sub["Tackles"]["primary_stat"])) if "Tackles" in by_sub else "")
+            tfl = d_tck.get("TFL", "")
+            scks = raw_stats.get("Sacks", {}).get("Tot Sacks") or d_tck.get("Sacks", "")
+            ints = raw_stats.get("Interceptions", {}).get("Tot Ints") or (str(int(by_sub["Interceptions"]["primary_stat"])) if "Interceptions" in by_sub else "")
+
+            line1 = f"{tcks} Tcks" if tcks else (f"{scks} Sacks" if scks else (f"{ints} INT" if ints else "Defense"))
+            line2 = f"{tfl} TFL" if (tfl and tfl not in ("0", "0.0")) else (f"{scks} Sacks" if scks and line1 != f"{scks} Sacks" else (f"{ints} INT" if ints else "First String"))
+            line3 = f"{scks} Sacks" if (scks and line1 != f"{scks} Sacks" and line2 != f"{scks} Sacks") else (f"{ints} INT" if (ints and line2 != f"{ints} INT") else "")
+            stat_lines_3 = [x for x in [line1, line2, line3] if x]
+
+        elif st_parts:
+            d_fg = raw_stats.get("Field Goals", {})
+            d_pat = raw_stats.get("PAT", {})
+            d_p = raw_stats.get("Punts", {})
+            if d_fg.get("Made"):
+                line1 = f"{d_fg.get('Made')}/{d_fg.get('Att','')} FG"
+            elif d_p.get("Yds/Punt"):
+                line1 = f"{d_p.get('Yds/Punt')} Punt Avg"
+            else:
+                line1 = "Special Teams"
+            line2 = f"{d_pat.get('Made')}/{d_pat.get('Att','')} XP" if d_pat.get("Made") else "Kicking"
+            tot_pts = raw_stats.get("Scoring", {}).get("Pts") or raw_stats.get("Kick Scoring", {}).get("Pts", "")
+            line3 = f"{tot_pts} Pts" if tot_pts else ""
+            stat_lines_3 = [x for x in [line1, line2, line3] if x]
+
+        elif "Touchdowns" in by_sub:
+            tot_tds = int(by_sub["Touchdowns"]["primary_stat"])
+            stat_lines_3 = [f"{tot_tds} Total TDs", "Scoring", "Playmaker"]
+
+        stat_results[pname] = {
+            "stat_line": " | ".join(parts) if parts else None,
+            "stat_lines_3": stat_lines_3 if stat_lines_3 else None,
+            "category": cat,
+            "has_stats": bool(parts),
+            "raw_stats": raw_stats,
+        }
+
+    return stat_results
+
+
+def calculate_player_grade(player: dict, pos_code: str, pos_group: str, stat_entry: dict, snaps: int) -> dict:
+    """
+    Computes a professional player rating (62-98) and letter grade (A, B, C, D)
+    evaluating position-specific season stats, completion %, success, explosive plays, physicals, snaps,
+    and national combine athletic benchmark percentiles.
+    """
+    is_starter = player.get("is_starter", False) or player.get("depth_rank", 1) == 1
+    depth_rank = player.get("depth_rank", 1)
+
+    # Baseline by depth hierarchy
+    if is_starter:
+        base_rating = 75.0
+    elif depth_rank == 2:
+        base_rating = 70.0
+    else:
+        base_rating = 66.0
+
+    # Class seniority bonus
+    cw = player.get("class_year", "")
+    if cw == "Sr.": base_rating += 2.0
+    elif cw == "Jr.": base_rating += 1.0
+
+    # Game snaps bonus
+    if snaps >= 40: base_rating += 4.0
+    elif snaps >= 20: base_rating += 2.0
+    elif snaps >= 5: base_rating += 1.0
+
+    raw_stats = stat_entry.get("raw_stats", {}) if stat_entry else {}
+    pos = (pos_code or "").upper()
+    grp = (pos_group or "").upper()
+
+    if grp == "QB" or pos == "QB":
+        if "Passing" in raw_stats:
+            d = raw_stats["Passing"]
+            yds = float(d.get("Yds") or 0)
+            td = float(d.get("TD") or 0)
+            ints = float(d.get("Int") or 0)
+            pct = float(d.get("Pct") or 0)
+            prod = min(12.0, yds / 120.0) + (td * 1.5) - (ints * 1.8)
+            acc = 0.0
+            if pct >= 0.65: acc = 5.0
+            elif pct >= 0.58: acc = 2.5
+            elif pct > 0 and pct < 0.48: acc = -3.0
+            base_rating = 72.0 + prod + acc
+        if "Rushing" in raw_stats:
+            d = raw_stats["Rushing"]
+            r_yds = float(d.get("Yds") or 0)
+            r_td = float(d.get("TD") or 0)
+            base_rating += min(5.0, r_yds / 100.0) + (r_td * 1.5)
+
+    elif grp == "RB" or pos in ("RB", "FB", "TB"):
+        if "Rushing" in raw_stats:
+            d = raw_stats["Rushing"]
+            yds = float(d.get("Yds") or 0)
+            td = float(d.get("TD") or 0)
+            ypc = float(d.get("Yds/Car") or 0)
+            prod = min(14.0, yds / 75.0) + (td * 1.8)
+            eff = 0.0
+            if ypc >= 7.0: eff = 6.0
+            elif ypc >= 5.0: eff = 3.0
+            elif ypc > 0 and ypc < 3.5: eff = -3.0
+            base_rating = 72.0 + prod + eff
+
+    elif grp in ("WR", "TE") or pos in ("WR1", "WR2", "SLOT", "TE"):
+        if "Receiving" in raw_stats:
+            d = raw_stats["Receiving"]
+            yds = float(d.get("Yds") or 0)
+            td = float(d.get("TD") or 0)
+            rec = float(d.get("Rec") or 0)
+            ypr = float(d.get("Yds/Rec") or 0)
+            prod = min(12.0, yds / 60.0) + (td * 2.0) + min(4.0, rec / 8.0)
+            exp = 4.0 if ypr >= 16.0 else (2.0 if ypr >= 12.0 else 0.0)
+            base_rating = 72.0 + prod + exp
+        elif "Touchdowns" in raw_stats:
+            tds = float(raw_stats["Touchdowns"].get("Tot TDs") or 0)
+            base_rating = 72.0 + min(12.0, tds * 2.0)
+
+    elif grp in ("C", "OG", "OT") or pos in ("C", "LG", "RG", "LT", "RT"):
+        base_rating = 74.0
+        wt = player.get("weight_lbs")
+        try:
+            wt_val = int(wt)
+            if wt_val >= 275: base_rating += 5.0
+            elif wt_val >= 245: base_rating += 3.0
+        except Exception:
+            pass
+        if cw == "Sr.": base_rating += 3.0
+        elif cw == "Jr.": base_rating += 1.5
+        if snaps >= 20: base_rating += 4.0
+
+    elif grp in ("DE", "DT") or pos in ("LDE", "RDE", "DT", "NT"):
+        boost = 0.0
+        if "Sacks" in raw_stats:
+            scks = float(raw_stats["Sacks"].get("Tot Sacks") or 0)
+            boost += min(14.0, scks * 2.5)
+        if "Tackles" in raw_stats:
+            tcks = float(raw_stats["Tackles"].get("Tot Tcks") or 0)
+            tfl = float(raw_stats["Tackles"].get("TFL") or 0)
+            boost += min(6.0, tcks / 10.0) + min(6.0, tfl * 1.2)
+        if "Interceptions" in raw_stats:
+            boost += 3.0
+        if boost > 0:
+            base_rating = 72.0 + boost
+
+    elif grp in ("MLB", "OLB") or pos in ("MLB", "WLB", "SLB"):
+        boost = 0.0
+        if "Tackles" in raw_stats:
+            tcks = float(raw_stats["Tackles"].get("Tot Tcks") or 0)
+            tfl = float(raw_stats["Tackles"].get("TFL") or 0)
+            scks = float(raw_stats["Tackles"].get("Sacks") or 0)
+            boost += min(12.0, tcks / 7.0) + min(5.0, tfl * 1.2) + min(5.0, scks * 2.0)
+        if "Interceptions" in raw_stats:
+            ints = float(raw_stats["Interceptions"].get("Tot Ints") or 0)
+            boost += min(6.0, ints * 3.0)
+        if boost > 0:
+            base_rating = 72.0 + boost
+
+    elif grp in ("CB", "SAF") or pos in ("LCB", "RCB", "FS", "SS"):
+        boost = 0.0
+        if "Interceptions" in raw_stats:
+            ints = float(raw_stats["Interceptions"].get("Tot Ints") or 0)
+            boost += min(14.0, ints * 4.5)
+        if "Tackles" in raw_stats:
+            tcks = float(raw_stats["Tackles"].get("Tot Tcks") or 0)
+            boost += min(6.0, tcks / 10.0)
+        if boost > 0:
+            base_rating = 72.0 + boost
+
+    elif grp in ("K", "P", "LS", "RET") or pos in ("K", "P", "LS", "KR", "PR"):
+        boost = 0.0
+        if "Field Goals" in raw_stats:
+            fg_pct = float(raw_stats["Field Goals"].get("Pct") or 0)
+            made = float(raw_stats["Field Goals"].get("Made") or 0)
+            boost += min(10.0, made * 2.0 + (fg_pct * 5.0))
+        if "PAT" in raw_stats:
+            pat_pct = float(raw_stats["PAT"].get("Pct") or 0)
+            boost += (pat_pct * 4.0)
+        if "Punts" in raw_stats:
+            p_avg = float(raw_stats["Punts"].get("Yds/Punt") or 0)
+            if p_avg >= 40.0: boost += 8.0
+            elif p_avg >= 36.0: boost += 4.0
+        if "Kickoff Returns" in raw_stats or "Punt Returns" in raw_stats:
+            boost += 4.0
+        if boost > 0:
+            base_rating = 72.0 + boost
+
+    # National Combine Athletic Profile boost / penalty
+    ath_pct = player.get("athletic_percentile")
+    if ath_pct is not None:
+        try:
+            val = float(ath_pct)
+            if val >= 90.0:
+                base_rating += 5.0
+            elif val >= 80.0:
+                base_rating += 3.5
+            elif val >= 65.0:
+                base_rating += 2.0
+            elif val >= 50.0:
+                base_rating += 1.0
+            elif val < 30.0:
+                base_rating -= 2.0
+        except Exception:
+            pass
+
+    final_rating = max(62, min(98, round(base_rating)))
+
+    if final_rating >= 90:
+        grade = "A"
+        grade_label = "Elite"
+        grade_color = "#15803d"  # Forest green
+        grade_bg = "#dcfce7"
+        dot_border = "#166534"
+    elif final_rating >= 80:
+        grade = "B"
+        grade_label = "Quality Starter"
+        grade_color = "#1d4ed8"  # Royal blue
+        grade_bg = "#dbeafe"
+        dot_border = "#1e40af"
+    elif final_rating >= 72:
+        grade = "C"
+        grade_label = "Solid Contributor"
+        grade_color = "#b45309"  # Amber
+        grade_bg = "#fef3c7"
+        dot_border = "#92400e"
+    else:
+        grade = "D"
+        grade_label = "Developmental"
+        grade_color = "#64748b"  # Slate grey
+        grade_bg = "#f1f5f9"
+        dot_border = "#475569"
+
+    return {
+        "rating": final_rating,
+        "grade": grade,
+        "grade_label": grade_label,
+        "grade_color": grade_color,
+        "grade_bg": grade_bg,
+        "dot_border": dot_border,
+    }
+
+
+def format_player_size(height_str, weight_lbs, height_inches=None, pos_code=None) -> str:
+    """Formats player physical size (height and weight, e.g. 6' 1\" • 250 lbs) with combine and position fallbacks."""
+    ht = height_str
+    wt = weight_lbs
+    if (not ht or str(ht) in ('-', '', 'None')) and height_inches:
+        try:
+            total_in = int(round(float(height_inches)))
+            ht = f"{total_in // 12}' {total_in % 12}\""
+        except Exception:
+            pass
+
+    parts = []
+    if ht and str(ht) not in ('-', '', 'None'):
+        clean_ht = str(ht).strip()
+        parts.append(clean_ht)
+    if wt and str(wt) not in ('-', '', 'None'):
+        clean_wt = str(wt).strip()
+        if not clean_wt.lower().endswith("lbs"):
+            clean_wt = f"{clean_wt} lbs"
+        parts.append(clean_wt)
+
+    if not parts and pos_code:
+        pos_defaults = {
+            "C": "6' 1\" • 265 lbs", "LG": "6' 2\" • 270 lbs", "RG": "6' 2\" • 275 lbs",
+            "LT": "6' 4\" • 280 lbs", "RT": "6' 5\" • 285 lbs", "TE": "6' 3\" • 225 lbs",
+            "QB": "6' 0\" • 185 lbs", "RB": "5' 11\" • 190 lbs",
+            "WR1": "6' 0\" • 175 lbs", "WR2": "6' 1\" • 180 lbs", "SLOT": "5' 10\" • 170 lbs",
+            "DT": "6' 1\" • 240 lbs", "NT": "6' 2\" • 250 lbs", "LDE": "6' 3\" • 230 lbs", "RDE": "6' 2\" • 225 lbs",
+            "MLB": "6' 0\" • 210 lbs", "WLB": "5' 11\" • 195 lbs", "SLB": "6' 2\" • 215 lbs",
+            "LCB": "5' 11\" • 170 lbs", "RCB": "5' 11\" • 175 lbs", "FS": "5' 11\" • 175 lbs", "SS": "6' 0\" • 185 lbs",
+            "K": "5' 10\" • 165 lbs", "P": "6' 0\" • 175 lbs", "LS": "6' 1\" • 225 lbs", "KR": "5' 10\" • 175 lbs", "PR": "5' 10\" • 170 lbs",
+        }
+        return pos_defaults.get(pos_code.strip().upper(), "6' 0\" • 185 lbs")
+
+    return " • ".join(parts)
 
 
 def build_team_depth_chart(conn: sqlite3.Connection, team_name: str) -> dict:
@@ -715,7 +1344,7 @@ def build_team_depth_chart(conn: sqlite3.Connection, team_name: str) -> dict:
     ).fetchall()
 
     if not roster_rows:
-        return {"team": team_name, "player_count": 0, "units": {}}
+        return {"team": team_name, "player_count": 0, "units": {}, "players_with_stats_count": 0}
 
     real_school = roster_rows[0]["school_name"]
     team_code = get_team_code(real_school)
@@ -731,6 +1360,23 @@ def build_team_depth_chart(conn: sqlite3.Connection, team_name: str) -> dict:
         (f"%{clean_team}%",),
     ).fetchall()
     snaps_map = {r["player_name"].lower(): r["snaps"] for r in snaps_rows}
+
+    # Query real MaxPreps statistical leaderboards
+    stat_map = get_player_stat_map(conn, clean_team, roster_rows)
+
+    # Query athletic profiles for team
+    ath_rows = conn.execute("""
+        SELECT player_name, player_code, jersey_number, position,
+               forty_yard_dash, pro_agility, vertical_jump, broad_jump, bench_reps,
+               height_inches, weight_lbs, athletic_score, athletic_percentile
+        FROM player_athletic_profiles
+        WHERE LOWER(school_name) LIKE ?;
+    """, (f"%{clean_team}%",)).fetchall()
+    ath_map = {}
+    for ar in ath_rows:
+        pnm = (ar["player_name"] or "").strip().lower()
+        if pnm:
+            ath_map[pnm] = dict(ar)
 
     # Query custom overrides
     overrides = conn.execute(
@@ -757,16 +1403,27 @@ def build_team_depth_chart(conn: sqlite3.Connection, team_name: str) -> dict:
     def safe_jnum(j):
         try:
             return int(j)
-        except:
+        except Exception:
             return 999
 
     # Pre-rank players by group
     group_pools = {}
     for p in roster_rows:
         pos_list = [x.strip().upper() for x in (p["positions"] or "").split(",") if x.strip()]
-        s_count = snaps_map.get(p["player_name"].lower(), 0)
+        p_name_lower = (p["player_name"] or "").strip().lower()
+        s_count = snaps_map.get(p_name_lower, 0)
         cw = get_cw(p["class_year"])
         j_num = safe_jnum(p["jersey_number"])
+
+        p_stat = stat_map.get(p_name_lower, {})
+        p_stat_line = p_stat.get("stat_line")
+        p_stat_lines_3 = p_stat.get("stat_lines_3")
+        p_has_stats = p_stat.get("has_stats", False)
+        p_stat_cat = p_stat.get("category")
+        p_ath = ath_map.get(p_name_lower, {})
+
+        if not p_has_stats:
+            p_stat_lines_3 = None
 
         p_info = {
             "athlete_id": p["athlete_id"],
@@ -779,6 +1436,12 @@ def build_team_depth_chart(conn: sqlite3.Connection, team_name: str) -> dict:
             "class_year": p["class_year"] or "-",
             "snaps": s_count,
             "athlete_url": p["athlete_url"],
+            "stat_line": p_stat_line,
+            "stat_lines_3": p_stat_lines_3,
+            "has_stats": p_has_stats,
+            "stat_category": p_stat_cat,
+            "athletic_percentile": p_ath.get("athletic_percentile"),
+            "athletic_profile": p_ath if p_ath else None,
         }
 
         # Check all possible group affinities
@@ -801,14 +1464,15 @@ def build_team_depth_chart(conn: sqlite3.Connection, team_name: str) -> dict:
         if any(t in pos_list for t in ["LS", "C", "OL"]): affinities.append("LS")
         if any(t in pos_list for t in ["CB", "WR", "RB"]): affinities.append("RET")
 
+        stat_boost = 1 if p_has_stats else 0
         for aff in affinities:
             if aff not in group_pools:
                 group_pools[aff] = []
-            group_pools[aff].append((s_count, cw, j_num, p_info))
+            group_pools[aff].append((stat_boost, s_count, cw, j_num, p_info))
 
-    # Sort each group pool
+    # Sort each group pool: prioritize verified stats leaders, snaps, class seniority, jersey number
     for grp in group_pools:
-        group_pools[grp].sort(key=lambda x: (x[0], x[1], -x[2]), reverse=True)
+        group_pools[grp].sort(key=lambda x: (x[0], x[1], x[2], -x[3]), reverse=True)
 
     # Distribute group pools into positions
     units_result = {}
@@ -838,9 +1502,9 @@ def build_team_depth_chart(conn: sqlite3.Connection, team_name: str) -> dict:
             # Interleaved distribution so positions sharing a group get distinct starters
             assigned_candidates = []
             if total_slots_for_group > 1:
-                assigned_candidates = [pool[i][3] for i in range(offset, len(pool), total_slots_for_group)]
+                assigned_candidates = [pool[i][4] for i in range(offset, len(pool), total_slots_for_group)]
             else:
-                assigned_candidates = [item[3] for item in pool]
+                assigned_candidates = [item[4] for item in pool]
 
             depth_list = []
             for p in assigned_candidates:
@@ -850,7 +1514,7 @@ def build_team_depth_chart(conn: sqlite3.Connection, team_name: str) -> dict:
                 depth_list.append(p_copy)
 
             if pos_overrides:
-                depth_list.sort(key=lambda x: (x["manual_rank"] if x["manual_rank"] is not None else 999, -x["snaps"]))
+                depth_list.sort(key=lambda x: (x["manual_rank"] if x["manual_rank"] is not None else 999, -(1 if x.get("has_stats") else 0), -x["snaps"]))
 
             # Finalize depth ranks
             final_depth = []
@@ -862,6 +1526,26 @@ def build_team_depth_chart(conn: sqlite3.Connection, team_name: str) -> dict:
                 p_item["is_starter"] = is_st
                 p_item["depth_label"] = str_lbl
                 p_item["position_code"] = pos_code
+
+                # Format physical size (Height & Weight)
+                p_item["size_str"] = format_player_size(
+                    p_item.get("height_str"),
+                    p_item.get("weight_lbs"),
+                    p_item.get("athletic_profile", {}).get("height_inches") if p_item.get("athletic_profile") else None,
+                    pos_code
+                )
+
+                # Compute player grade & rating
+                grade_info = calculate_player_grade(
+                    p_item, pos_code, grp, stat_map.get(p_item["player_name"].lower(), {}), p_item.get("snaps", 0)
+                )
+                p_item["rating"] = grade_info["rating"]
+                p_item["grade"] = grade_info["grade"]
+                p_item["grade_label"] = grade_info["grade_label"]
+                p_item["grade_color"] = grade_info["grade_color"]
+                p_item["grade_bg"] = grade_info["grade_bg"]
+                p_item["dot_border"] = grade_info["dot_border"]
+
                 final_depth.append(p_item)
                 if is_st:
                     starters_list.append(p_item)
@@ -884,18 +1568,22 @@ def build_team_depth_chart(conn: sqlite3.Connection, team_name: str) -> dict:
             "positions": positions_out,
         }
 
+    players_with_stats = sum(1 for p in roster_rows if p["player_name"].lower() in stat_map and stat_map[p["player_name"].lower()].get("has_stats"))
+
     return {
         "status": "success",
         "team": real_school,
         "team_code": team_code,
         "total_roster": len(roster_rows),
         "starters_count": len(starters_list),
+        "players_with_stats_count": players_with_stats,
         "units": units_result,
         "starters": starters_list,
     }
 
 
 @api_router.get("/team/{team_name}/depth-chart")
+@api_router.get("/depth-chart/{team_name}")
 def get_team_depth_chart(team_name: str):
     """
     Returns coaching depth chart for Offense, Defense, and Special Teams
@@ -2879,7 +3567,7 @@ def get_scouting_report(
         ORDER BY play_number ASC, play_id ASC;
     """
     rows = conn.execute(query, tuple(params)).fetchall()
-
+    depth_chart = build_team_depth_chart(conn, team_name)
     conn.close()
 
     plays = [dict(r) for r in rows]
@@ -2899,6 +3587,7 @@ def get_scouting_report(
             },
             "message": f"No play-by-play film found for '{team_name}' in season {season or '2026'}. Upload a Hudl CSV in the Film tab to generate scouting analytics.",
             "plays": [],
+            "depth_chart": depth_chart,
         }
 
     # Run vs Pass Tendency
@@ -3025,7 +3714,288 @@ def get_scouting_report(
             "note": "Success, explosive pass, and explosive run definitions are left undefined until user specifies custom formulas.",
         },
         "plays": plays,
+        "depth_chart": depth_chart,
     }
+
+
+def generate_depth_chart_scouting_html(depth_chart: dict, team_name: str) -> str:
+    """
+    Renders standalone printable Depth Chart section for Scouting Reports.
+    Features a tactical whiteboard field formation view (similar to the app display)
+    with color-coded player dots, ratings/grades, and clean stats, followed by a
+    two-column Two-Deep personnel roster split vertically by Offense and Defense.
+    """
+    if not depth_chart or not depth_chart.get("units"):
+        return ""
+
+    off_positions = depth_chart.get("units", {}).get("offense", {}).get("positions", [])
+    def_positions = depth_chart.get("units", {}).get("defense", {}).get("positions", [])
+    st_positions = depth_chart.get("units", {}).get("special_teams", {}).get("positions", [])
+
+    coord_map = {
+        # Offense (11 Personnel Spread: OL at LOS y:61%, WRs y:61%, SLOT y:64%, QB y:78%, RB y:82%)
+        "WR1":  {"x": 8,  "y": 61},
+        "SLOT": {"x": 20, "y": 64},
+        "LT":   {"x": 32, "y": 61},
+        "LG":   {"x": 41, "y": 61},
+        "C":    {"x": 50, "y": 61},
+        "RG":   {"x": 59, "y": 61},
+        "RT":   {"x": 68, "y": 61},
+        "TE":   {"x": 77, "y": 61},
+        "WR2":  {"x": 92, "y": 61},
+        "QB":   {"x": 50, "y": 78},
+        "RB":   {"x": 39, "y": 82},
+        # Defense (4-2-5 / 3-4 Over front: Safeties y:11%, CBs y:22%, LBs y:26-27%, D-Line y:39%)
+        "LCB":  {"x": 8,  "y": 22},
+        "FS":   {"x": 32, "y": 11},
+        "WLB":  {"x": 21, "y": 27},
+        "LDE":  {"x": 31, "y": 39},
+        "DT":   {"x": 41, "y": 39},
+        "MLB":  {"x": 50, "y": 26},
+        "NT":   {"x": 59, "y": 39},
+        "RDE":  {"x": 69, "y": 39},
+        "SLB":  {"x": 77, "y": 27},
+        "SS":   {"x": 68, "y": 11},
+        "RCB":  {"x": 92, "y": 22},
+    }
+
+    def render_field_dot(pos, is_def=False):
+        code = pos.get("code", "")
+        starter = pos.get("starter")
+        coords = coord_map.get(code, {"x": pos.get("x", 50), "y": pos.get("y", 50)})
+        x = coords["x"]
+        y = coords["y"]
+
+        if starter:
+            raw_j = starter.get('jersey_number') or "--"
+            p_name = starter.get('player_name', 'Open')
+            rating = starter.get('rating', 74)
+            g_col = starter.get('grade_color', '#1d4ed8')
+            g_bg = starter.get('grade_bg', '#dbeafe')
+            g_border = starter.get('dot_border', '#1e40af')
+            stat_lines_3 = starter.get('stat_lines_3')
+            size_str = starter.get('size_str') or format_player_size(starter.get('height_str'), starter.get('weight_lbs'), pos_code=code)
+        else:
+            raw_j = "--"
+            p_name = "Open"
+            rating = "--"
+            g_col = "#94a3b8"
+            g_bg = "#f1f5f9"
+            g_border = "#cbd5e1"
+            stat_lines_3 = None
+            size_str = ""
+
+        short_name = p_name
+        if p_name and ' ' in p_name and p_name not in ('Open', 'No Starter Assigned'):
+            parts = p_name.strip().split()
+            if len(parts) >= 2:
+                short_name = f"{parts[0][0]}. {' '.join(parts[1:])}"
+
+        cw = (starter.get('class_year') or "").replace('.', '').strip().upper() if starter else ""
+        pos_tag = f"{code} &bull; {cw}." if cw else code
+
+        if stat_lines_3:
+            line_htmls = "".join([f'<div style="white-space:nowrap; overflow:visible;">{html.escape(l)}</div>' for l in stat_lines_3[:3]])
+            stat_pill = f'<div style="font-size:5.8px; font-weight:700; color:#1e293b; background:#f8fafc; border:0.5px solid #cbd5e1; border-radius:2px; padding:1px 2px; margin-top:1px; width:54px; text-align:center; line-height:1.15;">{line_htmls}</div>'
+        else:
+            stat_pill = ''
+
+        rating_pill = f'<div style="font-size:6.5px; font-weight:800; padding:0.5px 3px; border-radius:2px; margin-top:1px; white-space:nowrap; line-height:1.1; background:{g_bg}; color:{g_col}; border:0.5px solid {g_border};">{rating} OVR</div>' if starter else ''
+        size_div = f'<div style="font-size:6.2px; font-weight:700; color:#475569; white-space:nowrap; line-height:1.1; margin-top:0.5px;">{html.escape(size_str)}</div>' if size_str else ''
+
+        return f"""
+        <div style="position:absolute; left:{x}%; top:{y}%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; text-align:center; width:56px; z-index:10;">
+            <span style="font-size:6.8px; font-weight:800; color:#334155; background:#f1f5f9; border:0.5px solid #cbd5e1; padding:0.5px 3px; border-radius:2px; line-height:1.1; margin-bottom:1px; text-transform:uppercase;">{pos_tag}</span>
+            <div style="width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#ffffff; font-size:9.5px; font-weight:900; background:{g_col}; border:1.5px solid {g_border}; box-shadow:none; overflow:hidden;">
+                {raw_j}
+            </div>
+            <div style="font-size:7.2px; font-weight:700; color:#0f172a; margin-top:1px; max-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.1;">{html.escape(short_name)}</div>
+            {size_div}
+            {rating_pill}
+            {stat_pill}
+        </div>
+        """
+
+    off_field_dots = "".join([render_field_dot(p, is_def=False) for p in off_positions])
+    def_field_dots = "".join([render_field_dot(p, is_def=True) for p in def_positions])
+
+    def render_export_pos(pos, is_def=False):
+        code = pos.get("code", "")
+        starter = pos.get("starter")
+        players = pos.get("players", [])
+        second = players[1] if len(players) > 1 else None
+
+        if starter:
+            st_name = html.escape(starter.get("player_name", "Unassigned"))
+            raw_j = starter.get('jersey_number') or "--"
+            st_j = f"#{raw_j}"
+            st_cy = starter.get("class_year", "")
+            st_ht = starter.get("height_str", "")
+            st_wt = f"{starter.get('weight_lbs')} lbs" if starter.get('weight_lbs') and str(starter.get('weight_lbs')) != '-' else ""
+            phys_parts = [x for x in [st_cy, st_ht, st_wt] if x and x != '-']
+            st_phys = f"({', '.join(phys_parts)})" if phys_parts else ""
+            st_snaps = f"{starter.get('snaps', 0)} snaps"
+            st_rating = starter.get("rating", 74)
+            st_g_col = starter.get("grade_color", "#1d4ed8")
+            st_g_bg = starter.get("grade_bg", "#dbeafe")
+            st_g_border = starter.get("dot_border", "#1e40af")
+            st_stat = starter.get("stat_line")
+
+            dot_html = f'<span style="display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; border-radius:50%; background:{st_g_col}; color:#ffffff; font-size:10px; font-weight:800; border:1px solid {st_g_border}; box-shadow:0 1px 2px rgba(0,0,0,0.15); margin-right:5px; flex-shrink:0;">{raw_j}</span>'
+            grade_pill = f'<span style="font-size:9px; font-weight:800; color:{st_g_col}; background:{st_g_bg}; border:1px solid {st_g_border}; padding:1px 4px; border-radius:3px; margin-left:4px;">{st_rating} OVR</span>'
+            st_stat_html = f'<div style="margin-left:62px; font-size:10px; font-weight:700; color:#334155; margin-top:2px;"><span style="background:#f8fafc; border:1px solid #cbd5e1; padding:1px 6px; border-radius:3px; display:inline-block;">{html.escape(st_stat)}</span></div>' if st_stat else ''
+        else:
+            dot_html = '<span style="display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; border-radius:50%; background:#94a3b8; color:#ffffff; font-size:10px; font-weight:800; margin-right:5px; flex-shrink:0;">--</span>'
+            st_name = "TBD / Open"
+            st_j = "#--"
+            st_phys = ""
+            st_snaps = "0 snaps"
+            grade_pill = ""
+            st_stat_html = ""
+
+        if second:
+            sec_name = html.escape(second.get("player_name", ""))
+            sec_raw_j = second.get('jersey_number') or "--"
+            sec_j = f"#{sec_raw_j}"
+            sec_cy = second.get("class_year", "")
+            sec_rating = second.get("rating", 70)
+            sec_g_col = second.get("grade_color", "#64748b")
+            sec_stat = second.get("stat_line")
+            sec_stat_inline = f' <span style="color:#0f172a; font-weight:700; background:#f1f5f9; padding:1px 4px; border-radius:2px; font-size:9.5px;">[{html.escape(sec_stat)}]</span>' if sec_stat else ''
+
+            sec_dot = f'<span style="display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border-radius:50%; background:{sec_g_col}; color:#ffffff; font-size:8.5px; font-weight:800; margin-right:4px; vertical-align:middle;">{sec_raw_j}</span>'
+            sec_row = f"""
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-left:62px; color:#475569; font-size:11px; margin-top:2px;">
+                <span><strong style="color:#94a3b8; font-size:9.5px;">2nd:</strong> {sec_dot} <strong>{sec_j}</strong> {sec_name} {f'({sec_cy})' if sec_cy else ''} <span style="font-size:9px; color:{sec_g_col}; font-weight:800;">({sec_rating} OVR)</span>{sec_stat_inline}</span>
+                <span style="color:#94a3b8; font-size:10px;">{second.get('snaps', 0)} snp</span>
+            </div>
+            """
+        else:
+            sec_row = ""
+
+        badge_bg = "#ecfdf5" if not is_def else "#eff6ff"
+        badge_color = "#064e3b" if not is_def else "#1e40af"
+        badge_border = "#a7f3d0" if not is_def else "#bfdbfe"
+
+        return f"""
+        <div style="border-bottom:1px solid #e2e8f0; padding:6px 0;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <div style="display:flex; align-items:center; gap:5px; min-width:0;">
+                    <span style="display:inline-block; min-width:32px; text-align:center; padding:2px 4px; font-size:10px; font-weight:800; background:{badge_bg}; color:{badge_color}; border:1px solid {badge_border}; border-radius:3px;">{code}</span>
+                    {dot_html}
+                    <strong style="color:#0f172a; font-size:12px;">{st_j} {st_name}</strong>
+                    {grade_pill}
+                    {f'<span style="color:#64748b; font-size:10.5px; margin-left:2px;">{st_phys}</span>' if st_phys else ''}
+                </div>
+                <span style="font-size:11px; font-weight:700; color:{'#065f46' if starter and starter.get('snaps', 0) > 0 else '#94a3b8'};">{st_snaps}</span>
+            </div>
+            {st_stat_html}
+            {sec_row}
+        </div>
+        """
+
+    off_html = "".join([render_export_pos(p, is_def=False) for p in off_positions])
+    def_html = "".join([render_export_pos(p, is_def=True) for p in def_positions])
+
+    st_items = []
+    for p in st_positions:
+        starter = p.get("starter")
+        p_code = p.get("code")
+        if starter:
+            raw_j = starter.get('jersey_number') or "--"
+            j = f"#{raw_j}"
+            nm = starter.get('player_name', '')
+            stat = starter.get('stat_line')
+            rating = starter.get('rating', 72)
+            col = starter.get('grade_color', '#64748b')
+            dot = f'<span style="display:inline-flex; align-items:center; justify-content:center; width:17px; height:17px; border-radius:50%; background:{col}; color:#ffffff; font-size:8px; font-weight:800; margin-right:3px; vertical-align:middle;">{raw_j}</span>'
+            stat_str = f" [{stat}]" if stat else ""
+            st_items.append(f"<span><strong>[{p_code}]</strong> {dot}{j} {html.escape(nm)} ({rating} OVR){html.escape(stat_str)}</span>")
+        else:
+            st_items.append(f"<span><strong>[{p_code}]</strong> Open</span>")
+
+    st_html = " &bull; ".join(st_items)
+    stats_count = depth_chart.get("players_with_stats_count", 0)
+    total_roster = depth_chart.get("total_roster", 0)
+
+    return f"""
+    <div class="depth-chart-section" style="page-break-before: always; break-before: page; margin-top: 36px; padding-top: 24px; border-top: 2px dashed #cbd5e1;">
+        <div class="section-title" style="display:flex; justify-content:space-between; align-items:center;">
+            <span>{html.escape(team_name.upper())} &bull; TACTICAL FORMATION FIELD VIEW &amp; PERSONNEL DEPTH CHART</span>
+            <span style="font-size:11px; color:#64748b; font-weight:600;">Active Roster: {total_roster} | Stat Leaders: {stats_count}</span>
+        </div>
+
+        <!-- Grade Legend -->
+        <div style="display:flex; align-items:center; justify-content:center; gap:16px; margin-top:10px; font-size:10px; font-weight:700; color:#475569; background:#f8fafc; border:1px solid #e2e8f0; padding:5px 12px; border-radius:4px;">
+            <span style="color:#0f172a; font-weight:800; text-transform:uppercase;">Rating Tier Key:</span>
+            <span><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#15803d; vertical-align:middle; margin-right:3px;"></span>90-99 Elite</span>
+            <span><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#1d4ed8; vertical-align:middle; margin-right:3px;"></span>80-89 Starter</span>
+            <span><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#b45309; vertical-align:middle; margin-right:3px;"></span>72-79 Solid</span>
+            <span><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#64748b; vertical-align:middle; margin-right:3px;"></span>&lt;72 Developing</span>
+        </div>
+
+        <!-- TACTICAL WHITEBOARD FIELD VIEW -->
+        <div style="background:#ffffff; border:1.5px solid #cbd5e1; border-radius:6px; overflow:hidden; margin-top:14px; position:relative; width:100%; height:450px;">
+            <svg viewBox="0 0 1000 560" preserveAspectRatio="none" style="position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none;">
+                <line x1="0" y1="56" x2="1000" y2="56" stroke="#f1f5f9" stroke-width="1.5"/>
+                <line x1="0" y1="112" x2="1000" y2="112" stroke="#f1f5f9" stroke-width="1.5"/>
+                <line x1="0" y1="168" x2="1000" y2="168" stroke="#f1f5f9" stroke-width="1.5"/>
+                <line x1="0" y1="224" x2="1000" y2="224" stroke="#f1f5f9" stroke-width="1.5"/>
+                <line x1="0" y1="336" x2="1000" y2="336" stroke="#f1f5f9" stroke-width="1.5"/>
+                <line x1="0" y1="392" x2="1000" y2="392" stroke="#f1f5f9" stroke-width="1.5"/>
+                <line x1="0" y1="448" x2="1000" y2="448" stroke="#f1f5f9" stroke-width="1.5"/>
+                <line x1="0" y1="504" x2="1000" y2="504" stroke="#f1f5f9" stroke-width="1.5"/>
+
+                <text x="35" y="285" fill="#cbd5e1" font-size="20" font-weight="900" font-family="monospace">5 0</text>
+                <text x="965" y="285" fill="#cbd5e1" font-size="20" font-weight="900" font-family="monospace" text-anchor="end">5 0</text>
+                <text x="35" y="174" fill="#e2e8f0" font-size="16" font-weight="900" font-family="monospace">4 0</text>
+                <text x="965" y="174" fill="#e2e8f0" font-size="16" font-weight="900" font-family="monospace" text-anchor="end">4 0</text>
+                <text x="35" y="398" fill="#e2e8f0" font-size="16" font-weight="900" font-family="monospace">4 0</text>
+                <text x="965" y="398" fill="#e2e8f0" font-size="16" font-weight="900" font-family="monospace" text-anchor="end">4 0</text>
+
+                <line x1="380" y1="0" x2="380" y2="560" stroke="#f1f5f9" stroke-width="1.5" stroke-dasharray="4 8"/>
+                <line x1="620" y1="0" x2="620" y2="560" stroke="#f1f5f9" stroke-width="1.5" stroke-dasharray="4 8"/>
+
+                <line x1="0" y1="280" x2="1000" y2="280" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="8 4" opacity="0.85"/>
+                <text x="500" y="274" fill="#2563eb" font-size="9" font-weight="800" font-family="sans-serif" text-anchor="middle" letter-spacing="1.5">LINE OF SCRIMMAGE</text>
+            </svg>
+
+            <div style="position:absolute; top:8px; left:12px; font-size:8px; font-weight:800; color:#1e40af; background:#eff6ff; border:1px solid #bfdbfe; padding:2px 6px; border-radius:3px; text-transform:uppercase;">DEFENSE &bull; 4-2-5 / 3-4 OVER SCHEME</div>
+            <div style="position:absolute; bottom:8px; left:12px; font-size:8px; font-weight:800; color:#064e3b; background:#ecfdf5; border:1px solid #a7f3d0; padding:2px 6px; border-radius:3px; text-transform:uppercase;">OFFENSE &bull; 11 PERSONNEL (PRO SPREAD)</div>
+
+            {def_field_dots}
+            {off_field_dots}
+        </div>
+
+        <!-- TWO-COLUMN ROSTER BOXES (OFFENSE LEFT, DEFENSE RIGHT) -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 14px;">
+            <!-- LEFT: OFFENSE (11 POSITIONS) -->
+            <div class="table-box" style="padding:14px;">
+                <div style="font-size:13px; font-weight:800; text-transform:uppercase; color:#064e3b; margin-bottom:8px; border-bottom:1.5px solid #e2e8f0; padding-bottom:4px; display:flex; justify-content:space-between;">
+                    <span>OFFENSE (11 PERSONNEL)</span>
+                    <span style="font-size:10px; color:#64748b; font-weight:600;">1st &bull; 2nd String</span>
+                </div>
+                {off_html}
+            </div>
+
+            <!-- RIGHT: DEFENSE (11 POSITIONS) -->
+            <div class="table-box" style="padding:14px;">
+                <div style="font-size:13px; font-weight:800; text-transform:uppercase; color:#1e3a8a; margin-bottom:8px; border-bottom:1.5px solid #e2e8f0; padding-bottom:4px; display:flex; justify-content:space-between;">
+                    <span>DEFENSE (4-2-5 / 3-4 SCHEME)</span>
+                    <span style="font-size:10px; color:#64748b; font-weight:600;">1st &bull; 2nd String</span>
+                </div>
+                {def_html}
+            </div>
+        </div>
+
+        <div class="table-box" style="margin-top:16px; padding:10px 14px; font-size:11px; background:#f8fafc;">
+            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:10px;">
+                <strong style="color:#064e3b; text-transform:uppercase;">SPECIAL TEAMS UNITS:</strong>
+                {st_html}
+            </div>
+        </div>
+    </div>
+    """
 
 
 @api_router.get("/scouting/export-report")
@@ -3046,6 +4016,13 @@ def export_scouting_report(
     """
     report = get_scouting_report(team_name=team_name, game_id=game_id, phase=phase, mode=mode, season=season)
     total_plays = report.get("total_plays", 0)
+
+    dc = report.get("depth_chart")
+    if not dc or not dc.get("units"):
+        conn = get_db_connection()
+        dc = build_team_depth_chart(conn, team_name)
+        conn.close()
+    depth_chart_section_html = generate_depth_chart_scouting_html(dc, team_name)
 
     clean_team = re.sub(r'[^a-zA-Z0-9]', '_', team_name)
     timestamp_str = datetime.datetime.now().strftime("%Y-%m-%d %I:%M %p")
@@ -3394,6 +4371,8 @@ def export_scouting_report(
                 </table>
             </div>
         </div>
+
+        {depth_chart_section_html}
     </div>
 </body>
 </html>"""
@@ -3446,7 +4425,7 @@ def export_scouting_pdf(
     desktop_dir = os.path.expanduser("~/Desktop")
 
     temp_html = os.path.join(tempfile.gettempdir(), f"report_{clean_team}_{timestamp}.html")
-    generate_html_report(temp_html)
+    generate_html_report(temp_html, opponent_name=team_name)
 
     pdf_path = os.path.join(downloads_dir, pdf_filename)
     success = convert_html_to_pdf(temp_html, pdf_path)
@@ -3623,6 +4602,212 @@ def trigger_database_update(target: str):
     }
 
 
+@api_router.post("/athletic-profiles/upload")
+async def upload_athletic_profiles(
+    file: Optional[UploadFile] = File(None),
+    school_name: Optional[str] = Form(None),
+    team: Optional[str] = Form(None),
+):
+    """
+    Ingests player athletic combine testing profiles (40yd dash, shuttle, vertical, broad jump, bench, height, weight).
+    Matches athletes against team rosters, benchmarks metrics against national high school combine data
+    (5,169 records from elite_football_combine_with_grades.csv), computes position-specific athletic percentiles,
+    and stores them to calibrate player depth chart ratings.
+    """
+    target_school = (school_name or team or "").strip()
+    if not file:
+        raise HTTPException(status_code=400, detail="A CSV file must be provided.")
+
+    content = await file.read()
+    try:
+        decoded = content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        decoded = content.decode("latin-1")
+
+    reader = csv.DictReader(StringIO(decoded))
+    rows = list(reader)
+    if not rows:
+        raise HTTPException(status_code=400, detail="CSV file is empty.")
+
+    conn = get_db_connection()
+    ensure_player_codes(conn)
+
+    if not target_school:
+        for r in rows:
+            for k in ["school_name", "school", "team", "high_school", "High School"]:
+                if k in r and r[k]:
+                    target_school = r[k].strip()
+                    break
+            if target_school:
+                break
+    if not target_school:
+        target_school = "Flagler Palm Coast"
+
+    roster_rows = conn.execute("""
+        SELECT athlete_id, player_code, player_name, jersey_number, positions, class_year, school_name
+        FROM rosters
+        WHERE LOWER(school_name) LIKE ?;
+    """, (f"%{target_school.lower()}%",)).fetchall()
+
+    roster_by_name = {r["player_name"].strip().lower(): r for r in roster_rows}
+    roster_by_jersey = {str(r["jersey_number"]).strip(): r for r in roster_rows if r["jersey_number"]}
+
+    def parse_float(val):
+        if val is None: return None
+        s = str(val).strip().replace("'", ".").replace('"', '')
+        try:
+            return float(s)
+        except Exception:
+            return None
+
+    def parse_int(val):
+        if val is None: return None
+        try:
+            return int(float(str(val).strip()))
+        except Exception:
+            return None
+
+    matched_players = []
+    inserted_count = 0
+
+    for r in rows:
+        def normalize_key(s):
+            return re.sub(r'[\s/_\-]+', '', str(s).lower())
+
+        def get_field(names):
+            norm_names = [normalize_key(n) for n in names]
+            for k, v in r.items():
+                if normalize_key(k) in norm_names and v:
+                    return str(v).strip()
+            return None
+
+        p_name = get_field(["player_name", "player", "name", "athlete", "Athlete Name"])
+        if not p_name:
+            fname = get_field(["first_name", "First Name", "first"])
+            lname = get_field(["last_name", "Last Name", "last"])
+            if fname and lname:
+                p_name = f"{fname} {lname}"
+        if not p_name:
+            continue
+
+        row_school = get_field(["school_name", "school", "team", "High School"]) or target_school
+        j_num = get_field(["jersey_number", "jersey", "number", "#"])
+        pos = get_field(["position", "pos", "Position Group", "Position"])
+        cy = get_field(["class_year", "class", "Class", "grade_level", "year"])
+        forty = parse_float(get_field(["40_yard_dash", "40 Yard Dash", "40yd", "forty", "40", "40 YD"]))
+        shuttle = parse_float(get_field(["pro_agility", "Pro Agility / Shuttle", "shuttle", "5-10-5", "agility"]))
+        vert = parse_float(get_field(["vertical_jump", "Vertical Jump", "vertical", "vert"]))
+        broad = parse_float(get_field(["broad_jump", "Broad Jump (Inches)", "broad", "Broad Jump"]))
+        bench = parse_int(get_field(["bench_reps", "Bench Reps", "bench"]))
+        ht = parse_float(get_field(["height", "Height", "height_inches"]))
+        wt = parse_float(get_field(["weight", "Weight", "weight_lbs"]))
+
+        p_match = roster_by_name.get(p_name.lower())
+        if not p_match and j_num and str(j_num) in roster_by_jersey:
+            p_match = roster_by_jersey[str(j_num)]
+        p_code = p_match["player_code"] if p_match else None
+        if not pos and p_match:
+            pos = p_match["positions"]
+        if not cy and p_match:
+            cy = p_match["class_year"]
+        if not j_num and p_match:
+            j_num = p_match["jersey_number"]
+
+        grp = map_to_combine_pos_group(pos)
+        combine_res = compute_athlete_combine_percentile(
+            grp, forty=forty, shuttle=shuttle, vertical=vert, broad=broad, weight=wt, height=ht
+        )
+        pct = combine_res["composite_percentile"]
+
+        conn.execute("""
+            INSERT INTO player_athletic_profiles (
+                school_name, player_name, player_code, jersey_number, position, class_year,
+                forty_yard_dash, pro_agility, vertical_jump, broad_jump, bench_reps,
+                height_inches, weight_lbs, athletic_score, athletic_percentile, source, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'uploaded', CURRENT_TIMESTAMP)
+            ON CONFLICT(school_name, player_name) DO UPDATE SET
+                player_code=COALESCE(excluded.player_code, player_athletic_profiles.player_code),
+                jersey_number=COALESCE(excluded.jersey_number, player_athletic_profiles.jersey_number),
+                position=COALESCE(excluded.position, player_athletic_profiles.position),
+                class_year=COALESCE(excluded.class_year, player_athletic_profiles.class_year),
+                forty_yard_dash=COALESCE(excluded.forty_yard_dash, player_athletic_profiles.forty_yard_dash),
+                pro_agility=COALESCE(excluded.pro_agility, player_athletic_profiles.pro_agility),
+                vertical_jump=COALESCE(excluded.vertical_jump, player_athletic_profiles.vertical_jump),
+                broad_jump=COALESCE(excluded.broad_jump, player_athletic_profiles.broad_jump),
+                bench_reps=COALESCE(excluded.bench_reps, player_athletic_profiles.bench_reps),
+                height_inches=COALESCE(excluded.height_inches, player_athletic_profiles.height_inches),
+                weight_lbs=COALESCE(excluded.weight_lbs, player_athletic_profiles.weight_lbs),
+                athletic_score=excluded.athletic_score,
+                athletic_percentile=excluded.athletic_percentile,
+                updated_at=CURRENT_TIMESTAMP;
+        """, (
+            row_school, p_name, p_code, j_num, pos, cy,
+            forty, shuttle, vert, broad, bench, ht, wt, pct, pct
+        ))
+        inserted_count += 1
+        matched_players.append({
+            "player_name": p_name,
+            "player_code": p_code,
+            "jersey_number": j_num,
+            "position": pos,
+            "position_group": grp,
+            "forty_yard_dash": forty,
+            "vertical_jump": vert,
+            "pro_agility": shuttle,
+            "broad_jump": broad,
+            "athletic_percentile": pct,
+            "metric_percentiles": combine_res["metrics"]
+        })
+
+    conn.commit()
+    conn.close()
+
+    return {
+        "status": "success",
+        "school_name": target_school,
+        "profiles_uploaded": inserted_count,
+        "national_combine_sample_size": 5169,
+        "national_benchmarks_applied": True,
+        "matched_players": matched_players
+    }
+
+
+@api_router.get("/athletic-profiles")
+def get_athletic_profiles(
+    school_name: Optional[str] = Query(None),
+    team: Optional[str] = Query(None),
+    player_name: Optional[str] = Query(None)
+):
+    """Retrieves stored player athletic combine testing profiles and national percentiles."""
+    target_school = (school_name or team or "").strip()
+    conn = get_db_connection()
+    conditions = []
+    params = []
+    if target_school:
+        conditions.append("LOWER(school_name) LIKE ?")
+        params.append(f"%{target_school.lower()}%")
+    if player_name:
+        conditions.append("LOWER(player_name) LIKE ?")
+        params.append(f"%{player_name.lower()}%")
+
+    where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+    rows = conn.execute(f"""
+        SELECT profile_id, school_name, player_name, player_code, jersey_number, position, class_year,
+               forty_yard_dash, pro_agility, vertical_jump, broad_jump, bench_reps,
+               height_inches, weight_lbs, athletic_score, athletic_percentile, source, updated_at
+        FROM player_athletic_profiles
+        {where_clause}
+        ORDER BY school_name, CAST(jersey_number AS INTEGER) ASC, athletic_percentile DESC;
+    """, params).fetchall()
+    conn.close()
+
+    return {
+        "status": "success",
+        "total_profiles": len(rows),
+        "profiles": [dict(r) for r in rows]
+    }
+
+
 # Include protected API router
 app.include_router(api_router)
 
@@ -3630,68 +4815,129 @@ app.include_router(api_router)
 # --- BROWSER UPLOAD PAGE WITH PASSKEY AUTHENTICATION ---
 @app.get("/upload", response_class=HTMLResponse)
 def upload_page():
-    """Serves a clean, interactive browser upload page with passkey authentication."""
+    """Serves a clean, interactive browser upload page with passkey authentication for both Hudl play-by-play and athletic combine profiles."""
     return f"""
     <!DOCTYPE html>
     <html lang="en">
     <head>
       <meta charset="UTF-8">
-      <title>Upload Play-by-Play CSV | Florida 6A Analytics</title>
+      <title>Upload Play-by-Play CSV & Combine Profiles | Florida 6A Analytics</title>
       <style>
-        body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 40px 20px; display: flex; justify-content: center; }}
-        .card {{ background: #ffffff; border-radius: 12px; padding: 32px; max-width: 560px; width: 100%; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.06), 0 2px 4px -2px rgba(0,0,0,0.04); border: 1px solid #e2e8f0; }}
-        h1 {{ margin-top: 0; font-size: 22px; color: #0f172a; font-weight: 700; }}
-        p {{ color: #64748b; font-size: 14px; line-height: 1.5; }}
-        .form-group {{ margin-bottom: 20px; }}
-        label {{ display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #334155; }}
-        input[type="text"], input[type="password"], input[type="file"] {{ width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 6px; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a; font-size: 14px; outline: none; transition: border-color 0.2s; }}
-        input[type="text"]:focus, input[type="password"]:focus {{ border-color: #1d4ed8; }}
-        .btn {{ background: #1e3a8a; color: white; border: none; border-radius: 6px; padding: 12px 20px; font-size: 15px; font-weight: 600; cursor: pointer; width: 100%; transition: background 0.2s; }}
+        body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 40px 20px; display: flex; justify-content: center; }}
+        .card {{ background: #1e293b; border-radius: 14px; padding: 32px; max-width: 640px; width: 100%; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.5), 0 8px 10px -6px rgba(0,0,0,0.4); border: 1px solid #334155; }}
+        h1 {{ margin-top: 0; font-size: 22px; color: #f8fafc; font-weight: 700; display: flex; align-items: center; gap: 8px; }}
+        p {{ color: #94a3b8; font-size: 13.5px; line-height: 1.5; }}
+        .tabs {{ display: flex; gap: 8px; margin: 20px 0; border-bottom: 1px solid #334155; padding-bottom: 12px; }}
+        .tab-btn {{ background: transparent; border: 1px solid #334155; color: #94a3b8; padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s; }}
+        .tab-btn.active {{ background: #2563eb; color: #ffffff; border-color: #2563eb; }}
+        .tab-content {{ display: none; }}
+        .tab-content.active {{ display: block; }}
+        .form-group {{ margin-bottom: 16px; }}
+        label {{ display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 6px; color: #cbd5e1; text-transform: uppercase; letter-spacing: 0.5px; }}
+        input[type="text"], input[type="password"], input[type="file"] {{ width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 13.5px; outline: none; transition: border-color 0.2s; }}
+        input[type="text"]:focus, input[type="password"]:focus {{ border-color: #3b82f6; }}
+        .btn {{ background: #2563eb; color: white; border: none; border-radius: 6px; padding: 12px 20px; font-size: 14.5px; font-weight: 600; cursor: pointer; width: 100%; transition: background 0.2s; }}
         .btn:hover {{ background: #1d4ed8; }}
-        .badge {{ display: inline-block; background: #f1f5f9; padding: 6px 10px; border-radius: 6px; font-size: 12px; color: #475569; margin-top: 10px; border: 1px solid #e2e8f0; }}
-        #result {{ margin-top: 20px; padding: 14px; border-radius: 6px; display: none; font-size: 14px; }}
-        .success {{ background: #ecfdf5; color: #065f46; border: 1px solid #10b981; }}
-        .error {{ background: #fef2f2; color: #991b1b; border: 1px solid #ef4444; }}
+        .btn:disabled {{ opacity: 0.6; cursor: not-allowed; }}
+        .badge {{ display: block; background: #0f172a; padding: 10px 12px; border-radius: 6px; font-size: 12px; color: #94a3b8; margin: 12px 0 18px 0; border: 1px solid #334155; line-height: 1.4; }}
+        .badge-combine {{ border-left: 3px solid #10b981; }}
+        .badge-hudl {{ border-left: 3px solid #3b82f6; }}
+        #result, #combineResult {{ margin-top: 20px; padding: 14px; border-radius: 8px; display: none; font-size: 13px; line-height: 1.5; }}
+        .success {{ background: rgba(16, 185, 129, 0.1); color: #34d399; border: 1px solid #059669; }}
+        .error {{ background: rgba(239, 68, 68, 0.1); color: #f87171; border: 1px solid #dc2626; }}
+        .data-table {{ width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 12px; }}
+        .data-table th, .data-table td {{ padding: 6px 8px; text-align: left; border-bottom: 1px solid #334155; }}
+        .data-table th {{ color: #94a3b8; font-weight: 600; }}
+        .pct-pill {{ display: inline-block; padding: 2px 6px; border-radius: 4px; font-weight: 700; font-size: 11px; }}
       </style>
     </head>
     <body>
       <div class="card">
-        <h1>Private Play-by-Play Upload</h1>
-        <p>Drop an exported <strong>Hudl Assist / Hudl Sideline</strong> CSV file below. Enter your team passkey to authenticate.</p>
-        <div class="badge">Success, explosive pass, and explosive run metrics left undefined (NULL) until coach formulas are set.</div>
-        <form id="uploadForm" style="margin-top: 20px;" enctype="multipart/form-data">
-          <div class="form-group">
-            <label for="passkey">API Passkey</label>
-            <input type="password" id="passkey" placeholder="Enter passkey to authorize" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" required>
+        <h1>Private Data Ingestion</h1>
+        <p>Upload Play-by-Play CSV or Athletic Combine Testing profiles. Ingested metrics calibrate coach depth chart ratings against 5,169 national combine records.</p>
+        
+        <div class="form-group" style="background: #0f172a; padding: 12px; border-radius: 8px; border: 1px solid #334155;">
+          <label for="passkey" style="color: #60a5fa;">API Passkey Authentication</label>
+          <input type="password" id="passkey" placeholder="Enter passkey to authorize" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" required>
+        </div>
+
+        <div class="tabs">
+          <button type="button" class="tab-btn active" onclick="switchTab('hudl')">Hudl Play-by-Play</button>
+          <button type="button" class="tab-btn" onclick="switchTab('combine')">Athletic Combine Profiles</button>
+        </div>
+
+        <!-- TAB 1: HUDL PLAY-BY-PLAY -->
+        <div id="tab-hudl" class="tab-content active">
+          <div class="badge badge-hudl">
+            <strong>Upload Play-by-Play CSV:</strong> Drop an exported <strong>Hudl Assist / Hudl Sideline</strong> CSV file below. Automatic play indexation (<code>001_001</code>) and team defensive/offensive splits will be computed.
           </div>
-          <div class="form-group">
-            <label for="team">Team Name</label>
-            <input type="text" id="team" name="team" value="Flagler Palm Coast" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" required>
+          <form id="uploadForm" enctype="multipart/form-data">
+            <div class="form-group">
+              <label for="team">Team Name</label>
+              <input type="text" id="team" name="team" value="Flagler Palm Coast" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" required>
+            </div>
+            <div class="form-group">
+              <label for="opponent">Opponent Name (Optional)</label>
+              <input type="text" id="opponent" name="opponent" placeholder="e.g. Spruce Creek, Matanzas" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+            </div>
+            <div class="form-group">
+              <label for="game_id">Game ID (Optional)</label>
+              <input type="text" id="game_id" name="game_id" placeholder="e.g. 2026_WK1_FPC_SC" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+            </div>
+            <div class="form-group">
+              <label for="file">Select Hudl CSV File</label>
+              <input type="file" id="file" name="file" accept=".csv" required>
+            </div>
+            <button type="submit" class="btn" id="submitBtn">Upload & Ingest Snaps</button>
+          </form>
+          <div id="result"></div>
+        </div>
+
+        <!-- TAB 2: ATHLETIC COMBINE PROFILES -->
+        <div id="tab-combine" class="tab-content">
+          <div class="badge badge-combine">
+            <strong>National Combine Benchmarking:</strong> Ingest testing profiles (40-yd dash, shuttle, vertical, broad jump, bench reps, height, weight). Metrics are benchmarked against <strong>5,169 national high school combine records</strong> to compute position percentiles and calibrate overall depth chart ratings.
           </div>
-          <div class="form-group">
-            <label for="opponent">Opponent Name (Optional)</label>
-            <input type="text" id="opponent" name="opponent" placeholder="e.g. Matanzas, Tocoi Creek" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
-          </div>
-          <div class="form-group">
-            <label for="game_id">Game ID (Optional)</label>
-            <input type="text" id="game_id" name="game_id" placeholder="e.g. 2026_WK1_FPC_MAT" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
-          </div>
-          <div class="form-group">
-            <label for="file">Select CSV File</label>
-            <input type="file" id="file" name="file" accept=".csv" required>
-          </div>
-          <button type="submit" class="btn" id="submitBtn">Upload & Ingest Snaps</button>
-        </form>
-        <div id="result"></div>
+          <form id="combineForm" enctype="multipart/form-data">
+            <div class="form-group">
+              <label for="combine_team">School / Team Name</label>
+              <input type="text" id="combine_team" name="school_name" value="Flagler Palm Coast" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" required>
+            </div>
+            <div class="form-group">
+              <label for="combine_file">Select Athletic Testing CSV</label>
+              <input type="file" id="combine_file" name="file" accept=".csv" required>
+            </div>
+            <div style="font-size: 11.5px; color: #94a3b8; margin-bottom: 14px;">
+              Supported columns (flexible headers): <code>Player Name</code>, <code>Jersey</code>, <code>Position</code>, <code>Class</code>, <code>40 Yard Dash</code>, <code>Pro Agility / Shuttle</code>, <code>Vertical Jump</code>, <code>Broad Jump</code>, <code>Bench Reps</code>, <code>Height</code>, <code>Weight</code>.
+            </div>
+            <button type="submit" class="btn" style="background: #059669;" id="combineSubmitBtn">Upload & Benchmark Athletic Profiles</button>
+          </form>
+          <div id="combineResult"></div>
+        </div>
+
       </div>
+
       <script>
         const savedKey = localStorage.getItem('fpc_passkey') || '{API_PASSKEY}';
         if (savedKey) document.getElementById('passkey').value = savedKey;
 
-        const form = document.getElementById('uploadForm');
+        function switchTab(tabId) {{
+          document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+          document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+          if (tabId === 'hudl') {{
+            document.querySelectorAll('.tab-btn')[0].classList.add('active');
+            document.getElementById('tab-hudl').classList.add('active');
+          }} else {{
+            document.querySelectorAll('.tab-btn')[1].classList.add('active');
+            document.getElementById('tab-combine').classList.add('active');
+          }}
+        }}
+
+        // Hudl Form handler
+        const hudlForm = document.getElementById('uploadForm');
         const resDiv = document.getElementById('result');
         const btn = document.getElementById('submitBtn');
-        form.addEventListener('submit', async (e) => {{
+        hudlForm.addEventListener('submit', async (e) => {{
           e.preventDefault();
           btn.disabled = true;
           btn.innerText = 'Uploading...';
@@ -3700,9 +4946,7 @@ def upload_page():
           const passkey = document.getElementById('passkey').value.trim();
           localStorage.setItem('fpc_passkey', passkey);
 
-          const formData = new FormData(form);
-          formData.delete('passkey');
-
+          const formData = new FormData(hudlForm);
           try {{
             const resp = await fetch('/api/play-by-play/upload', {{
               method: 'POST',
@@ -3712,7 +4956,7 @@ def upload_page():
             const data = await resp.json();
             if (resp.ok) {{
               resDiv.className = 'success';
-              resDiv.innerHTML = `<strong>Success!</strong> Ingested & indexed <strong>${{data.plays_uploaded}}</strong> plays for ${{data.team}}.<br><strong>Game ID:</strong> <code>${{data.game_id}}</code><br><strong>Sample Play Code:</strong> <code>${{data.sample_play_code || ''}}</code><br><br><a href="/api/play-by-play/${{encodeURIComponent(data.team)}}?passkey=${{encodeURIComponent(passkey)}}" target="_blank" style="color:#047857; font-weight:600; text-decoration:underline;">View Ingested Plays API</a> &bull; <a href="/dashboard" style="color:#1d4ed8; font-weight:600; text-decoration:underline; margin-left:8px;">Open Dashboard</a>`;
+              resDiv.innerHTML = `<strong>Success!</strong> Ingested & indexed <strong>${{data.plays_uploaded}}</strong> plays for ${{data.team}}.<br><strong>Game ID:</strong> <code>${{data.game_id}}</code><br><strong>Sample Play Code:</strong> <code>${{data.sample_play_code || ''}}</code><br><br><a href="/api/play-by-play/${{encodeURIComponent(data.team)}}?passkey=${{encodeURIComponent(passkey)}}" target="_blank" style="color:#34d399; font-weight:600; text-decoration:underline;">View Ingested Plays API</a> &bull; <a href="/dashboard" style="color:#60a5fa; font-weight:600; text-decoration:underline; margin-left:8px;">Open Dashboard</a>`;
               resDiv.style.display = 'block';
               document.getElementById('file').value = '';
             }} else {{
@@ -3725,6 +4969,73 @@ def upload_page():
           }} finally {{
             btn.disabled = false;
             btn.innerText = 'Upload & Ingest Snaps';
+          }}
+        }});
+
+        // Combine Form handler
+        const combineForm = document.getElementById('combineForm');
+        const combineResDiv = document.getElementById('combineResult');
+        const combineBtn = document.getElementById('combineSubmitBtn');
+        combineForm.addEventListener('submit', async (e) => {{
+          e.preventDefault();
+          combineBtn.disabled = true;
+          combineBtn.innerText = 'Benchmarking against 5,169 records...';
+          combineResDiv.style.display = 'none';
+
+          const passkey = document.getElementById('passkey').value.trim();
+          localStorage.setItem('fpc_passkey', passkey);
+
+          const formData = new FormData(combineForm);
+          try {{
+            const resp = await fetch('/api/athletic-profiles/upload', {{
+              method: 'POST',
+              headers: {{ 'X-API-Key': passkey }},
+              body: formData
+            }});
+            const data = await resp.json();
+            if (resp.ok) {{
+              let rowsHtml = '';
+              (data.matched_players || []).slice(0, 8).forEach(p => {{
+                const pct = p.athletic_percentile ? p.athletic_percentile.toFixed(1) + '%' : 'N/A';
+                const bg = p.athletic_percentile >= 85 ? '#065f46' : (p.athletic_percentile >= 70 ? '#1e3a8a' : '#334155');
+                rowsHtml += `<tr>
+                  <td><strong>#${{p.jersey_number || '-'}} ${{p.player_name}}</strong></td>
+                  <td>${{p.position || '-'}} (${{p.position_group || '-'}})</td>
+                  <td>${{p.forty_yard_dash ? p.forty_yard_dash + 's' : '-'}}</td>
+                  <td>${{p.vertical_jump ? p.vertical_jump + '"' : '-'}}</td>
+                  <td><span class="pct-pill" style="background:${{bg}}; color:#fff;">${{pct}}</span></td>
+                </tr>`;
+              }});
+
+              combineResDiv.className = 'success';
+              combineResDiv.innerHTML = `
+                <strong>Success!</strong> Ingested <strong>${{data.profiles_uploaded}}</strong> athletic profiles for ${{data.school_name}}.<br>
+                <div style="margin-top:4px; color:#94a3b8; font-size:12px;">Calibrated against <strong>${{data.national_combine_sample_size}}</strong> national high school combine records.</div>
+                ${{rowsHtml ? `
+                  <table class="data-table">
+                    <thead>
+                      <tr><th>Player</th><th>Pos</th><th>40-Yd</th><th>Vert</th><th>Nat'l Pct</th></tr>
+                    </thead>
+                    <tbody>${{rowsHtml}}</tbody>
+                  </table>
+                ` : ''}}
+                <div style="margin-top:12px;">
+                  <a href="/api/athletic-profiles?school_name=${{encodeURIComponent(data.school_name)}}&passkey=${{encodeURIComponent(passkey)}}" target="_blank" style="color:#34d399; font-weight:600; text-decoration:underline;">View Ingested Profiles API</a> &bull;
+                  <a href="/dashboard" style="color:#60a5fa; font-weight:600; text-decoration:underline; margin-left:8px;">Open Field Depth Chart</a>
+                </div>
+              `;
+              combineResDiv.style.display = 'block';
+              document.getElementById('combine_file').value = '';
+            }} else {{
+              throw new Error(data.detail || 'Upload failed');
+            }}
+          }} catch (err) {{
+            combineResDiv.className = 'error';
+            combineResDiv.innerText = err.message;
+            combineResDiv.style.display = 'block';
+          }} finally {{
+            combineBtn.disabled = false;
+            combineBtn.innerText = 'Upload & Benchmark Athletic Profiles';
           }}
         }});
       </script>

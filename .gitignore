@@ -32,6 +32,8 @@ Thumbs.db
 
 # Intermediate raw scrapes / caches if desired
 *.log
+maxpreps_6a_*
+
 
 # PyInstaller & build outputs
 build/

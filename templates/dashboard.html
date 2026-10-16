@@ -599,20 +599,21 @@
       border-radius: 8px;
     }
 
-    .football-turf-container {
+    /* Tactical Whiteboard Container & Player Dots */
+    .tactical-whiteboard-container {
       position: relative;
       width: 100%;
-      height: 520px;
-      background: linear-gradient(180deg, #14461d 0%, #1a5c28 50%, #14461d 100%);
-      border-radius: 10px;
+      height: 560px;
+      background: #ffffff;
+      border-radius: 8px;
       overflow: hidden;
-      border: 3px solid #0f3d19;
-      box-shadow: inset 0 0 40px rgba(0,0,0,0.5), 0 4px 12px rgba(0,0,0,0.1);
+      border: 1.5px solid var(--border);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
       margin-bottom: 24px;
       user-select: none;
     }
 
-    .field-lines-svg {
+    .tactical-board-svg {
       position: absolute;
       top: 0;
       left: 0;
@@ -621,83 +622,105 @@
       pointer-events: none;
     }
 
-    .field-node {
+    /* Player Dot with Number Inside */
+    .player-dot-node {
       position: absolute;
       transform: translate(-50%, -50%);
       display: flex;
       flex-direction: column;
       align-items: center;
       cursor: pointer;
-      transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+      transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1), z-index 0.15s;
       z-index: 10;
+      text-align: center;
+      width: 76px;
     }
 
-    .field-node:hover {
-      transform: translate(-50%, -50%) scale(1.12);
-      z-index: 25;
+    .player-dot-node:hover {
+      transform: translate(-50%, -50%) scale(1.18);
+      z-index: 45;
     }
 
-    .field-pin-badge {
-      background: rgba(15, 23, 42, 0.95);
-      border: 2px solid #eab308;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.4);
-      color: #ffffff;
-      padding: 4px 8px;
-      border-radius: 6px;
-      font-size: 11px;
-      font-weight: 700;
+    .player-dot-pos-tag {
+      font-size: 9px;
+      font-weight: 800;
+      color: #334155;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      padding: 1px 5px;
+      border-radius: 3px;
+      letter-spacing: 0.5px;
+      line-height: 1.1;
+      margin-bottom: 2px;
+      text-transform: uppercase;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+    }
+
+    .player-dot-circle {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
       display: flex;
       align-items: center;
-      gap: 5px;
-      white-space: nowrap;
-      backdrop-filter: blur(4px);
+      justify-content: center;
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 900;
+      box-shadow: 0 3px 8px rgba(0,0,0,0.22);
+      border: 2.5px solid #ffffff;
+      position: relative;
+      transition: box-shadow 0.15s, transform 0.15s;
     }
 
-    .field-pin-badge.defense-pin {
-      border-color: #38bdf8;
+    .player-dot-circle .grade-corner-badge {
+      position: absolute;
+      top: -3px;
+      right: -5px;
+      font-size: 8px;
+      font-weight: 900;
+      padding: 0.5px 3.5px;
+      border-radius: 6px;
+      background: #0f172a;
+      color: #ffffff;
+      border: 1px solid #ffffff;
+      line-height: 1.1;
     }
 
-    .field-pin-badge.st-pin {
-      border-color: #c084fc;
-    }
-
-    .field-pos-tag {
-      background: #eab308;
-      color: #0f172a;
+    .player-dot-name {
       font-size: 10px;
-      font-weight: 800;
-      padding: 1px 4px;
-      border-radius: 3px;
-    }
-
-    .defense-pin .field-pos-tag {
-      background: #38bdf8;
+      font-weight: 700;
       color: #0f172a;
-    }
-
-    .st-pin .field-pos-tag {
-      background: #c084fc;
-      color: #0f172a;
-    }
-
-    .field-pin-name {
-      font-size: 10.5px;
-      color: #f1f5f9;
-      max-width: 95px;
+      margin-top: 3px;
+      max-width: 74px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+      line-height: 1.15;
     }
 
-    .field-pin-sub {
-      font-size: 9px;
-      color: #cbd5e1;
-      font-family: monospace;
-      text-align: center;
-      background: rgba(0,0,0,0.65);
+    .player-dot-rating {
+      font-size: 8.5px;
+      font-weight: 800;
+      padding: 0.5px 4px;
+      border-radius: 2px;
+      margin-top: 1.5px;
+      white-space: nowrap;
+      line-height: 1.1;
+    }
+
+    .player-dot-stat {
+      font-size: 8px;
+      font-weight: 700;
+      color: #334155;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
       padding: 1px 4px;
-      border-radius: 3px;
-      margin-top: 2px;
+      border-radius: 2px;
+      margin-top: 1.5px;
+      max-width: 74px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     /* Depth Chart Grid */
@@ -1038,24 +1061,24 @@
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <span style="font-size:12px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Unit:</span>
             <div class="subtabs" style="margin-bottom:0; border-bottom:none; padding-bottom:0;">
-              <button id="depthUnitOffense" class="subtab-btn active" onclick="setDepthUnit('offense')">🏈 Offense (11)</button>
-              <button id="depthUnitDefense" class="subtab-btn" onclick="setDepthUnit('defense')">🛡️ Defense (11)</button>
-              <button id="depthUnitST" class="subtab-btn" onclick="setDepthUnit('special_teams')">⚡ Special Teams (5)</button>
+              <button id="depthUnitOffense" class="subtab-btn active" onclick="setDepthUnit('offense')">Offense (11)</button>
+              <button id="depthUnitDefense" class="subtab-btn" onclick="setDepthUnit('defense')">Defense (11)</button>
+              <button id="depthUnitST" class="subtab-btn" onclick="setDepthUnit('special_teams')">Special Teams (5)</button>
             </div>
           </div>
 
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <span style="font-size:12px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">View:</span>
             <div class="subtabs" style="margin-bottom:0; border-bottom:none; padding-bottom:0;">
-              <button id="depthViewField" class="subtab-btn active" onclick="setDepthView('field')">🏟️ Formation Field</button>
-              <button id="depthViewCards" class="subtab-btn" onclick="setDepthView('cards')">📑 Depth Cards</button>
+              <button id="depthViewField" class="subtab-btn active" onclick="setDepthView('field')">Tactical Board</button>
+              <button id="depthViewCards" class="subtab-btn" onclick="setDepthView('cards')">Depth Cards</button>
               <button id="depthViewBoth" class="subtab-btn" onclick="setDepthView('both')">Split View</button>
             </div>
 
-            <input type="text" id="depthSearchInput" class="search-input" style="width:210px; padding:6px 12px; font-size:12px;" placeholder="Search Player ID or Name..." oninput="filterDepthChart()" autocomplete="off">
+            <input type="text" id="depthSearchInput" class="search-input" style="width:230px; padding:6px 12px; font-size:12px;" placeholder="Search Player Name, Jersey, or Pos..." oninput="filterDepthChart()" autocomplete="off">
 
             <button class="btn btn-secondary" style="padding:6px 12px; font-size:12px;" onclick="resetDepthOverrides()" title="Clear manual promotions and restore automated snap count rankings">
-              🔄 Reset to Auto
+              Reset to Auto
             </button>
           </div>
         </div>
@@ -1065,44 +1088,53 @@
           <!-- Injected via JavaScript -->
         </div>
 
-        <!-- 1. FORMATION TURF FIELD VIEW -->
+        <!-- 1. TACTICAL WHITEBOARD FORMATION VIEW (CLEAN WHITE BACKGROUND) -->
         <div id="depthFieldSection">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-            <span style="font-size:12px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px;">Interactive Formation Field View (Click pin to inspect)</span>
-            <span id="depthFormationTitle" style="font-size:12px; font-weight:700; color:var(--accent-gold);">11 Personnel • Pro Spread</span>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:8px;">
+            <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+              <span style="font-size:12px; font-weight:800; color:var(--text-main); text-transform:uppercase; letter-spacing:0.5px;">Tactical Personnel Formation Board</span>
+              <div style="display:flex; align-items:center; gap:10px; font-size:10.5px; font-weight:700; color:#475569; background:#f8fafc; border:1px solid #cbd5e1; padding:3px 10px; border-radius:4px;">
+                <span style="color:#0f172a; font-weight:800;">Rating Tier Key:</span>
+                <span><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#15803d; vertical-align:middle; margin-right:3px;"></span>90-99 Elite</span>
+                <span><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#1d4ed8; vertical-align:middle; margin-right:3px;"></span>80-89 Starter</span>
+                <span><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#b45309; vertical-align:middle; margin-right:3px;"></span>72-79 Solid</span>
+                <span><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#64748b; vertical-align:middle; margin-right:3px;"></span>&lt;72 Developing</span>
+              </div>
+            </div>
+            <span id="depthFormationTitle" style="font-size:12px; font-weight:700; color:var(--accent-navy);">11 Personnel • Pro Spread</span>
           </div>
-          <div class="football-turf-container" id="depthFieldContainer">
-            <!-- SVG Field Grass and Yardlines -->
-            <svg class="field-lines-svg" viewBox="0 0 1000 520" preserveAspectRatio="none">
-              <!-- Line of Scrimmage -->
-              <line x1="0" y1="260" x2="1000" y2="260" stroke="#38bdf8" stroke-width="3" stroke-dasharray="8 4" opacity="0.85"/>
-              <text x="500" y="255" fill="#38bdf8" font-size="12" font-weight="bold" font-family="sans-serif" text-anchor="middle" letter-spacing="2">LINE OF SCRIMMAGE</text>
 
-              <!-- Yardlines -->
-              <line x1="0" y1="52" x2="1000" y2="52" stroke="rgba(255,255,255,0.25)" stroke-width="1.5"/>
-              <line x1="0" y1="104" x2="1000" y2="104" stroke="rgba(255,255,255,0.25)" stroke-width="1.5"/>
-              <line x1="0" y1="156" x2="1000" y2="156" stroke="rgba(255,255,255,0.25)" stroke-width="1.5"/>
-              <line x1="0" y1="208" x2="1000" y2="208" stroke="rgba(255,255,255,0.25)" stroke-width="1.5"/>
-              
-              <line x1="0" y1="312" x2="1000" y2="312" stroke="rgba(255,255,255,0.25)" stroke-width="1.5"/>
-              <line x1="0" y1="364" x2="1000" y2="364" stroke="rgba(255,255,255,0.25)" stroke-width="1.5"/>
-              <line x1="0" y1="416" x2="1000" y2="416" stroke="rgba(255,255,255,0.25)" stroke-width="1.5"/>
-              <line x1="0" y1="468" x2="1000" y2="468" stroke="rgba(255,255,255,0.25)" stroke-width="1.5"/>
+          <div class="tactical-whiteboard-container" id="depthFieldContainer">
+            <!-- SVG Clean Whiteboard Tactical Markings -->
+            <svg class="tactical-board-svg" viewBox="0 0 1000 560" preserveAspectRatio="none">
+              <!-- Subtle Yard Grids -->
+              <line x1="0" y1="56" x2="1000" y2="56" stroke="#f1f5f9" stroke-width="1.5"/>
+              <line x1="0" y1="112" x2="1000" y2="112" stroke="#f1f5f9" stroke-width="1.5"/>
+              <line x1="0" y1="168" x2="1000" y2="168" stroke="#f1f5f9" stroke-width="1.5"/>
+              <line x1="0" y1="224" x2="1000" y2="224" stroke="#f1f5f9" stroke-width="1.5"/>
+              <line x1="0" y1="336" x2="1000" y2="336" stroke="#f1f5f9" stroke-width="1.5"/>
+              <line x1="0" y1="392" x2="1000" y2="392" stroke="#f1f5f9" stroke-width="1.5"/>
+              <line x1="0" y1="448" x2="1000" y2="448" stroke="#f1f5f9" stroke-width="1.5"/>
+              <line x1="0" y1="504" x2="1000" y2="504" stroke="#f1f5f9" stroke-width="1.5"/>
 
-              <!-- Yard Numbers -->
-              <text x="40" y="265" fill="rgba(255,255,255,0.3)" font-size="28" font-weight="900" font-family="monospace">5 0</text>
-              <text x="960" y="265" fill="rgba(255,255,255,0.3)" font-size="28" font-weight="900" font-family="monospace" text-anchor="end">5 0</text>
-              <text x="40" y="162" fill="rgba(255,255,255,0.2)" font-size="24" font-weight="900" font-family="monospace">4 0</text>
-              <text x="960" y="162" fill="rgba(255,255,255,0.2)" font-size="24" font-weight="900" font-family="monospace" text-anchor="end">4 0</text>
-              <text x="40" y="370" fill="rgba(255,255,255,0.2)" font-size="24" font-weight="900" font-family="monospace">4 0</text>
-              <text x="960" y="370" fill="rgba(255,255,255,0.2)" font-size="24" font-weight="900" font-family="monospace" text-anchor="end">4 0</text>
+              <!-- Yard Numbers in light slate -->
+              <text x="35" y="285" fill="#cbd5e1" font-size="22" font-weight="900" font-family="monospace">5 0</text>
+              <text x="965" y="285" fill="#cbd5e1" font-size="22" font-weight="900" font-family="monospace" text-anchor="end">5 0</text>
+              <text x="35" y="174" fill="#e2e8f0" font-size="18" font-weight="900" font-family="monospace">4 0</text>
+              <text x="965" y="174" fill="#e2e8f0" font-size="18" font-weight="900" font-family="monospace" text-anchor="end">4 0</text>
+              <text x="35" y="398" fill="#e2e8f0" font-size="18" font-weight="900" font-family="monospace">4 0</text>
+              <text x="965" y="398" fill="#e2e8f0" font-size="18" font-weight="900" font-family="monospace" text-anchor="end">4 0</text>
 
               <!-- Hash marks -->
-              <line x1="380" y1="0" x2="380" y2="520" stroke="rgba(255,255,255,0.18)" stroke-width="1" stroke-dasharray="4 8"/>
-              <line x1="620" y1="0" x2="620" y2="520" stroke="rgba(255,255,255,0.18)" stroke-width="1" stroke-dasharray="4 8"/>
+              <line x1="380" y1="0" x2="380" y2="560" stroke="#f1f5f9" stroke-width="1.5" stroke-dasharray="4 8"/>
+              <line x1="620" y1="0" x2="620" y2="560" stroke="#f1f5f9" stroke-width="1.5" stroke-dasharray="4 8"/>
+
+              <!-- Line of Scrimmage -->
+              <line x1="0" y1="280" x2="1000" y2="280" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="10 5" opacity="0.75"/>
+              <text x="500" y="275" fill="#2563eb" font-size="10.5" font-weight="800" font-family="sans-serif" text-anchor="middle" letter-spacing="2">LINE OF SCRIMMAGE</text>
             </svg>
 
-            <!-- Dynamic Player Pin Nodes rendered via JS -->
+            <!-- Dynamic Player Dots rendered via JS -->
             <div id="depthFieldNodes"></div>
           </div>
         </div>
@@ -2319,6 +2351,10 @@
               <div style="font-size:20px; font-weight:800; color:var(--accent-gold); margin-top:2px;">${startersCount} <span style="font-size:12px; font-weight:600; color:var(--text-muted);">Locked</span></div>
             </div>
             <div style="background:#ffffff; border:1px solid var(--border); border-radius:8px; padding:12px; box-shadow:0 1px 3px rgba(0,0,0,0.04);">
+              <div style="font-size:11px; text-transform:uppercase; color:var(--text-muted); font-weight:700;">Stat Leaders on Depth</div>
+              <div style="font-size:20px; font-weight:800; color:var(--accent-green); margin-top:2px;">${data.players_with_stats_count || 0} <span style="font-size:12px; font-weight:600; color:var(--text-muted);">Recorded</span></div>
+            </div>
+            <div style="background:#ffffff; border:1px solid var(--border); border-radius:8px; padding:12px; box-shadow:0 1px 3px rgba(0,0,0,0.04);">
               <div style="font-size:11px; text-transform:uppercase; color:var(--text-muted); font-weight:700;">Coaching Units Config</div>
               <div style="font-size:13px; font-weight:700; color:var(--text-main); margin-top:4px;">
                 <span class="badge badge-gold" style="font-size:10px;">${offCount} Offense</span>
@@ -2390,25 +2426,45 @@
       const container = document.getElementById("depthFieldNodes");
       if (!container) return;
 
-      const unit = depthState.unit;
-      const pinClass = unit === "defense" ? "defense-pin" : (unit === "special_teams" ? "st-pin" : "");
-
       container.innerHTML = positions.map(pos => {
         const starter = pos.starter;
-        const pCode = starter ? starter.player_code : '---';
-        const jNum = starter && starter.jersey_number ? `#${starter.jersey_number}` : '#--';
-        const pName = starter ? starter.player_name : 'No Starter Assigned';
-        const snaps = starter ? `${starter.snaps || 0} Snaps` : '0 Snaps';
+        const jNum = starter && starter.jersey_number ? `${starter.jersey_number}` : '--';
+        const pName = starter ? starter.player_name : 'Open';
+        const snaps = starter ? `${starter.snaps || 0} snp` : '0 snp';
+        const statLine = starter && starter.stat_line ? starter.stat_line : null;
+        const rating = starter ? (starter.rating || 74) : '--';
+        const grade = starter ? (starter.grade || 'C') : '';
+        const gradeColor = starter ? (starter.grade_color || '#1d4ed8') : '#94a3b8';
+        const gradeBg = starter ? (starter.grade_bg || '#dbeafe') : '#f1f5f9';
+        const dotBorder = starter ? (starter.dot_border || '#1e40af') : '#cbd5e1';
+
+        // Clean short name for vertical card: "Marcus Davis" -> "M. Davis"
+        let shortName = pName;
+        if (pName && pName.includes(' ') && pName !== 'Open' && pName !== 'No Starter Assigned') {
+          const parts = pName.trim().split(/\s+/);
+          if (parts.length >= 2) {
+            shortName = `${parts[0][0]}. ${parts.slice(1).join(' ')}`;
+          }
+        }
+
+        const cw = starter && starter.class_year ? starter.class_year.replace(/\./g, '').trim().toUpperCase() : '';
+        const posTag = cw ? `${pos.field_label || pos.code} • ${cw}.` : (pos.field_label || pos.code);
+        const statLines = starter && starter.stat_lines_3 ? starter.stat_lines_3 : (statLine ? [statLine] : []);
+        const statBoxHtml = statLines.length > 0 ? `
+          <div class="player-dot-stat-box" style="font-size:7.5px; font-weight:700; color:#1e293b; background:#f8fafc; border:0.5px solid #cbd5e1; border-radius:2px; padding:1px 3px; margin-top:2px; width:70px; text-align:center; line-height:1.15;">
+            ${statLines.slice(0, 3).map(l => `<div style="white-space:nowrap; overflow:visible;">${escapeHtml(l)}</div>`).join('')}
+          </div>
+        ` : '';
 
         return `
-          <div class="field-node" style="left:${pos.x}%; top:${pos.y}%;" onclick="focusPositionCard('${pos.code}')" title="Click to view ${pos.name} Depth">
-            <div class="field-pin-badge ${pinClass}">
-              <span class="field-pos-tag">${pos.field_label || pos.code}</span>
-              <span style="font-family:monospace; color:#60a5fa;">${pCode}</span>
-              <span style="color:#facc15;">${jNum}</span>
-              <span class="field-pin-name">${escapeHtml(pName)}</span>
+          <div class="player-dot-node" style="left:${pos.x}%; top:${pos.y}%;" onclick="focusPositionCard('${pos.code}')" title="${pos.name}: ${escapeHtml(pName)} (#${jNum}) | Rating: ${rating} OVR | ${statLine || snaps}">
+            <span class="player-dot-pos-tag">${escapeHtml(posTag)}</span>
+            <div class="player-dot-circle" style="background:${gradeColor}; border-color:${dotBorder};">
+              ${jNum}
             </div>
-            <div class="field-pin-sub">${snaps} • ${pos.depth_count} on depth</div>
+            <div class="player-dot-name" title="${escapeHtml(pName)}">${escapeHtml(shortName)}</div>
+            ${starter ? `<div class="player-dot-rating" style="background:${gradeBg}; color:${gradeColor}; border:1px solid ${dotBorder};">${rating} OVR</div>` : ''}
+            ${statBoxHtml}
           </div>
         `;
       }).join("");
@@ -2440,27 +2496,40 @@
                 const isStarter = idx === 0;
                 const rClass = idx === 0 ? 'depth-rank-1' : (idx === 1 ? 'depth-rank-2' : 'depth-rank-3');
                 const rLabel = idx === 0 ? 'Starter' : `${idx + 1}nd String`;
+                const rawJ = p.jersey_number || '--';
                 const j = p.jersey_number ? `#${escapeHtml(p.jersey_number)}` : '#--';
-                const pCode = p.player_code || '-';
+                const pCode = p.player_code || '';
                 const isManual = p.manual_rank != null;
+                const rating = p.rating || 72;
+                const grade = p.grade || 'C';
+                const gradeCol = p.grade_color || '#64748b';
+                const gradeBg = p.grade_bg || '#f1f5f9';
+                const dotBorder = p.dot_border || '#cbd5e1';
 
                 return `
                   <div class="depth-player-row ${isStarter ? 'starter-row' : ''}">
-                    <div style="display:flex; align-items:center; gap:8px;">
+                    <div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1;">
                       <span class="depth-rank-badge ${rClass}">${rLabel}</span>
-                      <span class="badge" style="background:rgba(59,130,246,0.15); color:#60a5fa; font-family:monospace; font-size:10px; font-weight:700;">${pCode}</span>
-                      <div>
-                        <div style="font-size:13px; font-weight:700; color:var(--text-main); display:flex; align-items:center; gap:5px;">
-                          <span style="color:var(--accent-navy);">${j}</span>
+                      <span style="display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:50%; background:${gradeCol}; color:#ffffff; font-size:11px; font-weight:900; border:1px solid ${dotBorder}; box-shadow:0 1px 3px rgba(0,0,0,0.12); flex-shrink:0;">${rawJ}</span>
+                      <div style="min-width:0;">
+                        <div style="font-size:13px; font-weight:700; color:var(--text-main); display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                           <span style="cursor:pointer;" onclick="openPlayerSnapsFromDepth('${escapeHtml(p.player_name)}', '${pCode}')" title="Click to view snaps breakdown">${escapeHtml(p.player_name)}</span>
+                          <span style="font-size:10px; font-weight:800; color:${gradeCol}; background:${gradeBg}; border:1px solid ${dotBorder}; padding:1px 5px; border-radius:3px;">${rating} OVR • Grade ${grade}</span>
                           ${isManual ? '<span title="Coaching Manual Override Active" style="font-size:10px; color:var(--accent-gold);">★</span>' : ''}
                         </div>
-                        <div style="font-size:11px; color:var(--text-muted);">
+                        <div style="font-size:11px; color:var(--text-muted); margin-top:1px;">
                           ${p.class_year ? escapeHtml(p.class_year) : ''} ${p.height_str ? '• ' + p.height_str : ''} ${p.weight_lbs ? '• ' + p.weight_lbs + ' lbs' : ''}
                         </div>
+                        ${p.stat_line ? `
+                          <div style="margin-top:3px;">
+                            <span style="font-size:10.5px; font-weight:700; color:#0f172a; background:#f8fafc; border:1px solid #cbd5e1; border-radius:4px; padding:2px 6px; display:inline-flex; align-items:center; max-width:100%; overflow:hidden; text-overflow:ellipsis;">
+                              ${escapeHtml(p.stat_line)}
+                            </span>
+                          </div>
+                        ` : ''}
                       </div>
                     </div>
-                    <div style="display:flex; flex-direction:column; align-items:flex-end; gap:3px;">
+                    <div style="display:flex; flex-direction:column; align-items:flex-end; gap:3px; flex-shrink:0; margin-left:8px;">
                       <div style="font-size:12px; font-weight:800; color:${(p.snaps || 0) > 0 ? 'var(--accent-green)' : 'var(--text-muted)'};">
                         ${p.snaps || 0} Snaps
                       </div>
@@ -2801,6 +2870,250 @@
       }
     }
 
+    function renderScoutingDepthChartHtml(dc, teamName) {
+      if (!dc || !dc.units) return '';
+      const offPos = dc.units.offense ? dc.units.offense.positions || [] : [];
+      const defPos = dc.units.defense ? dc.units.defense.positions || [] : [];
+      const stPos = dc.units.special_teams ? dc.units.special_teams.positions || [] : [];
+
+      const coordMap = {
+        // Offense (11 Personnel Spread: OL at LOS y:61%, WRs y:61%, SLOT y:64%, QB y:78%, RB y:82%)
+        "WR1":  {x: 8,  y: 61},
+        "SLOT": {x: 20, y: 64},
+        "LT":   {x: 32, y: 61},
+        "LG":   {x: 41, y: 61},
+        "C":    {x: 50, y: 61},
+        "RG":   {x: 59, y: 61},
+        "RT":   {x: 68, y: 61},
+        "TE":   {x: 77, y: 61},
+        "WR2":  {x: 92, y: 61},
+        "QB":   {x: 50, y: 78},
+        "RB":   {x: 39, y: 82},
+        // Defense (4-2-5 / 3-4 Over front: Safeties y:11%, CBs y:22%, LBs y:26-27%, D-Line y:39%)
+        "LCB":  {x: 8,  y: 22},
+        "FS":   {x: 32, y: 11},
+        "WLB":  {x: 21, y: 27},
+        "LDE":  {x: 31, y: 39},
+        "DT":   {x: 41, y: 39},
+        "MLB":  {x: 50, y: 26},
+        "NT":   {x: 59, y: 39},
+        "RDE":  {x: 69, y: 39},
+        "SLB":  {x: 77, y: 27},
+        "SS":   {x: 68, y: 11},
+        "RCB":  {x: 92, y: 22},
+      };
+
+      function renderScoutFieldDot(pos, isDef) {
+        const starter = pos.starter;
+        const coords = coordMap[pos.code] || {x: pos.x || 50, y: pos.y || 50};
+        const x = coords.x;
+        const y = coords.y;
+
+        const rawJ = starter && starter.jersey_number ? starter.jersey_number : '--';
+        const pName = starter ? starter.player_name : 'Open';
+        const rating = starter ? (starter.rating || 74) : '--';
+        const grade = starter ? (starter.grade || 'C') : '';
+        const gradeColor = starter ? (starter.grade_color || '#1d4ed8') : '#94a3b8';
+        const gradeBg = starter ? (starter.grade_bg || '#dbeafe') : '#f1f5f9';
+        const dotBorder = starter ? (starter.dot_border || '#1e40af') : '#cbd5e1';
+        const statLine = starter && starter.stat_line ? starter.stat_line : null;
+        const sizeStr = starter && starter.size_str ? starter.size_str : '';
+
+        let shortName = pName;
+        if (pName && pName.includes(' ') && pName !== 'Open' && pName !== 'No Starter Assigned') {
+          const parts = pName.trim().split(/\s+/);
+          if (parts.length >= 2) {
+            shortName = `${parts[0][0]}. ${parts.slice(1).join(' ')}`;
+          }
+        }
+
+        const cw = starter && starter.class_year ? starter.class_year.replace(/\./g, '').trim().toUpperCase() : '';
+        const posTag = cw ? `${pos.field_label || pos.code} • ${cw}.` : (pos.field_label || pos.code);
+        const statLines = starter && starter.stat_lines_3 ? starter.stat_lines_3 : (statLine ? [statLine] : []);
+        const statBoxHtml = statLines.length > 0 ? `
+          <div class="player-dot-stat-box" style="font-size:7.5px; font-weight:700; color:#1e293b; background:#f8fafc; border:0.5px solid #cbd5e1; border-radius:2px; padding:1px 3px; margin-top:2px; width:70px; text-align:center; line-height:1.15;">
+            ${statLines.slice(0, 3).map(l => `<div style="white-space:nowrap; overflow:visible;">${escapeHtml(l)}</div>`).join('')}
+          </div>
+        ` : '';
+
+        return `
+          <div class="player-dot-node" style="left:${x}%; top:${y}%;" title="${pos.name}: ${escapeHtml(pName)} (#${rawJ}) | Rating: ${rating} OVR | ${sizeStr} | ${statLine || '0 snp'}">
+            <span class="player-dot-pos-tag">${escapeHtml(posTag)}</span>
+            <div class="player-dot-circle" style="background:${gradeColor}; border-color:${dotBorder};">
+              ${rawJ}
+            </div>
+            <div class="player-dot-name" title="${escapeHtml(pName)}">${escapeHtml(shortName)}</div>
+            ${sizeStr ? `<div style="font-size:6.8px; font-weight:700; color:#94a3b8; line-height:1.1; margin-top:1px;">${escapeHtml(sizeStr)}</div>` : ''}
+            ${starter ? `<div class="player-dot-rating" style="background:${gradeBg}; color:${gradeColor}; border:1px solid ${dotBorder};">${rating} OVR</div>` : ''}
+            ${statBoxHtml}
+          </div>
+        `;
+      }
+
+      const offFieldDots = offPos.map(p => renderScoutFieldDot(p, false)).join('');
+      const defFieldDots = defPos.map(p => renderScoutFieldDot(p, true)).join('');
+
+      function renderScoutPosRow(pos, isDef) {
+        const starter = pos.starter;
+        const players = pos.players || [];
+        const second = players.length > 1 ? players[1] : null;
+
+        const stName = starter ? escapeHtml(starter.player_name) : 'TBD';
+        const rawJ = starter && starter.jersey_number ? starter.jersey_number : '--';
+        const stJ = starter && starter.jersey_number ? `#${escapeHtml(starter.jersey_number)}` : '#--';
+        const stPhys = starter ? [starter.class_year, starter.height_str, starter.weight_lbs ? starter.weight_lbs + ' lbs' : ''].filter(x => x && x !== '-').join(' • ') : '';
+        const stSnaps = starter ? `${starter.snaps || 0} Snaps` : '0 Snaps';
+
+        const stRating = starter ? (starter.rating || 74) : '--';
+        const stGrade = starter ? (starter.grade || 'C') : '';
+        const stGCol = starter ? (starter.grade_color || '#1d4ed8') : '#94a3b8';
+        const stGBg = starter ? (starter.grade_bg || '#dbeafe') : '#f1f5f9';
+        const stGBorder = starter ? (starter.dot_border || '#1e40af') : '#cbd5e1';
+
+        const dotHtml = starter
+          ? `<span style="display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; border-radius:50%; background:${stGCol}; color:#ffffff; font-size:10px; font-weight:800; border:1px solid ${stGBorder}; box-shadow:0 1px 2px rgba(0,0,0,0.15); margin-right:5px; flex-shrink:0;">${rawJ}</span>`
+          : `<span style="display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; border-radius:50%; background:#94a3b8; color:#ffffff; font-size:10px; font-weight:800; margin-right:5px; flex-shrink:0;">--</span>`;
+
+        const gradePill = starter ? `<span style="font-size:9.5px; font-weight:800; color:${stGCol}; background:${stGBg}; border:1px solid ${stGBorder}; padding:1px 4px; border-radius:3px; margin-left:4px;">${stRating} OVR</span>` : '';
+        const stStat = starter && starter.stat_line ? `<div style="margin-left:60px; margin-top:2px;"><span style="font-size:10px; font-weight:700; color:#334155; background:#f8fafc; border:1px solid #cbd5e1; border-radius:3px; padding:1px 6px; display:inline-block;">${escapeHtml(starter.stat_line)}</span></div>` : '';
+
+        let secRow = '';
+        if (second) {
+          const secName = escapeHtml(second.player_name);
+          const secRawJ = second.jersey_number || '--';
+          const secJ = second.jersey_number ? `#${escapeHtml(second.jersey_number)}` : '#--';
+          const secCy = second.class_year ? `(${escapeHtml(second.class_year)})` : '';
+          const secRating = second.rating || 70;
+          const secGCol = second.grade_color || '#64748b';
+          const secStat = second.stat_line ? ` <span style="color:#0f172a; font-weight:700; background:#f1f5f9; padding:1px 4px; border-radius:2px; font-size:9.5px;">[${escapeHtml(second.stat_line)}]</span>` : '';
+          const secDot = `<span style="display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border-radius:50%; background:${secGCol}; color:#ffffff; font-size:8.5px; font-weight:800; margin-right:4px; vertical-align:middle;">${secRawJ}</span>`;
+          secRow = `
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-left:60px; font-size:11px; color:var(--text-muted); margin-top:2px;">
+              <span><strong style="color:#94a3b8; font-size:9.5px;">2nd:</strong> ${secDot} <strong>${secJ}</strong> ${secName} ${secCy} <span style="font-size:9px; color:${secGCol}; font-weight:800;">(${secRating} OVR)</span>${secStat}</span>
+              <span style="font-size:10px;">${second.snaps || 0} snp</span>
+            </div>
+          `;
+        }
+
+        const badgeClass = isDef ? 'badge-blue' : 'badge-gold';
+
+        return `
+          <div style="border-bottom:1px solid var(--border); padding:6px 0;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <div style="display:flex; align-items:center; gap:6px; min-width:0;">
+                <span class="badge ${badgeClass}" style="min-width:32px; text-align:center; padding:2px 4px; font-size:10px;">${pos.code}</span>
+                ${dotHtml}
+                <strong style="font-size:12.5px; color:var(--text-main);">${stJ} ${stName}</strong>
+                ${gradePill}
+                ${stPhys ? `<span style="font-size:11px; color:var(--text-muted); margin-left:2px;">(${stPhys})</span>` : ''}
+              </div>
+              <span style="font-size:11px; font-weight:700; color:${starter && starter.snaps > 0 ? 'var(--accent-green)' : 'var(--text-muted)'};">${stSnaps}</span>
+            </div>
+            ${stStat}
+            ${secRow}
+          </div>
+        `;
+      }
+
+      const offHtml = offPos.map(p => renderScoutPosRow(p, false)).join('');
+      const defHtml = defPos.map(p => renderScoutPosRow(p, true)).join('');
+
+      const stItems = stPos.map(p => {
+        const starter = p.starter;
+        if (starter) {
+          const rawJ = starter.jersey_number || '--';
+          const j = starter.jersey_number ? `#${escapeHtml(starter.jersey_number)}` : '';
+          const stat = starter.stat_line ? ` [${escapeHtml(starter.stat_line)}]` : '';
+          const rating = starter.rating || 72;
+          const col = starter.grade_color || '#64748b';
+          const dot = `<span style="display:inline-flex; align-items:center; justify-content:center; width:17px; height:17px; border-radius:50%; background:${col}; color:#ffffff; font-size:8px; font-weight:800; margin-right:3px; vertical-align:middle;">${rawJ}</span>`;
+          return `<span><strong>[${p.code}]</strong> ${dot}${j} ${escapeHtml(starter.player_name)} (${rating} OVR)${stat}</span>`;
+        }
+        return `<span><strong>[${p.code}]</strong> Open</span>`;
+      }).join(' • ');
+
+      return `
+        <div style="background:#ffffff; border:1px solid var(--border); border-radius:8px; padding:18px; margin-top:20px; box-shadow:0 1px 3px rgba(0,0,0,0.04);">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; border-bottom:1.5px solid var(--border); padding-bottom:8px;">
+            <div>
+              <div style="font-size:14px; font-weight:800; color:var(--accent-navy); text-transform:uppercase;">Coaching Depth Chart &amp; Tactical Formation View</div>
+              <div style="font-size:11.5px; color:var(--text-muted);">Tactical Whiteboard Formation Board &bull; Evaluated Roster: ${dc.total_roster || 0} &bull; Stat Leaders: ${dc.players_with_stats_count || 0}</div>
+            </div>
+            <span class="badge badge-neutral" style="font-size:11px;">Vertical Unit Split</span>
+          </div>
+
+          <!-- Grade Legend -->
+          <div style="display:flex; align-items:center; justify-content:center; gap:16px; margin-bottom:14px; font-size:10px; font-weight:700; color:#475569; background:#f8fafc; border:1px solid #e2e8f0; padding:5px 12px; border-radius:4px; flex-wrap:wrap;">
+            <span style="color:#0f172a; font-weight:800; text-transform:uppercase;">Rating Tier Key:</span>
+            <span><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#15803d; vertical-align:middle; margin-right:3px;"></span>90-99 Elite</span>
+            <span><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#1d4ed8; vertical-align:middle; margin-right:3px;"></span>80-89 Starter</span>
+            <span><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#b45309; vertical-align:middle; margin-right:3px;"></span>72-79 Solid</span>
+            <span><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#64748b; vertical-align:middle; margin-right:3px;"></span>&lt;72 Developing</span>
+          </div>
+
+          <!-- TACTICAL WHITEBOARD FIELD VIEW (MATCHUP FORMATION) -->
+          <div style="background:#ffffff; border:1.5px solid var(--border); border-radius:6px; overflow:hidden; margin-bottom:18px; position:relative; width:100%; height:480px;">
+            <svg class="tactical-board-svg" viewBox="0 0 1000 560" preserveAspectRatio="none">
+              <line x1="0" y1="56" x2="1000" y2="56" stroke="#f1f5f9" stroke-width="1.5"/>
+              <line x1="0" y1="112" x2="1000" y2="112" stroke="#f1f5f9" stroke-width="1.5"/>
+              <line x1="0" y1="168" x2="1000" y2="168" stroke="#f1f5f9" stroke-width="1.5"/>
+              <line x1="0" y1="224" x2="1000" y2="224" stroke="#f1f5f9" stroke-width="1.5"/>
+              <line x1="0" y1="336" x2="1000" y2="336" stroke="#f1f5f9" stroke-width="1.5"/>
+              <line x1="0" y1="392" x2="1000" y2="392" stroke="#f1f5f9" stroke-width="1.5"/>
+              <line x1="0" y1="448" x2="1000" y2="448" stroke="#f1f5f9" stroke-width="1.5"/>
+              <line x1="0" y1="504" x2="1000" y2="504" stroke="#f1f5f9" stroke-width="1.5"/>
+
+              <text x="35" y="285" fill="#cbd5e1" font-size="20" font-weight="900" font-family="monospace">5 0</text>
+              <text x="965" y="285" fill="#cbd5e1" font-size="20" font-weight="900" font-family="monospace" text-anchor="end">5 0</text>
+              <text x="35" y="174" fill="#e2e8f0" font-size="16" font-weight="900" font-family="monospace">4 0</text>
+              <text x="965" y="174" fill="#e2e8f0" font-size="16" font-weight="900" font-family="monospace" text-anchor="end">4 0</text>
+              <text x="35" y="398" fill="#e2e8f0" font-size="16" font-weight="900" font-family="monospace">4 0</text>
+              <text x="965" y="398" fill="#e2e8f0" font-size="16" font-weight="900" font-family="monospace" text-anchor="end">4 0</text>
+
+              <line x1="380" y1="0" x2="380" y2="560" stroke="#f1f5f9" stroke-width="1.5" stroke-dasharray="4 8"/>
+              <line x1="620" y1="0" x2="620" y2="560" stroke="#f1f5f9" stroke-width="1.5" stroke-dasharray="4 8"/>
+
+              <line x1="0" y1="280" x2="1000" y2="280" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="8 4" opacity="0.85"/>
+              <text x="500" y="274" fill="#2563eb" font-size="9" font-weight="800" font-family="sans-serif" text-anchor="middle" letter-spacing="1.5">LINE OF SCRIMMAGE</text>
+            </svg>
+
+            <div style="position:absolute; top:8px; left:12px; font-size:9px; font-weight:800; color:#1e40af; background:#eff6ff; border:1px solid #bfdbfe; padding:2px 8px; border-radius:3px; text-transform:uppercase;">DEFENSE &bull; 4-2-5 / 3-4 OVER SCHEME</div>
+            <div style="position:absolute; bottom:8px; left:12px; font-size:9px; font-weight:800; color:#064e3b; background:#ecfdf5; border:1px solid #a7f3d0; padding:2px 8px; border-radius:3px; text-transform:uppercase;">OFFENSE &bull; 11 PERSONNEL (PRO SPREAD)</div>
+
+            ${defFieldDots}
+            ${offFieldDots}
+          </div>
+
+          <!-- VERTICAL SPLIT: 2 COLUMNS (OFFENSE LEFT, DEFENSE RIGHT) -->
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:18px;">
+            <!-- Left: Offense -->
+            <div style="background:#f8fafc; border:1px solid var(--border); border-radius:6px; padding:12px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; border-bottom:1.5px solid #cbd5e1; padding-bottom:4px;">
+                <strong style="color:var(--accent-gold); font-size:12px; text-transform:uppercase;">OFFENSE (11 PERSONNEL)</strong>
+                <span style="font-size:10.5px; color:var(--text-muted);">1st &bull; 2nd String</span>
+              </div>
+              ${offHtml}
+            </div>
+
+            <!-- Right: Defense -->
+            <div style="background:#f8fafc; border:1px solid var(--border); border-radius:6px; padding:12px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; border-bottom:1.5px solid #cbd5e1; padding-bottom:4px;">
+                <strong style="color:var(--accent-navy); font-size:12px; text-transform:uppercase;">DEFENSE (4-2-5 / 3-4 SCHEME)</strong>
+                <span style="font-size:10.5px; color:var(--text-muted);">1st &bull; 2nd String</span>
+              </div>
+              ${defHtml}
+            </div>
+          </div>
+
+          <!-- Special Teams Footer -->
+          <div style="margin-top:14px; background:#f8fafc; border:1px solid var(--border); border-radius:6px; padding:8px 12px; font-size:11px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <strong style="color:var(--accent-navy); text-transform:uppercase;">SPECIAL TEAMS:</strong>
+            ${stItems}
+          </div>
+        </div>
+      `;
+    }
+
     function renderScoutingReport(data) {
       const container = document.getElementById("scoutingReportView");
 
@@ -2849,9 +3162,11 @@
       }
 
       if (data.total_plays === 0) {
+        const depthHtml = renderScoutingDepthChartHtml(data.depth_chart, data.team);
         container.innerHTML = `
           ${scheduleHtml}
-          <div class="empty-state" style="background:#ffffff; border:1px solid var(--border); border-radius:8px; padding:28px 20px;">
+          ${depthHtml}
+          <div class="empty-state" style="background:#ffffff; border:1px solid var(--border); border-radius:8px; padding:28px 20px; margin-top:20px;">
             <div style="font-size:16px; font-weight:700; color:var(--text-main); margin-bottom:6px;">No Ingested Film for "${escapeHtml(data.team)}" in ${data.season === 'all' ? 'the Database' : data.season + ' Season'}</div>
             <p style="color:var(--text-muted); font-size:13px; max-width:540px; margin:0 auto 18px; line-height:1.5;">
               To evaluate down-and-distance situational splits, run-to-pass ratios, and yards-per-play metrics, ingest Hudl play-by-play film in the Film tab. You can also click <strong>Export Coaching Report (HTML)</strong> to download a pre-game planning briefing template for this team.
@@ -2989,8 +3304,11 @@
           </div>
         </div>
 
+        <!-- Coaching Depth Chart & Personnel Section (Split Vertically by Offense and Defense) -->
+        ${renderScoutingDepthChartHtml(data.depth_chart, data.team)}
+
         <!-- Snap-by-Snap Film Log Explorer -->
-        <div style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:16px;">
+        <div style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:16px; margin-top:20px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:10px;">
             <div>
               <div style="font-size:14px; font-weight:700; color:var(--text-main);">Situational Film Snaps</div>

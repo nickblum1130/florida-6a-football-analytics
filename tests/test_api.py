@@ -90,7 +90,7 @@ def test_dashboard():
     assert "Florida Class 6A Football Analytics" in r.text
     assert "tab-depth" in r.text
     assert "depthTeamSelector" in r.text
-    assert "football-turf-container" in r.text
+    assert "tactical-whiteboard-container" in r.text
     assert "depthCardsGrid" in r.text
     assert "Player ID" in r.text
     print("[PASS] Interactive scouting dashboard with Depth Chart & Formations UI passed")
@@ -483,6 +483,9 @@ def test_player_ids_and_depth_chart():
     assert "C" in off_positions
     assert off_positions["QB"]["starter"] is not None
     assert off_positions["QB"]["starter"]["player_code"].startswith("FPC_")
+    assert "rating" in off_positions["QB"]["starter"]
+    assert "grade" in off_positions["QB"]["starter"]
+    assert "grade_color" in off_positions["QB"]["starter"]
     assert "x" in off_positions["QB"]
     assert "y" in off_positions["QB"]
 
@@ -549,6 +552,121 @@ def test_player_ids_and_depth_chart():
     print("[PASS] Clean Player IDs and Depth Chart engine with interactive formations verified")
 
 
+def test_scouting_depth_chart_page_and_stats():
+    # 1. Verify depth_chart in scouting report with plays
+    r_scout = client.get(f"/api/scouting/report/Flagler%20Palm%20Coast?passkey={API_PASSKEY}")
+    assert r_scout.status_code == 200
+    scout_data = r_scout.json()
+    assert "depth_chart" in scout_data
+    dc = scout_data["depth_chart"]
+    assert "units" in dc
+    assert "offense" in dc["units"]
+    assert "defense" in dc["units"]
+    assert "special_teams" in dc["units"]
+    assert dc["players_with_stats_count"] > 0
+
+    # Verify stat_line on offensive and defensive players who have them
+    all_players = []
+    for unit_name, unit in dc["units"].items():
+        for pos in unit.get("positions", []):
+            if pos.get("starter"):
+                all_players.append(pos["starter"])
+            all_players.extend(pos.get("players", []))
+
+    stat_players = [p for p in all_players if p.get("has_stats")]
+    assert len(stat_players) > 0
+    for p in stat_players:
+        assert p.get("stat_line")
+        assert len(p["stat_line"]) > 0
+
+    # 2. Verify depth_chart in scouting report with 0 plays (opponent like Spruce Creek)
+    r_scout_zero = client.get(f"/api/scouting/report/Spruce%20Creek?passkey={API_PASSKEY}")
+    assert r_scout_zero.status_code == 200
+    dc_zero = r_scout_zero.json()["depth_chart"]
+    assert "units" in dc_zero
+    assert dc_zero["total_roster"] > 0
+
+    # 3. Verify HTML export contains dedicated Depth Chart page split vertically by Offense and Defense
+    r_html = client.get(f"/api/scouting/export-report?team_name=Flagler%20Palm%20Coast&passkey={API_PASSKEY}")
+    assert r_html.status_code == 200
+    html_content = r_html.text
+
+    assert "depth-chart-section" in html_content
+    assert "page-break-before: always" in html_content
+    assert "grid-template-columns: 1fr 1fr" in html_content
+    assert "TACTICAL FORMATION FIELD VIEW" in html_content
+    assert "PERSONNEL DEPTH CHART" in html_content
+    assert "LINE OF SCRIMMAGE" in html_content
+    assert "Rating Tier Key:" in html_content
+    assert "90-99 Elite" in html_content
+    assert "Grade A" not in html_content
+    assert "OFFENSE (11 PERSONNEL)" in html_content
+    assert "DEFENSE" in html_content
+    assert "SPECIAL TEAMS" in html_content
+    assert "📊" not in html_content
+
+    # Extract depth-chart-section and ensure NO internal player IDs (e.g. 'FPC_0', 'player_code') are rendered
+    dc_section_start = html_content.find('class="depth-chart-section"')
+    assert dc_section_start != -1
+    dc_section_html = html_content[dc_section_start:]
+    assert "FPC_0" not in dc_section_html
+    assert "player_code" not in dc_section_html
+
+    print("[PASS] Scouting report Depth Chart page with vertical split, stats, and hidden player IDs verified")
+
+
+def test_athletic_combine_profiles_and_benchmarks():
+    # 1. Test GET /api/athletic-profiles
+    resp = client.get(f"/api/athletic-profiles?team=Spruce%20Creek&passkey={API_PASSKEY}")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["status"] == "success"
+    assert data["total_profiles"] > 0
+    profiles = data["profiles"]
+    dontez = next((p for p in profiles if "Dontez Culley" in p["player_name"]), None)
+    assert dontez is not None
+    assert dontez["forty_yard_dash"] == 4.52
+    assert dontez["athletic_percentile"] is not None
+    assert dontez["athletic_percentile"] > 85.0  # Elite 40yd dash & explosive traits
+
+    # 2. Test upload new athletic combine CSV
+    sample_combine_csv = """Player Name,Jersey,Position,Class,40 Yard Dash,Pro Agility,Vertical Jump,Broad Jump,Bench Reps,Height,Weight
+Marcus Davis,2,RB,Sr.,4.55,4.28,33.5,116,17,70,192
+Alex Roberts,6,QB,Sr.,4.82,4.38,29.0,104,13,73,195
+Mathias Parker,0,DE,Sr.,4.85,4.45,30.5,108,19,74,235
+"""
+    files = {"file": ("combine_upload.csv", sample_combine_csv, "text/csv")}
+    upload_resp = client.post(
+        f"/api/athletic-profiles/upload?school_name=Flagler%20Palm%20Coast&passkey={API_PASSKEY}",
+        files=files
+    )
+    assert upload_resp.status_code == 200
+    up_data = upload_resp.json()
+    assert up_data["status"] == "success"
+    assert up_data["profiles_uploaded"] == 3
+    assert up_data["national_combine_sample_size"] == 5169
+    assert up_data["national_benchmarks_applied"] is True
+    assert len(up_data["matched_players"]) == 3
+
+    # Check Marcus Davis athletic percentile
+    md = next(p for p in up_data["matched_players"] if p["player_name"] == "Marcus Davis")
+    assert md["athletic_percentile"] > 75.0
+    assert "forty" in md["metric_percentiles"]
+
+    # 3. Test depth chart incorporates athletic percentiles and 3-line stats
+    dc_resp = client.get(f"/api/depth-chart/Flagler%20Palm%20Coast?passkey={API_PASSKEY}")
+    assert dc_resp.status_code == 200
+    dc_data = dc_resp.json()
+    off_pos = dc_data["units"]["offense"]["positions"]
+    qb_pos = next(p for p in off_pos if p["code"] == "QB")
+    assert qb_pos["starter"] is not None
+    assert "stat_lines_3" in qb_pos["starter"]
+    assert qb_pos["starter"]["class_year"] != ""
+    assert "rating" in qb_pos["starter"]
+
+    print("[PASS] National Combine Benchmarking (5,169 HS records) and Athletic Profile Ingestion verified")
+
+
 def setup_test_plays():
     csv_content = """PLAY #,ODK,QTR,DN,DIST,YARD LN,PLAY TYPE,RESULT,GN/LS,OFF FORM,DEF FRONT,HASH,COMMENTS
 1,O,1,1,10,-25,Run,Complete,4,Gun Trips Right,4-3,M,Inside zone handoff
@@ -598,6 +716,8 @@ if __name__ == "__main__":
         test_export_scouting_pdf()
         test_player_participation_and_snap_counts()
         test_player_ids_and_depth_chart()
+        test_scouting_depth_chart_page_and_stats()
+        test_athletic_combine_profiles_and_benchmarks()
     finally:
         teardown_test_plays()
     print("\nAll tests passed successfully! Clean, professional, and verified.")
