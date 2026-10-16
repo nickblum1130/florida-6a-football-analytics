@@ -144,6 +144,13 @@ def get_db_connection() -> sqlite3.Connection:
 def init_participation_table():
     try:
         conn = get_db_connection()
+        # Ensure short_code column exists on play_by_play
+        try:
+            conn.execute("ALTER TABLE play_by_play ADD COLUMN short_code TEXT;")
+        except sqlite3.OperationalError:
+            pass
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_pbp_short_code ON play_by_play(short_code);")
+
         conn.execute("""
         CREATE TABLE IF NOT EXISTS play_participation (
             participation_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -865,6 +872,91 @@ def generate_game_id(
     return f"GAME_{team_clean}_{date_str}"
 
 
+def get_game_number_map(conn: sqlite3.Connection) -> dict:
+    """
+    Returns a dictionary mapping game_id -> integer game number (1, 2, ...).
+    Preserves game numbers already encoded in existing short_code strings (e.g. '001_001' -> 1).
+    Orders unassigned games by earliest play_id.
+    """
+    rows = conn.execute("""
+        SELECT game_id, MIN(play_id) AS min_pid, MIN(short_code) AS sample_short
+        FROM play_by_play
+        GROUP BY game_id
+        ORDER BY min_pid ASC;
+    """).fetchall()
+
+    mapping = {}
+    used_numbers = set()
+    unassigned = []
+
+    for r in rows:
+        gid = r["game_id"]
+        sample = r["sample_short"]
+        assigned_num = None
+        if sample and "_" in sample:
+            prefix = sample.split("_")[0]
+            if prefix.isdigit():
+                assigned_num = int(prefix)
+        if assigned_num is not None and assigned_num not in used_numbers:
+            mapping[gid] = assigned_num
+            used_numbers.add(assigned_num)
+        else:
+            unassigned.append(gid)
+
+    next_num = 1
+    for gid in unassigned:
+        while next_num in used_numbers:
+            next_num += 1
+        mapping[gid] = next_num
+        used_numbers.add(next_num)
+
+    return mapping
+
+
+def ensure_short_codes(conn: sqlite3.Connection):
+    """
+    Backfills short_code (e.g. '001_001') for any plays that have short_code IS NULL or empty.
+    """
+    missing = conn.execute("SELECT COUNT(*) FROM play_by_play WHERE short_code IS NULL OR short_code = '';").fetchone()[0]
+    if missing == 0:
+        return
+    game_map = get_game_number_map(conn)
+    cursor = conn.cursor()
+    rows = cursor.execute("""
+        SELECT play_id, game_id, play_number
+        FROM play_by_play
+        WHERE short_code IS NULL OR short_code = ''
+        ORDER BY play_id ASC;
+    """).fetchall()
+
+    for r in rows:
+        gid = r["game_id"]
+        g_num = game_map.get(gid, 1)
+        p_num = r["play_number"] or (r["play_id"])
+        sc = f"{g_num:03d}_{p_num:03d}"
+        cursor.execute("UPDATE play_by_play SET short_code = ? WHERE play_id = ?;", (sc, r["play_id"]))
+    conn.commit()
+
+
+def normalize_short_code(code: str) -> Optional[str]:
+    """
+    Normalizes human input like '1_1', '001_001', '01_05', '001-001', 'game 001 play 001',
+    'Game 1 Play 1' into standard format '001_001'.
+    """
+    if not code:
+        return None
+    s = str(code).strip()
+    m = re.match(r'^GAME\s*(\d+)[\s_-]+PLAY\s*(\d+)$', s, re.IGNORECASE)
+    if m:
+        return f"{int(m.group(1)):03d}_{int(m.group(2)):03d}"
+
+    m2 = re.match(r'^(\d+)[\s_-](\d+)$', s)
+    if m2:
+        return f"{int(m2.group(1)):03d}_{int(m2.group(2)):03d}"
+
+    return None
+
+
 @api_router.post("/play-by-play/upload")
 async def upload_play_by_play(
     file: UploadFile = File(...),
@@ -876,7 +968,7 @@ async def upload_play_by_play(
     Uploads a Hudl play-by-play CSV into SQLite.
     Safely parses all numerical and string fields without crashing on shifted or dirty rows.
     Preserves Offense, Defense, and Special Teams snaps with ODK classification.
-    Automatically generates unique, indexable game_id and play_code if missing.
+    Automatically generates unique, indexable game_id, play_code, and clean short_code (e.g. 001_001).
     NOTE: 'is_success', 'is_explosive_pass', and 'is_explosive_run' are left UNDEFINED (NULL).
     """
     if not file.filename.endswith(".csv"):
@@ -929,15 +1021,29 @@ async def upload_play_by_play(
     conn = get_db_connection()
     cursor = conn.cursor()
 
-    # Ensure odk column exists
+    # Ensure odk and short_code columns exist
     try:
         cursor.execute("ALTER TABLE play_by_play ADD COLUMN odk TEXT;")
     except sqlite3.OperationalError:
         pass
+    try:
+        cursor.execute("ALTER TABLE play_by_play ADD COLUMN short_code TEXT;")
+    except sqlite3.OperationalError:
+        pass
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_pbp_short_code ON play_by_play(short_code);")
+
+    # Determine game number
+    game_map = get_game_number_map(conn)
+    if final_game_id in game_map:
+        game_num = game_map[final_game_id]
+    else:
+        game_num = max(game_map.values(), default=0) + 1
+        game_map[final_game_id] = game_num
 
     inserted_count = 0
     seen_play_codes = set()
     first_play_code = None
+    first_short_code = None
 
     for idx, (_, row) in enumerate(df.iterrows()):
         d = safe_int(row[down_series.name]) if down_series is not None else None
@@ -979,6 +1085,15 @@ async def upload_play_by_play(
         else:
             row_game_id = final_game_id
 
+        if row_game_id != final_game_id:
+            if row_game_id in game_map:
+                row_game_num = game_map[row_game_id]
+            else:
+                row_game_num = max(game_map.values(), default=0) + 1
+                game_map[row_game_id] = row_game_num
+        else:
+            row_game_num = game_num
+
         p_num = safe_int(row[play_num_col]) if play_num_col is not None else (idx + 1)
         if p_num is None:
             p_num = idx + 1
@@ -991,8 +1106,11 @@ async def upload_play_by_play(
             play_code = f"{row_game_id}_P{p_num:03d}_{idx+1}"
             seen_play_codes.add(play_code)
 
+        short_code = f"{row_game_num:03d}_{p_num:03d}"
+
         if first_play_code is None:
             first_play_code = play_code
+            first_short_code = short_code
 
         raw_json = json.dumps(row.dropna().to_dict(), default=str)
 
@@ -1001,8 +1119,8 @@ async def upload_play_by_play(
             INSERT INTO play_by_play (
                 game_id, team, opponent, quarter, down, distance, yardline,
                 play_type, yards_gained, is_success, raw_play_data, description,
-                play_number, play_code, is_explosive_pass, is_explosive_run, odk
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, NULL, ?)
+                play_number, play_code, is_explosive_pass, is_explosive_run, odk, short_code
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, NULL, ?, ?)
             """,
             (
                 row_game_id,
@@ -1019,6 +1137,7 @@ async def upload_play_by_play(
                 p_num,
                 play_code,
                 odk,
+                short_code,
             ),
         )
         inserted_count += 1
@@ -1029,10 +1148,13 @@ async def upload_play_by_play(
     return {
         "status": "success",
         "game_id": final_game_id,
+        "game_number": game_num,
+        "game_code": f"{game_num:03d}",
         "team": team,
         "opponent": opponent,
         "plays_uploaded": inserted_count,
         "sample_play_code": first_play_code or (f"{final_game_id}_P001" if inserted_count > 0 else None),
+        "sample_short_code": first_short_code or (f"{game_num:03d}_001" if inserted_count > 0 else None),
         "metrics_status": {
             "success": "undefined",
             "explosive_pass": "undefined",
@@ -1040,8 +1162,8 @@ async def upload_play_by_play(
             "note": "Success, explosive pass, and explosive run definitions are left undefined until user defines custom yardage formulas.",
         },
         "message": (
-            f"Successfully indexed {inserted_count} plays with Game ID '{final_game_id}' "
-            f"and play codes (e.g. '{final_game_id}_P001'). Success, explosive pass, and explosive run metrics left undefined (NULL)."
+            f"Successfully indexed {inserted_count} plays with Game ID '{final_game_id}' (Game {game_num:03d}) "
+            f"and play code (e.g. '{game_num:03d}_001'). Success, explosive pass, and explosive run metrics left undefined (NULL)."
         ),
     }
 
@@ -1076,40 +1198,43 @@ def list_ingested_games(team: Optional[str] = None):
 
 @api_router.get("/play-by-play/play/{play_identifier}")
 def get_single_play(play_identifier: str):
-    """Look up a specific play by its unique play_code (e.g. GAME_FPC_P001) or numeric play_id."""
+    """Look up a specific play by short code (e.g. 001_001), play_code (e.g. GAME_FPC_P001), or numeric play_id."""
     conn = get_db_connection()
-    if play_identifier.isdigit():
-        row = conn.execute(
-            """
-            SELECT play_id, play_code, play_number, game_id, team, opponent, quarter, down, distance,
-                   yardline, play_type, yards_gained, is_success, is_explosive_pass, is_explosive_run,
-                   description, raw_play_data, created_at
-            FROM play_by_play
-            WHERE play_id = ? OR play_code = ?;
-            """,
-            (int(play_identifier), play_identifier),
-        ).fetchone()
-    else:
-        row = conn.execute(
-            """
-            SELECT play_id, play_code, play_number, game_id, team, opponent, quarter, down, distance,
-                   yardline, play_type, yards_gained, is_success, is_explosive_pass, is_explosive_run,
-                   description, raw_play_data, created_at
-            FROM play_by_play
-            WHERE play_code = ? OR LOWER(play_code) = ?;
-            """,
-            (play_identifier, play_identifier.lower()),
-        ).fetchone()
+    ensure_short_codes(conn)
+    play = _resolve_play_record(conn, play_identifier)
+    if not play:
+        conn.close()
+        raise HTTPException(status_code=404, detail=f"Play '{play_identifier}' not found.")
+
+    play_dict = dict(play)
+    play_id = play_dict["play_id"]
+    raw_row = conn.execute(
+        """
+        SELECT raw_play_data, created_at, is_success, is_explosive_pass, is_explosive_run
+        FROM play_by_play
+        WHERE play_id = ?;
+        """,
+        (play_id,),
+    ).fetchone()
     conn.close()
 
-    if not row:
-        raise HTTPException(status_code=404, detail=f"Play '{play_identifier}' not found.")
-    play_dict = dict(row)
-    if play_dict.get("raw_play_data"):
-        try:
-            play_dict["raw_play_data"] = json.loads(play_dict["raw_play_data"])
-        except Exception:
-            pass
+    if raw_row:
+        play_dict["created_at"] = raw_row["created_at"]
+        play_dict["is_success"] = raw_row["is_success"]
+        play_dict["is_explosive_pass"] = raw_row["is_explosive_pass"]
+        play_dict["is_explosive_run"] = raw_row["is_explosive_run"]
+        if raw_row["raw_play_data"]:
+            try:
+                play_dict["raw_play_data"] = json.loads(raw_row["raw_play_data"])
+            except Exception:
+                pass
+
+    sc = play_dict.get("short_code")
+    g_code = sc.split("_")[0] if sc and "_" in sc else "001"
+    play_dict["game_code"] = g_code
+    play_dict["display_code"] = sc or f"{g_code}_{play_dict.get('play_number', 1):03d}"
+    play_dict["display_label"] = f"Game {g_code} • Play {play_dict.get('play_number', 1):03d}"
+
     return {"play": play_dict}
 
 
@@ -1117,10 +1242,23 @@ def get_single_play(play_identifier: str):
 def get_team_plays(team_name: str, game_id: Optional[str] = None, limit: int = 100):
     """Retrieves uploaded play-by-play records for a team, with optional game_id filter."""
     conn = get_db_connection()
-    if game_id and game_id.strip():
+    ensure_short_codes(conn)
+    game_map = get_game_number_map(conn)
+
+    resolved_game_id = game_id
+    if game_id and game_id.strip() and game_id.strip().lower() != "all":
+        raw_g = game_id.strip()
+        if raw_g.isdigit() or (len(raw_g) <= 4 and raw_g.lstrip("0").isdigit()):
+            g_target = int(raw_g)
+            for gid, num in game_map.items():
+                if num == g_target:
+                    resolved_game_id = gid
+                    break
+
+    if resolved_game_id and resolved_game_id.strip():
         rows = conn.execute(
             """
-            SELECT play_id, play_code, play_number, game_id, team, opponent, quarter, down, distance,
+            SELECT play_id, play_code, short_code, play_number, game_id, team, opponent, quarter, down, distance,
                    yardline, play_type, yards_gained, is_success, is_explosive_pass, is_explosive_run,
                    description, created_at
             FROM play_by_play
@@ -1128,12 +1266,12 @@ def get_team_plays(team_name: str, game_id: Optional[str] = None, limit: int = 1
             ORDER BY play_number ASC, play_id ASC
             LIMIT ?;
             """,
-            (f"%{team_name.strip().lower()}%", game_id.strip(), f"%{game_id.strip().lower()}%", limit),
+            (f"%{team_name.strip().lower()}%", resolved_game_id.strip(), f"%{resolved_game_id.strip().lower()}%", limit),
         ).fetchall()
     else:
         rows = conn.execute(
             """
-            SELECT play_id, play_code, play_number, game_id, team, opponent, quarter, down, distance,
+            SELECT play_id, play_code, short_code, play_number, game_id, team, opponent, quarter, down, distance,
                    yardline, play_type, yards_gained, is_success, is_explosive_pass, is_explosive_run,
                    description, created_at
             FROM play_by_play
@@ -1143,7 +1281,19 @@ def get_team_plays(team_name: str, game_id: Optional[str] = None, limit: int = 1
             """,
             (f"%{team_name.strip().lower()}%", limit),
         ).fetchall()
-    plays = [dict(r) for r in rows]
+
+    plays = []
+    for r in rows:
+        p_dict = dict(r)
+        g_num = game_map.get(p_dict["game_id"], 1)
+        g_code = f"{g_num:03d}"
+        sc = p_dict.get("short_code") or f"{g_code}_{p_dict.get('play_number', 1):03d}"
+        p_dict["short_code"] = sc
+        p_dict["game_number"] = g_num
+        p_dict["game_code"] = g_code
+        p_dict["display_code"] = sc
+        p_dict["display_label"] = f"Game {g_code} • Play {p_dict.get('play_number', 1):03d}"
+        plays.append(p_dict)
     conn.close()
 
     # Group plays by game_id for game-level progress bars
@@ -1232,24 +1382,48 @@ class BatchParticipationRequest(BaseModel):
 
 
 def _resolve_play_record(conn: sqlite3.Connection, play_identifier: str):
-    if str(play_identifier).isdigit():
-        return conn.execute(
+    if not play_identifier:
+        return None
+    raw_ident = str(play_identifier).strip()
+
+    # 1. Try normalized short_code (e.g. '001_001')
+    norm = normalize_short_code(raw_ident)
+    if norm:
+        row = conn.execute(
             """
-            SELECT play_id, play_code, play_number, game_id, team, opponent,
+            SELECT play_id, play_code, short_code, play_number, game_id, team, opponent,
+                   quarter, down, distance, yardline, play_type, yards_gained, odk, description
+            FROM play_by_play
+            WHERE short_code = ?;
+            """,
+            (norm,),
+        ).fetchone()
+        if row:
+            return row
+
+    # 2. Try integer play_id
+    if raw_ident.isdigit():
+        row = conn.execute(
+            """
+            SELECT play_id, play_code, short_code, play_number, game_id, team, opponent,
                    quarter, down, distance, yardline, play_type, yards_gained, odk, description
             FROM play_by_play
             WHERE play_id = ?;
             """,
-            (int(play_identifier),),
+            (int(raw_ident),),
         ).fetchone()
+        if row:
+            return row
+
+    # 3. Try short_code direct match, play_code direct match or lowercase match
     return conn.execute(
         """
-        SELECT play_id, play_code, play_number, game_id, team, opponent,
+        SELECT play_id, play_code, short_code, play_number, game_id, team, opponent,
                quarter, down, distance, yardline, play_type, yards_gained, odk, description
         FROM play_by_play
-        WHERE play_code = ? OR LOWER(play_code) = ?;
+        WHERE short_code = ? OR play_code = ? OR LOWER(play_code) = ?;
         """,
-        (str(play_identifier), str(play_identifier).lower()),
+        (raw_ident, raw_ident, raw_ident.lower()),
     ).fetchone()
 
 
@@ -1258,8 +1432,12 @@ def get_participation_games(team: Optional[str] = None):
     """
     Returns list of games with total plays, how many plays have participation logged,
     and completion percentages for tracking personnel tagging progress.
+    Includes sequential game_number (e.g. 1) and game_code (e.g. '001').
     """
     conn = get_db_connection()
+    ensure_short_codes(conn)
+    game_map = get_game_number_map(conn)
+
     team_filter = ""
     params = []
     if team and team.strip():
@@ -1287,10 +1465,16 @@ def get_participation_games(team: Optional[str] = None):
         tot = r["total_plays"] or 0
         logged = r["logged_plays"] or 0
         pct = round((logged / tot * 100), 1) if tot > 0 else 0.0
+        g_num = game_map.get(r["game_id"], 1)
+        g_code = f"{g_num:03d}"
+        opp = r["opponent"] or "Opponent"
         games.append({
             "game_id": r["game_id"],
+            "game_number": g_num,
+            "game_code": g_code,
+            "display_name": f"Game {g_code}: {r['team']} vs {opp}",
             "team": r["team"],
-            "opponent": r["opponent"] or "Opponent",
+            "opponent": opp,
             "total_plays": tot,
             "logged_plays": logged,
             "pct_logged": pct,
@@ -1307,22 +1491,36 @@ def get_participation_plays(
 ):
     """
     Retrieves all plays for a team/game along with currently assigned participating players.
+    Returns short_code (e.g. 001_001), game_code (e.g. 001), and display_label for easy reading.
     """
     conn = get_db_connection()
+    ensure_short_codes(conn)
+    game_map = get_game_number_map(conn)
+
+    resolved_game_id = game_id
+    if game_id and game_id.strip() and game_id.strip() != "all":
+        raw_g = game_id.strip()
+        if raw_g.isdigit() or (len(raw_g) <= 4 and raw_g.lstrip("0").isdigit()):
+            g_target = int(raw_g)
+            for gid, num in game_map.items():
+                if num == g_target:
+                    resolved_game_id = gid
+                    break
+
     where = []
     params = []
     if team and team.strip():
         where.append("LOWER(team) LIKE ?")
         params.append(f"%{team.strip().lower()}%")
-    if game_id and game_id.strip() and game_id.strip() != "all":
+    if resolved_game_id and resolved_game_id.strip() and resolved_game_id.strip() != "all":
         where.append("(game_id = ? OR LOWER(game_id) LIKE ?)")
-        params.extend([game_id.strip(), f"%{game_id.strip().lower()}%"])
+        params.extend([resolved_game_id.strip(), f"%{resolved_game_id.strip().lower()}%"])
 
     where_sql = f"WHERE {' AND '.join(where)}" if where else ""
 
     plays = conn.execute(
         f"""
-        SELECT play_id, play_code, play_number, game_id, team, opponent,
+        SELECT play_id, play_code, short_code, play_number, game_id, team, opponent,
                quarter, down, distance, yardline, play_type, yards_gained, odk, description
         FROM play_by_play
         {where_sql}
@@ -1354,6 +1552,14 @@ def get_participation_plays(
     res = []
     for p in plays:
         p_dict = dict(p)
+        g_num = game_map.get(p_dict["game_id"], 1)
+        g_code = f"{g_num:03d}"
+        sc = p_dict.get("short_code") or f"{g_code}_{p_dict.get('play_number', 1):03d}"
+        p_dict["short_code"] = sc
+        p_dict["game_number"] = g_num
+        p_dict["game_code"] = g_code
+        p_dict["display_code"] = sc
+        p_dict["display_label"] = f"Game {g_code} • Play {p_dict.get('play_number', 1):03d}"
         p_parts = part_map.get(p["play_id"], [])
         p_dict["participating_players"] = p_parts
         p_dict["participating_count"] = len(p_parts)
@@ -1372,8 +1578,10 @@ def get_participation_plays(
 def get_play_participation(play_identifier: str):
     """
     Returns participation roster logged for a single play.
+    Accepts short_code (e.g. '001_001'), play_code, or play_id.
     """
     conn = get_db_connection()
+    ensure_short_codes(conn)
     play = _resolve_play_record(conn, play_identifier)
     if not play:
         conn.close()
@@ -1394,6 +1602,8 @@ def get_play_participation(play_identifier: str):
     return {
         "play_id": play_id,
         "play_code": play["play_code"],
+        "short_code": play["short_code"],
+        "display_code": play["short_code"] or play["play_code"],
         "team": play["team"],
         "game_id": play["game_id"],
         "total_players": len(rows),
@@ -1408,8 +1618,10 @@ def set_play_participation(
 ):
     """
     Sets or updates the complete player participation list for a single play.
+    Accepts short_code (e.g. '001_001'), play_code, or numeric play_id.
     """
     conn = get_db_connection()
+    ensure_short_codes(conn)
     play = _resolve_play_record(conn, play_identifier)
     if not play:
         conn.close()
@@ -1450,14 +1662,17 @@ def set_play_participation(
     conn.commit()
     conn.close()
 
+    readable_id = play["short_code"] or play["play_code"]
     return {
         "status": "success",
         "play_id": play_id,
         "play_code": play["play_code"],
+        "short_code": play["short_code"],
+        "display_code": readable_id,
         "team": target_team,
         "total_players": len(inserted),
         "players": inserted,
-        "message": f"Successfully assigned {len(inserted)} players to play {play['play_code']}.",
+        "message": f"Successfully assigned {len(inserted)} players to play {readable_id}.",
     }
 
 
@@ -1468,8 +1683,10 @@ def copy_play_participation(
 ):
     """
     Quickly copies personnel groupings from a previous play to the current play with 1 click.
+    Accepts short_code (e.g. '001_001'), play_code, or numeric play_id for both target and source.
     """
     conn = get_db_connection()
+    ensure_short_codes(conn)
     target_play = _resolve_play_record(conn, play_identifier)
     source_play = _resolve_play_record(conn, source_identifier)
 
@@ -1510,13 +1727,15 @@ def copy_play_participation(
     conn.commit()
     conn.close()
 
+    from_label = source_play["short_code"] or source_play["play_code"]
+    to_label = target_play["short_code"] or target_play["play_code"]
     return {
         "status": "success",
-        "copied_from": source_play["play_code"],
-        "copied_to": target_play["play_code"],
+        "copied_from": from_label,
+        "copied_to": to_label,
         "count": len(copied),
         "players": copied,
-        "message": f"Copied {len(copied)} participating players from {source_play['play_code']} to {target_play['play_code']}.",
+        "message": f"Copied {len(copied)} participating players from {from_label} to {to_label}.",
     }
 
 
@@ -1533,7 +1752,7 @@ def batch_save_participation(req: BatchParticipationRequest):
     total_assigned_plays = 0
 
     for pid in req.play_ids:
-        play = conn.execute("SELECT play_id, team, play_code FROM play_by_play WHERE play_id = ?", (pid,)).fetchone()
+        play = conn.execute("SELECT play_id, team, play_code, short_code FROM play_by_play WHERE play_id = ?", (pid,)).fetchone()
         if not play:
             continue
         play_team = req.team or play["team"]
@@ -1572,8 +1791,10 @@ def batch_save_participation(req: BatchParticipationRequest):
 def clear_play_participation(play_identifier: str):
     """
     Clears all logged player participation for a single play.
+    Accepts short_code (e.g. '001_001'), play_code, or numeric play_id.
     """
     conn = get_db_connection()
+    ensure_short_codes(conn)
     play = _resolve_play_record(conn, play_identifier)
     if not play:
         conn.close()
@@ -1585,12 +1806,15 @@ def clear_play_participation(play_identifier: str):
     conn.commit()
     conn.close()
 
+    readable_id = play["short_code"] or play["play_code"]
     return {
         "status": "success",
         "play_id": play["play_id"],
         "play_code": play["play_code"],
+        "short_code": play["short_code"],
+        "display_code": readable_id,
         "cleared_count": count,
-        "message": f"Cleared participation for play {play['play_code']}.",
+        "message": f"Cleared participation for play {readable_id}.",
     }
 
 
@@ -1834,20 +2058,32 @@ def get_player_snaps_detail(
     Returns every individual play on which the requested player was on the field.
     """
     conn = get_db_connection()
+    ensure_short_codes(conn)
+    game_map = get_game_number_map(conn)
     clean_team = team_name.strip().lower()
+
+    resolved_game_id = game_id
+    if game_id and game_id.strip() and game_id.strip() != "all":
+        raw_g = game_id.strip()
+        if raw_g.isdigit() or (len(raw_g) <= 4 and raw_g.lstrip("0").isdigit()):
+            g_target = int(raw_g)
+            for gid, num in game_map.items():
+                if num == g_target:
+                    resolved_game_id = gid
+                    break
 
     where = ["LOWER(pp.team) LIKE ?", "LOWER(pp.player_name) = ?"]
     params = [f"%{clean_team}%", player_name.strip().lower()]
 
-    if game_id and game_id.strip() and game_id.strip() != "all":
+    if resolved_game_id and resolved_game_id.strip() and resolved_game_id.strip() != "all":
         where.append("(pbp.game_id = ? OR LOWER(pbp.game_id) LIKE ?)")
-        params.extend([game_id.strip(), f"%{game_id.strip().lower()}%"])
+        params.extend([resolved_game_id.strip(), f"%{resolved_game_id.strip().lower()}%"])
 
     where_sql = " AND ".join(where)
 
     rows = conn.execute(
         f"""
-        SELECT pbp.play_id, pbp.play_code, pbp.play_number, pbp.game_id, pbp.opponent,
+        SELECT pbp.play_id, pbp.play_code, pbp.short_code, pbp.play_number, pbp.game_id, pbp.opponent,
                pbp.quarter, pbp.down, pbp.distance, pbp.yardline, pbp.play_type,
                pbp.yards_gained, pbp.odk, pbp.description, pp.jersey_number, pp.position
         FROM play_participation pp
@@ -1857,13 +2093,27 @@ def get_player_snaps_detail(
         """,
         params,
     ).fetchall()
+
+    plays = []
+    for r in rows:
+        p_dict = dict(r)
+        g_num = game_map.get(p_dict["game_id"], 1)
+        g_code = f"{g_num:03d}"
+        sc = p_dict.get("short_code") or f"{g_code}_{p_dict.get('play_number', 1):03d}"
+        p_dict["short_code"] = sc
+        p_dict["game_number"] = g_num
+        p_dict["game_code"] = g_code
+        p_dict["display_code"] = sc
+        p_dict["display_label"] = f"Game {g_code} • Play {p_dict.get('play_number', 1):03d}"
+        plays.append(p_dict)
+
     conn.close()
 
     return {
         "team": team_name,
         "player_name": player_name,
-        "total_snaps": len(rows),
-        "plays": [dict(r) for r in rows],
+        "total_snaps": len(plays),
+        "plays": plays,
     }
 
 
@@ -1896,11 +2146,23 @@ def seed_sample_plays(
             "message": f"Game '{target_game_id}' is already loaded with {existing} plays.",
         }
 
+    # Determine game number
+    game_map = get_game_number_map(conn)
+    if target_game_id in game_map:
+        game_num = game_map[target_game_id]
+    else:
+        game_num = max(game_map.values(), default=0) + 1
+        game_map[target_game_id] = game_num
+
     df = pd.read_csv(sample_csv_path)
     inserted_count = 0
+    first_short_code = None
     for idx, row in df.iterrows():
         p_num = idx + 1
         play_code = f"{target_game_id}_P{p_num:03d}"
+        short_code = f"{game_num:03d}_{p_num:03d}"
+        if first_short_code is None:
+            first_short_code = short_code
         d = safe_int(row.get("DN"))
         dist = safe_int(row.get("DIST"))
         gain = safe_int(row.get("GN/LS"))
@@ -1917,10 +2179,10 @@ def seed_sample_plays(
             INSERT INTO play_by_play (
                 game_id, team, opponent, quarter, down, distance, yardline,
                 play_type, yards_gained, is_success, raw_play_data, description,
-                play_number, play_code, is_explosive_pass, is_explosive_run, odk
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, NULL, ?)
+                play_number, play_code, is_explosive_pass, is_explosive_run, odk, short_code
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, NULL, ?, ?)
             """,
-            (target_game_id, team, opponent, qtr, d, dist, ydl, ptype, gain, raw_json, desc, p_num, play_code, odk),
+            (target_game_id, team, opponent, qtr, d, dist, ydl, ptype, gain, raw_json, desc, p_num, play_code, odk, short_code),
         )
         inserted_count += 1
 
@@ -1930,10 +2192,13 @@ def seed_sample_plays(
     return {
         "status": "success",
         "game_id": target_game_id,
+        "game_number": game_num,
+        "game_code": f"{game_num:03d}",
+        "sample_short_code": first_short_code,
         "team": team,
         "opponent": opponent,
         "plays_uploaded": inserted_count,
-        "message": f"Successfully loaded {inserted_count} sample plays for '{target_game_id}'.",
+        "message": f"Successfully loaded {inserted_count} sample plays for 'Game {game_num:03d}' ({target_game_id}).",
     }
 
 

@@ -117,11 +117,30 @@ O,1,2,5,40,Pass,12,Pass complete to #84 for first down
     assert plays[1]["play_code"] == f"{res['game_id']}_P002"
     assert plays[1]["play_number"] == 2
 
-    # Verify single play lookup
+    # Verify short_code formatting (e.g. 001_001)
+    assert "sample_short_code" in res
+    assert "game_code" in res
+    assert plays[0]["short_code"] == f"{res['game_code']}_001"
+    assert plays[1]["short_code"] == f"{res['game_code']}_002"
+
+    # Verify single play lookup by legacy play_code
     r_single = client.get(f"/api/play-by-play/play/{plays[0]['play_code']}?passkey={API_PASSKEY}")
     assert r_single.status_code == 200
     assert r_single.json()["play"]["play_code"] == plays[0]["play_code"]
-    print("[PASS] Automatic Game & Play ID indexing passed")
+
+    # Verify single play lookup by clean short_code (001_001)
+    r_short = client.get(f"/api/play-by-play/play/{plays[0]['short_code']}?passkey={API_PASSKEY}")
+    assert r_short.status_code == 200
+    assert r_short.json()["play"]["play_code"] == plays[0]["play_code"]
+    assert r_short.json()["play"]["short_code"] == plays[0]["short_code"]
+
+    # Verify human shorthand lookup (e.g. "1_1")
+    g_num = int(res["game_code"])
+    r_human = client.get(f"/api/play-by-play/play/{g_num}_1?passkey={API_PASSKEY}")
+    assert r_human.status_code == 200
+    assert r_human.json()["play"]["play_code"] == plays[0]["play_code"]
+
+    print("[PASS] Automatic Game & Play ID indexing and short_code (001_001) passed")
 
 
 def test_scouting_report():
@@ -320,15 +339,25 @@ def test_player_participation_and_snap_counts():
     plays = plays_data["plays"]
     p1 = plays[0]
     p2 = plays[1]
+    assert "short_code" in p1
+    assert "_" in p1["short_code"]
 
-    # 2. Add player participation for Play 1
+    # Verify participation games returns game_number and game_code
+    r_games = client.get(f"/api/participation/games?team=Flagler%20Palm%20Coast&passkey={API_PASSKEY}")
+    assert r_games.status_code == 200
+    games_list = r_games.json()["games"]
+    assert len(games_list) > 0
+    assert "game_code" in games_list[0]
+    assert "Game " in games_list[0]["display_name"]
+
+    # 2. Add player participation for Play 1 using clean short_code (e.g. 001_001)
     p1_players = [
         {"player_name": "Alex Roberts", "jersey_number": "6", "position": "QB"},
         {"player_name": "Troy Reddin", "jersey_number": "2", "position": "RB"},
         {"player_name": "Stephen Bisulca", "jersey_number": "8", "position": "TE"},
     ]
     r_set = client.post(
-        f"/api/play-by-play/play/{p1['play_code']}/participation?passkey={API_PASSKEY}",
+        f"/api/play-by-play/play/{p1['short_code']}/participation?passkey={API_PASSKEY}",
         json={"players": p1_players, "team": "Flagler Palm Coast"}
     )
     assert r_set.status_code == 200
@@ -336,11 +365,13 @@ def test_player_participation_and_snap_counts():
     assert res_set["status"] == "success"
     assert res_set["total_players"] == 3
     assert len(res_set["players"]) == 3
+    assert res_set["short_code"] == p1["short_code"]
 
-    # Verify single play participation get
-    r_single = client.get(f"/api/play-by-play/play/{p1['play_code']}/participation?passkey={API_PASSKEY}")
+    # Verify single play participation get via short_code
+    r_single = client.get(f"/api/play-by-play/play/{p1['short_code']}/participation?passkey={API_PASSKEY}")
     assert r_single.status_code == 200
     assert r_single.json()["total_players"] == 3
+    assert r_single.json()["short_code"] == p1["short_code"]
 
     # 3. Test copy participation from Play 1 to Play 2
     r_copy = client.post(

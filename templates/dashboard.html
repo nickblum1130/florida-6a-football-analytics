@@ -2742,7 +2742,7 @@
                   <tbody>
                     ${gamePlays.map(p => `
                       <tr>
-                        <td><strong style="color:var(--accent-navy);" title="${escapeHtml(p.play_code || '')}">${escapeHtml(formatPlayDisplay(p.play_code, p.play_number))}</strong></td>
+                        <td><span class="badge badge-blue" style="font-family:monospace; font-size:11px;" title="${escapeHtml(p.play_code || '')}"><code>${escapeHtml(p.short_code || formatPlayDisplay(p.play_code, p.play_number))}</code></span></td>
                         <td>Q${p.quarter || "-"}</td>
                         <td><strong>${p.down != null ? p.down + ' & ' + (p.distance != null ? p.distance : '') : "-"}</strong></td>
                         <td>${p.yardline != null ? p.yardline : "-"}</td>
@@ -2926,7 +2926,7 @@
 
         select.innerHTML = partState.gamesList.map(g => {
           const isSelected = partState.gameId && g.game_id === partState.gameId ? 'selected' : '';
-          const friendlyGame = formatGameDisplay(g.game_id);
+          const friendlyGame = g.display_name || formatGameDisplay(g.game_id, g.game_number);
           const tagInfo = `${g.logged_plays}/${g.total_plays} Tagged (${g.pct_logged}%)`;
           return `<option value="${escapeHtml(g.game_id)}" ${isSelected}>${escapeHtml(friendlyGame)} [${tagInfo}]</option>`;
         }).join("");
@@ -3076,11 +3076,12 @@
 
         const dnd = (p.down != null && p.distance != null) ? `${p.down}&amp;${p.distance}` : `Q${p.quarter || '-'}`;
 
-        return `
+          const playCodeLabel = p.short_code || `001_${String(p.play_number || (origIndex + 1)).padStart(3, '0')}`;
+          return `
           <div onclick="selectActivePlay(${origIndex})" style="cursor:pointer; background:${isActive ? '#eff6ff' : '#ffffff'}; border:${isActive ? '2px solid var(--accent-blue)' : '1px solid var(--border)'}; border-radius:6px; padding:10px 12px; transition:all 0.12s ease; box-shadow:${isActive ? '0 2px 4px rgba(37,99,235,0.1)' : 'none'};">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
               <div style="display:flex; align-items:center; gap:6px;">
-                <strong style="font-size:12px; color:var(--accent-navy);">#${p.play_number || (origIndex + 1)}</strong>
+                <span class="badge badge-blue" style="font-size:11px; font-weight:800; font-family:monospace; padding:2px 6px;">${escapeHtml(playCodeLabel)}</span>
                 ${phaseBadge}
                 <span style="font-size:11px; font-weight:700; color:#334155;">${dnd}</span>
               </div>
@@ -3149,10 +3150,11 @@
           <!-- Play Header Banner -->
           <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:14px; border-bottom:1px solid var(--border); padding-bottom:12px;">
             <div>
-              <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
-                <span class="badge badge-blue" style="font-size:12px; font-weight:700;" title="Full Identifier: ${escapeHtml(p.play_code || '')}">${escapeHtml(formatPlayDisplay(p.play_code, p.play_number || (partState.activePlayIndex + 1)))}</span>
+              <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px; flex-wrap:wrap;">
+                <span class="badge badge-blue" style="font-size:14px; font-weight:800; font-family:monospace; padding:4px 10px; letter-spacing:0.5px;" title="Formatted Play ID: ${escapeHtml(p.short_code || '')}">${escapeHtml(p.short_code || ('001_' + String(p.play_number || (partState.activePlayIndex + 1)).padStart(3, '0')))}</span>
+                <span style="font-size:13px; font-weight:700; color:var(--accent-navy); margin-right:4px;">${escapeHtml(p.display_label || ('Game ' + (p.game_code || '001') + ' • Play ' + String(p.play_number || (partState.activePlayIndex + 1)).padStart(3, '0')))}</span>
                 <span class="badge ${p.odk === 'O' ? 'badge-gold' : (p.odk === 'D' ? 'badge-blue' : 'badge-neutral')}">${p.odk === 'O' ? 'OFFENSE' : (p.odk === 'D' ? 'DEFENSE' : 'SPECIAL TEAMS')}</span>
-                <span style="font-size:11px; color:var(--text-muted); font-family:monospace;" title="Internal Play Identifier"><code>${escapeHtml(p.play_code || '#' + p.play_number)}</code></span>
+                <span style="font-size:11px; color:#94a3b8; font-family:monospace;" title="Internal Play Identifier">(ID: #${p.play_id || p.play_number} &bull; ${escapeHtml(p.play_code || '')})</span>
               </div>
               <div style="font-size:14px; color:#1e293b; font-weight:600; margin-top:4px;">
                 ${escapeHtml(p.description || 'No play description available.')}
@@ -3176,7 +3178,7 @@
           <!-- Coach Action Toolbar -->
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:10px 14px; margin-bottom:16px;">
             <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-              <button class="btn btn-secondary" style="padding:6px 12px; font-size:12px;" onclick="copyParticipationFromPreviousPlay()" ${hasPrev ? '' : 'disabled'} title="Copy personnel lineup from Play #${hasPrev ? (prevPlay.play_number || partState.activePlayIndex) : ''}">
+              <button class="btn btn-secondary" style="padding:6px 12px; font-size:12px;" onclick="copyParticipationFromPreviousPlay()" ${hasPrev ? '' : 'disabled'} title="Copy personnel lineup from ${hasPrev ? (prevPlay.short_code || ('Play #' + (prevPlay.play_number || partState.activePlayIndex))) : ''}">
                 📋 Copy from Prev Play
               </button>
               <button class="btn btn-secondary" style="padding:6px 12px; font-size:12px;" onclick="quickFillPersonnel('offense')" title="Quick-fill 11 offense roster starters">
@@ -3503,7 +3505,8 @@
       const play = partState.plays[partState.activePlayIndex];
 
       try {
-        const res = await fetch(`/api/play-by-play/play/${encodeURIComponent(play.play_code || play.play_id)}/participation?passkey=${encodeURIComponent(currentPasskey)}`, {
+        const playIdent = play.short_code || play.play_code || play.play_id;
+        const res = await fetch(`/api/play-by-play/play/${encodeURIComponent(playIdent)}/participation?passkey=${encodeURIComponent(currentPasskey)}`, {
           method: "POST",
           headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -3717,7 +3720,7 @@
           <table style="font-size:11.5px;">
             <thead>
               <tr>
-                <th>Play #</th>
+                <th>Play ID</th>
                 <th>Phase</th>
                 <th>Qtr</th>
                 <th>Down &amp; Dist</th>
@@ -3730,7 +3733,7 @@
             <tbody>
               ${plays.map(p => `
                 <tr>
-                  <td><strong style="color:var(--accent-navy);" title="${escapeHtml(p.play_code || '')}">${escapeHtml(formatPlayDisplay(p.play_code, p.play_number))}</strong></td>
+                  <td><span class="badge badge-blue" style="font-family:monospace; font-size:11px;" title="Internal: ${escapeHtml(p.play_code || '')}"><code>${escapeHtml(p.short_code || formatPlayDisplay(p.play_code, p.play_number))}</code></span></td>
                   <td><span class="badge ${p.odk === 'O' ? 'badge-gold' : (p.odk === 'D' ? 'badge-blue' : 'badge-neutral')}">${p.odk || '-'}</span></td>
                   <td>Q${p.quarter || '-'}</td>
                   <td><strong>${p.down != null ? p.down + ' & ' + (p.distance != null ? p.distance : '') : '-'}</strong></td>
@@ -3758,10 +3761,21 @@
       return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     }
 
-    function formatGameDisplay(gameId) {
+    function formatGameDisplay(gameId, gameNum) {
       if (!gameId) return "All Games";
       let clean = String(gameId).trim();
       if (clean === "all" || clean === "") return "All Games (Season Aggregate)";
+
+      let gamePrefix = "";
+      if (gameNum != null && gameNum !== "") {
+        gamePrefix = `Game ${String(gameNum).padStart(3, '0')}: `;
+      } else if (typeof partState !== "undefined" && partState.gamesList) {
+        const found = partState.gamesList.find(g => g.game_id === gameId);
+        if (found && found.game_code) {
+          gamePrefix = `Game ${found.game_code}: `;
+        }
+      }
+
       if (clean.startsWith("GAME_")) {
         clean = clean.substring(5);
       }
@@ -3782,17 +3796,21 @@
         }
         return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
       }).join(" ");
-      return clean.replace(/\s+/g, " ").trim();
+      return gamePrefix + clean.replace(/\s+/g, " ").trim();
     }
 
-    function formatPlayDisplay(playCode, playNum) {
-      if (playNum != null && playNum !== "") {
-        return `Play #${playNum}`;
+    function formatPlayDisplay(playCode, playNum, shortCode) {
+      if (shortCode) return shortCode;
+      if (typeof playCode === "string" && /^\d{3}_\d{3}$/.test(playCode.trim())) {
+        return playCode.trim();
       }
-      if (!playCode) return "Play #-";
+      if (playNum != null && playNum !== "") {
+        return `Play ${String(playNum).padStart(3, '0')}`;
+      }
+      if (!playCode) return "Play ---";
       const m = String(playCode).match(/_P(\d+)/i);
       if (m) {
-        return `Play #${parseInt(m[1], 10)}`;
+        return `Play ${String(parseInt(m[1], 10)).padStart(3, '0')}`;
       }
       return playCode;
     }
