@@ -88,7 +88,12 @@ def test_dashboard():
     r = client.get("/dashboard")
     assert r.status_code == 200
     assert "Florida Class 6A Football Analytics" in r.text
-    print("[PASS] Interactive scouting dashboard UI passed")
+    assert "tab-depth" in r.text
+    assert "depthTeamSelector" in r.text
+    assert "football-turf-container" in r.text
+    assert "depthCardsGrid" in r.text
+    assert "Player ID" in r.text
+    print("[PASS] Interactive scouting dashboard with Depth Chart & Formations UI passed")
 
 
 def test_play_by_play_auto_indexing():
@@ -457,6 +462,93 @@ def test_player_participation_and_snap_counts():
     print("[PASS] Player participation and snap counts calculation verified")
 
 
+def test_player_ids_and_depth_chart():
+    # 1. Test Depth Chart retrieval for Flagler Palm Coast
+    r_dc = client.get(f"/api/team/Flagler%20Palm%20Coast/depth-chart?passkey={API_PASSKEY}")
+    assert r_dc.status_code == 200
+    dc = r_dc.json()
+    assert dc["team_code"] == "FPC"
+    assert dc["total_roster"] > 50
+    assert "units" in dc
+    units = dc["units"]
+    assert "offense" in units
+    assert "defense" in units
+    assert "special_teams" in units
+
+    # Validate offensive positions
+    off_positions = {p["code"]: p for p in units["offense"]["positions"]}
+    assert "QB" in off_positions
+    assert "RB" in off_positions
+    assert "WR1" in off_positions
+    assert "C" in off_positions
+    assert off_positions["QB"]["starter"] is not None
+    assert off_positions["QB"]["starter"]["player_code"].startswith("FPC_")
+    assert "x" in off_positions["QB"]
+    assert "y" in off_positions["QB"]
+
+    # Validate defensive positions
+    def_positions = {p["code"]: p for p in units["defense"]["positions"]}
+    assert "MLB" in def_positions
+    assert "FS" in def_positions
+    assert "SS" in def_positions
+    assert "DT" in def_positions
+
+    # Validate special teams positions
+    st_positions = {p["code"]: p for p in units["special_teams"]["positions"]}
+    assert "K" in st_positions
+    assert "P" in st_positions
+    assert "LS" in st_positions
+
+    # 2. Test Player Lookup by player_code (e.g. FPC_010 or 001)
+    sample_code = off_positions["QB"]["starter"]["player_code"]
+    r_search_code = client.get(f"/api/rosters/search?q={sample_code}&team=Flagler%20Palm%20Coast&passkey={API_PASSKEY}")
+    assert r_search_code.status_code == 200
+    search_results = r_search_code.json()["results"]
+    assert len(search_results) >= 1
+    assert any(p["player_code"] == sample_code for p in search_results)
+
+    # Shorthand numeric suffix search (e.g. '001')
+    num_suffix = sample_code.split("_")[-1]
+    r_search_num = client.get(f"/api/rosters/search?q={num_suffix}&team=Flagler%20Palm%20Coast&passkey={API_PASSKEY}")
+    assert r_search_num.status_code == 200
+    assert len(r_search_num.json()["results"]) >= 1
+
+    # 3. Test Manual Depth Chart Reorder / Promotion
+    qb_players = off_positions["QB"]["players"]
+    if len(qb_players) >= 2:
+        orig_starter = qb_players[0]["player_code"]
+        backup = qb_players[1]["player_code"]
+        new_order = [backup, orig_starter] + [p["player_code"] for p in qb_players[2:]]
+
+        r_reorder = client.post(
+            f"/api/team/Flagler%20Palm%20Coast/depth-chart/reorder?passkey={API_PASSKEY}",
+            json={"position_code": "QB", "player_codes": new_order},
+        )
+        assert r_reorder.status_code == 200
+        reorder_data = r_reorder.json()
+        assert reorder_data["status"] == "success"
+
+        # Verify updated depth chart shows backup as new starter
+        r_dc_updated = client.get(f"/api/team/Flagler%20Palm%20Coast/depth-chart?passkey={API_PASSKEY}")
+        updated_qb = next(p for p in r_dc_updated.json()["units"]["offense"]["positions"] if p["code"] == "QB")
+        assert updated_qb["starter"]["player_code"] == backup
+
+        # Reset overrides back to automated
+        r_reset = client.delete(f"/api/team/Flagler%20Palm%20Coast/depth-chart?passkey={API_PASSKEY}")
+        assert r_reset.status_code == 200
+        r_dc_restored = client.get(f"/api/team/Flagler%20Palm%20Coast/depth-chart?passkey={API_PASSKEY}")
+        restored_qb = next(p for p in r_dc_restored.json()["units"]["offense"]["positions"] if p["code"] == "QB")
+        assert restored_qb["starter"]["player_code"] == orig_starter
+
+    # 4. Test Player Snaps Detail using player_code
+    r_detail_code = client.get(f"/api/snap-counts/Flagler%20Palm%20Coast/player/{sample_code}/plays?passkey={API_PASSKEY}")
+    assert r_detail_code.status_code == 200
+    detail_data = r_detail_code.json()
+    assert detail_data["player_code"] == sample_code
+
+    print("[PASS] Clean Player IDs and Depth Chart engine with interactive formations verified")
+
+
 def setup_test_plays():
     csv_content = """PLAY #,ODK,QTR,DN,DIST,YARD LN,PLAY TYPE,RESULT,GN/LS,OFF FORM,DEF FRONT,HASH,COMMENTS
 1,O,1,1,10,-25,Run,Complete,4,Gun Trips Right,4-3,M,Inside zone handoff
@@ -505,6 +597,7 @@ if __name__ == "__main__":
         test_game_progress_bars()
         test_export_scouting_pdf()
         test_player_participation_and_snap_counts()
+        test_player_ids_and_depth_chart()
     finally:
         teardown_test_plays()
     print("\nAll tests passed successfully! Clean, professional, and verified.")

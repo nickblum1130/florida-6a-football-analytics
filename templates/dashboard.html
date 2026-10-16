@@ -584,6 +584,234 @@
       border-radius: 4px;
       border: 1px solid var(--border);
     }
+
+    /* --- DEPTH CHART & FORMATION FIELD STYLES --- */
+    .depth-controls-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 16px;
+      padding: 12px 16px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    .football-turf-container {
+      position: relative;
+      width: 100%;
+      height: 520px;
+      background: linear-gradient(180deg, #14461d 0%, #1a5c28 50%, #14461d 100%);
+      border-radius: 10px;
+      overflow: hidden;
+      border: 3px solid #0f3d19;
+      box-shadow: inset 0 0 40px rgba(0,0,0,0.5), 0 4px 12px rgba(0,0,0,0.1);
+      margin-bottom: 24px;
+      user-select: none;
+    }
+
+    .field-lines-svg {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .field-node {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      cursor: pointer;
+      transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+      z-index: 10;
+    }
+
+    .field-node:hover {
+      transform: translate(-50%, -50%) scale(1.12);
+      z-index: 25;
+    }
+
+    .field-pin-badge {
+      background: rgba(15, 23, 42, 0.95);
+      border: 2px solid #eab308;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+      color: #ffffff;
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      backdrop-filter: blur(4px);
+    }
+
+    .field-pin-badge.defense-pin {
+      border-color: #38bdf8;
+    }
+
+    .field-pin-badge.st-pin {
+      border-color: #c084fc;
+    }
+
+    .field-pos-tag {
+      background: #eab308;
+      color: #0f172a;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 1px 4px;
+      border-radius: 3px;
+    }
+
+    .defense-pin .field-pos-tag {
+      background: #38bdf8;
+      color: #0f172a;
+    }
+
+    .st-pin .field-pos-tag {
+      background: #c084fc;
+      color: #0f172a;
+    }
+
+    .field-pin-name {
+      font-size: 10.5px;
+      color: #f1f5f9;
+      max-width: 95px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .field-pin-sub {
+      font-size: 9px;
+      color: #cbd5e1;
+      font-family: monospace;
+      text-align: center;
+      background: rgba(0,0,0,0.65);
+      padding: 1px 4px;
+      border-radius: 3px;
+      margin-top: 2px;
+    }
+
+    /* Depth Chart Grid */
+    .depth-cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .depth-card {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    .depth-card:hover {
+      border-color: #cbd5e1;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.07);
+    }
+
+    .depth-card.highlighted {
+      border-color: var(--accent-gold);
+      box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.4);
+    }
+
+    .depth-card-header {
+      background: #f8fafc;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .depth-card-pos {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--accent-navy);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .depth-player-row {
+      padding: 10px 14px;
+      border-bottom: 1px solid #f1f5f9;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: background 0.1s;
+    }
+
+    .depth-player-row:last-child {
+      border-bottom: none;
+    }
+
+    .depth-player-row:hover {
+      background: #f8fafc;
+    }
+
+    .depth-player-row.starter-row {
+      background: rgba(254, 240, 138, 0.15);
+      border-left: 3px solid var(--accent-gold);
+    }
+
+    .depth-rank-badge {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .depth-rank-1 {
+      background: #fef08a;
+      color: #854d0e;
+      border: 1px solid #facc15;
+    }
+
+    .depth-rank-2 {
+      background: #e2e8f0;
+      color: #334155;
+    }
+
+    .depth-rank-3 {
+      background: #f1f5f9;
+      color: #64748b;
+    }
+
+    .btn-promote {
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      color: var(--accent-navy);
+      padding: 3px 7px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      transition: all 0.15s;
+    }
+
+    .btn-promote:hover {
+      background: #dbeafe;
+      border-color: #93c5fd;
+      color: #1d4ed8;
+    }
   </style>
 </head>
 <body>
@@ -621,6 +849,7 @@
     <button class="tab-btn active" onclick="switchTab('rankings')">Standings & Rankings</button>
     <button class="tab-btn" onclick="switchTab('matchup')">Matchup Predictor</button>
     <button class="tab-btn" onclick="switchTab('teams')">Team Explorer & Rosters</button>
+    <button class="tab-btn" onclick="switchTab('depth')">📋 Depth Chart</button>
     <button class="tab-btn" onclick="switchTab('leaders')">State Leaderboards</button>
     <button class="tab-btn" onclick="switchTab('scouting')">Opponent & Self-Scouting</button>
     <button class="tab-btn" onclick="switchTab('upload')">Film & Play-by-Play</button>
@@ -737,11 +966,12 @@
         <div class="subtabs">
           <button id="subtabRosterBtn" class="subtab-btn active" onclick="switchTeamSubtab('roster')">Player Roster (5,000+ DB)</button>
           <button id="subtabScheduleBtn" class="subtab-btn" onclick="switchTeamSubtab('schedule')">2026 Game Schedule & Results</button>
+          <button id="subtabDepthBtn" class="subtab-btn" onclick="switchTeamSubtab('depth')">📋 Depth Chart</button>
         </div>
 
         <div id="teamRosterView">
           <div style="display:flex; justify-content:space-between; margin-bottom:12px; flex-wrap:wrap; gap:10px;">
-            <input type="text" id="rosterSearch" class="search-input" placeholder="Filter roster by player name or jersey..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" oninput="filterRoster()">
+            <input type="text" id="rosterSearch" class="search-input" placeholder="Filter roster by Player ID, name, or jersey..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" oninput="filterRoster()">
             <div style="display:flex; gap:6px; flex-wrap:wrap;" id="posFilters">
               <!-- Position filter buttons -->
             </div>
@@ -752,6 +982,7 @@
               <thead>
                 <tr>
                   <th style="width:60px;">#</th>
+                  <th style="width:105px;">Player ID</th>
                   <th>Player Name</th>
                   <th>Position</th>
                   <th>Height</th>
@@ -761,7 +992,7 @@
                 </tr>
               </thead>
               <tbody id="rosterTableBody">
-                <tr><td colspan="7" class="empty-state">Select a team above to view roster.</td></tr>
+                <tr><td colspan="8" class="empty-state">Select a team above to view roster.</td></tr>
               </tbody>
             </table>
           </div>
@@ -784,6 +1015,106 @@
                 <tr><td colspan="6" class="empty-state">Loading schedule...</td></tr>
               </tbody>
             </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB: TEAM DEPTH CHART & FORMATIONS -->
+    <div id="tab-depth" class="tab-content">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Coaching Depth Chart &amp; Formations</div>
+            <div class="card-desc">Positional hierarchy for Offense, Defense, and Special Teams with interactive formation coordinates and snap count rankings.</div>
+          </div>
+          <div class="controls-row">
+            <select id="depthTeamSelector" class="select-input" style="min-width:240px;" onchange="loadDepthChartData()"></select>
+          </div>
+        </div>
+
+        <!-- Controls Toolbar -->
+        <div class="depth-controls-bar">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span style="font-size:12px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Unit:</span>
+            <div class="subtabs" style="margin-bottom:0; border-bottom:none; padding-bottom:0;">
+              <button id="depthUnitOffense" class="subtab-btn active" onclick="setDepthUnit('offense')">🏈 Offense (11)</button>
+              <button id="depthUnitDefense" class="subtab-btn" onclick="setDepthUnit('defense')">🛡️ Defense (11)</button>
+              <button id="depthUnitST" class="subtab-btn" onclick="setDepthUnit('special_teams')">⚡ Special Teams (5)</button>
+            </div>
+          </div>
+
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span style="font-size:12px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">View:</span>
+            <div class="subtabs" style="margin-bottom:0; border-bottom:none; padding-bottom:0;">
+              <button id="depthViewField" class="subtab-btn active" onclick="setDepthView('field')">🏟️ Formation Field</button>
+              <button id="depthViewCards" class="subtab-btn" onclick="setDepthView('cards')">📑 Depth Cards</button>
+              <button id="depthViewBoth" class="subtab-btn" onclick="setDepthView('both')">Split View</button>
+            </div>
+
+            <input type="text" id="depthSearchInput" class="search-input" style="width:210px; padding:6px 12px; font-size:12px;" placeholder="Search Player ID or Name..." oninput="filterDepthChart()" autocomplete="off">
+
+            <button class="btn btn-secondary" style="padding:6px 12px; font-size:12px;" onclick="resetDepthOverrides()" title="Clear manual promotions and restore automated snap count rankings">
+              🔄 Reset to Auto
+            </button>
+          </div>
+        </div>
+
+        <!-- KPI Summary Strip -->
+        <div id="depthKpiStrip" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin-bottom:16px;">
+          <!-- Injected via JavaScript -->
+        </div>
+
+        <!-- 1. FORMATION TURF FIELD VIEW -->
+        <div id="depthFieldSection">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <span style="font-size:12px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px;">Interactive Formation Field View (Click pin to inspect)</span>
+            <span id="depthFormationTitle" style="font-size:12px; font-weight:700; color:var(--accent-gold);">11 Personnel • Pro Spread</span>
+          </div>
+          <div class="football-turf-container" id="depthFieldContainer">
+            <!-- SVG Field Grass and Yardlines -->
+            <svg class="field-lines-svg" viewBox="0 0 1000 520" preserveAspectRatio="none">
+              <!-- Line of Scrimmage -->
+              <line x1="0" y1="260" x2="1000" y2="260" stroke="#38bdf8" stroke-width="3" stroke-dasharray="8 4" opacity="0.85"/>
+              <text x="500" y="255" fill="#38bdf8" font-size="12" font-weight="bold" font-family="sans-serif" text-anchor="middle" letter-spacing="2">LINE OF SCRIMMAGE</text>
+
+              <!-- Yardlines -->
+              <line x1="0" y1="52" x2="1000" y2="52" stroke="rgba(255,255,255,0.25)" stroke-width="1.5"/>
+              <line x1="0" y1="104" x2="1000" y2="104" stroke="rgba(255,255,255,0.25)" stroke-width="1.5"/>
+              <line x1="0" y1="156" x2="1000" y2="156" stroke="rgba(255,255,255,0.25)" stroke-width="1.5"/>
+              <line x1="0" y1="208" x2="1000" y2="208" stroke="rgba(255,255,255,0.25)" stroke-width="1.5"/>
+              
+              <line x1="0" y1="312" x2="1000" y2="312" stroke="rgba(255,255,255,0.25)" stroke-width="1.5"/>
+              <line x1="0" y1="364" x2="1000" y2="364" stroke="rgba(255,255,255,0.25)" stroke-width="1.5"/>
+              <line x1="0" y1="416" x2="1000" y2="416" stroke="rgba(255,255,255,0.25)" stroke-width="1.5"/>
+              <line x1="0" y1="468" x2="1000" y2="468" stroke="rgba(255,255,255,0.25)" stroke-width="1.5"/>
+
+              <!-- Yard Numbers -->
+              <text x="40" y="265" fill="rgba(255,255,255,0.3)" font-size="28" font-weight="900" font-family="monospace">5 0</text>
+              <text x="960" y="265" fill="rgba(255,255,255,0.3)" font-size="28" font-weight="900" font-family="monospace" text-anchor="end">5 0</text>
+              <text x="40" y="162" fill="rgba(255,255,255,0.2)" font-size="24" font-weight="900" font-family="monospace">4 0</text>
+              <text x="960" y="162" fill="rgba(255,255,255,0.2)" font-size="24" font-weight="900" font-family="monospace" text-anchor="end">4 0</text>
+              <text x="40" y="370" fill="rgba(255,255,255,0.2)" font-size="24" font-weight="900" font-family="monospace">4 0</text>
+              <text x="960" y="370" fill="rgba(255,255,255,0.2)" font-size="24" font-weight="900" font-family="monospace" text-anchor="end">4 0</text>
+
+              <!-- Hash marks -->
+              <line x1="380" y1="0" x2="380" y2="520" stroke="rgba(255,255,255,0.18)" stroke-width="1" stroke-dasharray="4 8"/>
+              <line x1="620" y1="0" x2="620" y2="520" stroke="rgba(255,255,255,0.18)" stroke-width="1" stroke-dasharray="4 8"/>
+            </svg>
+
+            <!-- Dynamic Player Pin Nodes rendered via JS -->
+            <div id="depthFieldNodes"></div>
+          </div>
+        </div>
+
+        <!-- 2. DEPTH CARDS GRID -->
+        <div id="depthCardsSection">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <span style="font-size:12px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px;">Position Depth Chart &amp; Personnel Strings</span>
+            <span id="depthCardsCount" style="font-size:12px; color:var(--text-muted);">11 Positions</span>
+          </div>
+          <div class="depth-cards-grid" id="depthCardsGrid">
+            <!-- Dynamic position cards rendered via JS -->
           </div>
         </div>
       </div>
@@ -1137,6 +1468,7 @@
               <thead>
                 <tr>
                   <th style="width:45px;">#</th>
+                  <th style="width:95px;">Player ID</th>
                   <th>Player Name</th>
                   <th>Pos</th>
                   <th>Class</th>
@@ -1150,7 +1482,7 @@
                 </tr>
               </thead>
               <tbody id="snapCountsTableBody">
-                <tr><td colspan="11" class="empty-state"><div class="spinner"></div> Computing snap counts...</td></tr>
+                <tr><td colspan="12" class="empty-state"><div class="spinner"></div> Computing snap counts...</td></tr>
               </tbody>
             </table>
           </div>
@@ -1349,6 +1681,9 @@
       if (tabId === "participation") {
         initParticipationTab();
       }
+      if (tabId === "depth") {
+        initDepthChartTab();
+      }
       if (tabId === "data") {
         loadDatabaseStatus();
       }
@@ -1437,6 +1772,13 @@
         const fpc = sorted.find(t => t.school_name.toLowerCase().includes("flagler"));
         if (fpc) teamSelect.value = fpc.school_name;
         loadTeamData();
+      }
+
+      const depthSelect = document.getElementById("depthTeamSelector");
+      if (depthSelect && depthSelect.children.length === 0) {
+        depthSelect.innerHTML = teamOptions;
+        const fpc = sorted.find(t => t.school_name.toLowerCase().includes("flagler"));
+        if (fpc) depthSelect.value = fpc.school_name;
       }
 
       const teamA = document.getElementById("matchupTeamA");
@@ -1789,18 +2131,19 @@
     function renderRoster(players) {
       const tbody = document.getElementById("rosterTableBody");
       if (players.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="empty-state">No players found for this selection.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" class="empty-state">No players found for this selection.</td></tr>`;
         return;
       }
 
       tbody.innerHTML = players.map(p => `
         <tr>
           <td><span class="badge badge-blue">#${p.jersey_number || "-"}</span></td>
+          <td><span class="badge" style="background:rgba(59,130,246,0.15); color:#60a5fa; font-family:monospace; font-size:11px; font-weight:700;">${escapeHtml(p.player_code || "-")}</span></td>
           <td><strong>${escapeHtml(p.player_name)}</strong></td>
-          <td><span class="badge badge-gold">${p.positions || "-"}</span></td>
-          <td>${p.height_str || "-"}</td>
+          <td><span class="badge badge-gold">${escapeHtml(p.positions || "-")}</span></td>
+          <td>${escapeHtml(p.height_str || "-")}</td>
           <td>${p.weight_lbs ? p.weight_lbs + " lbs" : "-"}</td>
-          <td>${p.class_year || "-"}</td>
+          <td>${escapeHtml(p.class_year || "-")}</td>
           <td>${p.athlete_url ? `<a href="${p.athlete_url}" target="_blank" style="color:var(--accent-blue); text-decoration:none; font-weight:600;">Profile</a>` : "-"}</td>
         </tr>
       `).join("");
@@ -1809,7 +2152,8 @@
     function filterRoster() {
       const q = document.getElementById("rosterSearch").value.toLowerCase().trim();
       const filtered = currentRoster.filter(p => 
-        p.player_name.toLowerCase().includes(q) || 
+        (p.player_name && p.player_name.toLowerCase().includes(q)) || 
+        (p.player_code && p.player_code.toLowerCase().includes(q)) || 
         (p.jersey_number && p.jersey_number.toLowerCase().includes(q))
       );
       renderRoster(filtered);
@@ -1877,10 +2221,22 @@
     }
 
     function switchTeamSubtab(subtab) {
+      if (subtab === "depth") {
+        const t = document.getElementById("teamSelector")?.value;
+        if (t) {
+          const depthSelect = document.getElementById("depthTeamSelector");
+          if (depthSelect) depthSelect.value = t;
+        }
+        switchTab("depth");
+        return;
+      }
       const rBtn = document.getElementById("subtabRosterBtn");
       const sBtn = document.getElementById("subtabScheduleBtn");
+      const dBtn = document.getElementById("subtabDepthBtn");
       const rView = document.getElementById("teamRosterView");
       const sView = document.getElementById("teamScheduleView");
+
+      if (dBtn) dBtn.classList.remove("active");
 
       if (subtab === "roster") {
         rBtn.classList.add("active");
@@ -1899,6 +2255,316 @@
       switchTab('teams');
       document.getElementById("teamSelector").value = schoolName;
       loadTeamData();
+    }
+
+    // --- TAB: TEAM DEPTH CHART & FORMATIONS ---
+    const depthState = {
+      team: "Flagler Palm Coast",
+      unit: "offense",
+      viewMode: "field",
+      filterQuery: "",
+      data: null,
+      loading: false,
+    };
+
+    function initDepthChartTab() {
+      const select = document.getElementById("depthTeamSelector");
+      if (select && select.children.length === 0 && allRankings && allRankings.length > 0) {
+        populateTeamDropdownsFromRankings();
+      }
+      loadDepthChartData();
+    }
+
+    async function loadDepthChartData() {
+      const select = document.getElementById("depthTeamSelector");
+      const team = select ? select.value : (depthState.team || "Flagler Palm Coast");
+      depthState.team = team;
+
+      const fieldNodes = document.getElementById("depthFieldNodes");
+      const cardsGrid = document.getElementById("depthCardsGrid");
+      const kpiStrip = document.getElementById("depthKpiStrip");
+
+      if (fieldNodes) fieldNodes.innerHTML = `<div style="position:absolute; top:50%; left:50%; transform:translate(-50%, -50%); color:#ffffff; font-weight:700;"><div class="spinner"></div> Loading ${escapeHtml(team)} Depth Chart...</div>`;
+      if (cardsGrid) cardsGrid.innerHTML = `<div class="empty-state"><div class="spinner"></div> Loading positions...</div>`;
+
+      try {
+        const res = await fetch(`/api/team/${encodeURIComponent(team)}/depth-chart?passkey=${encodeURIComponent(currentPasskey)}`, {
+          headers: getAuthHeaders()
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}: Team not found or no roster data.`);
+        const data = await res.json();
+        depthState.data = data;
+
+        // Render KPI Strip
+        if (kpiStrip) {
+          const offCount = (data.units?.offense?.positions_count || 11);
+          const defCount = (data.units?.defense?.positions_count || 11);
+          const stCount = (data.units?.special_teams?.positions_count || 5);
+          const startersCount = (data.starters || []).length;
+
+          kpiStrip.innerHTML = `
+            <div style="background:#ffffff; border:1px solid var(--border); border-radius:8px; padding:12px; box-shadow:0 1px 3px rgba(0,0,0,0.04);">
+              <div style="font-size:11px; text-transform:uppercase; color:var(--text-muted); font-weight:700;">Program / Team</div>
+              <div style="font-size:16px; font-weight:800; color:var(--accent-navy); margin-top:2px;">
+                <span class="badge badge-blue" style="font-family:monospace; margin-right:4px;">${escapeHtml(data.team_code || 'PLY')}</span>
+                ${escapeHtml(data.team)}
+              </div>
+            </div>
+            <div style="background:#ffffff; border:1px solid var(--border); border-radius:8px; padding:12px; box-shadow:0 1px 3px rgba(0,0,0,0.04);">
+              <div style="font-size:11px; text-transform:uppercase; color:var(--text-muted); font-weight:700;">Total Roster Evaluated</div>
+              <div style="font-size:20px; font-weight:800; color:var(--accent-blue); margin-top:2px;">${data.total_roster || 0} <span style="font-size:12px; font-weight:600; color:var(--text-muted);">Athletes</span></div>
+            </div>
+            <div style="background:#ffffff; border:1px solid var(--border); border-radius:8px; padding:12px; box-shadow:0 1px 3px rgba(0,0,0,0.04);">
+              <div style="font-size:11px; text-transform:uppercase; color:var(--text-muted); font-weight:700;">Active 1st-String Starters</div>
+              <div style="font-size:20px; font-weight:800; color:var(--accent-gold); margin-top:2px;">${startersCount} <span style="font-size:12px; font-weight:600; color:var(--text-muted);">Locked</span></div>
+            </div>
+            <div style="background:#ffffff; border:1px solid var(--border); border-radius:8px; padding:12px; box-shadow:0 1px 3px rgba(0,0,0,0.04);">
+              <div style="font-size:11px; text-transform:uppercase; color:var(--text-muted); font-weight:700;">Coaching Units Config</div>
+              <div style="font-size:13px; font-weight:700; color:var(--text-main); margin-top:4px;">
+                <span class="badge badge-gold" style="font-size:10px;">${offCount} Offense</span>
+                <span class="badge badge-blue" style="font-size:10px;">${defCount} Defense</span>
+                <span class="badge badge-neutral" style="font-size:10px;">${stCount} ST</span>
+              </div>
+            </div>
+          `;
+        }
+
+        renderDepthCurrentUnit();
+      } catch (err) {
+        if (fieldNodes) fieldNodes.innerHTML = `<div style="position:absolute; top:50%; left:50%; transform:translate(-50%, -50%); color:var(--accent-red); font-weight:700; text-align:center;">${err.message}</div>`;
+        if (cardsGrid) cardsGrid.innerHTML = `<div class="empty-state" style="color:var(--accent-red);">${err.message}</div>`;
+      }
+    }
+
+    function setDepthUnit(unit) {
+      depthState.unit = unit;
+      document.getElementById("depthUnitOffense")?.classList.toggle("active", unit === "offense");
+      document.getElementById("depthUnitDefense")?.classList.toggle("active", unit === "defense");
+      document.getElementById("depthUnitST")?.classList.toggle("active", unit === "special_teams");
+
+      const titleEl = document.getElementById("depthFormationTitle");
+      if (titleEl) {
+        if (unit === "offense") titleEl.innerText = "11 Personnel • Pro Spread 4-WR / 1-RB";
+        else if (unit === "defense") titleEl.innerText = "4-3 Over Base • 2-High Safety Shell";
+        else titleEl.innerText = "Special Teams Specialists & Kick Coverage";
+      }
+
+      renderDepthCurrentUnit();
+    }
+
+    function setDepthView(mode) {
+      depthState.viewMode = mode;
+      document.getElementById("depthViewField")?.classList.toggle("active", mode === "field");
+      document.getElementById("depthViewCards")?.classList.toggle("active", mode === "cards");
+      document.getElementById("depthViewBoth")?.classList.toggle("active", mode === "both");
+
+      const fSec = document.getElementById("depthFieldSection");
+      const cSec = document.getElementById("depthCardsSection");
+
+      if (mode === "field") {
+        if (fSec) fSec.style.display = "block";
+        if (cSec) cSec.style.display = "none";
+      } else if (mode === "cards") {
+        if (fSec) fSec.style.display = "none";
+        if (cSec) cSec.style.display = "block";
+      } else {
+        if (fSec) fSec.style.display = "block";
+        if (cSec) cSec.style.display = "block";
+      }
+    }
+
+    function renderDepthCurrentUnit() {
+      if (!depthState.data || !depthState.data.units) return;
+      const unitData = depthState.data.units[depthState.unit];
+      if (!unitData) return;
+
+      const positions = unitData.positions || [];
+      const countEl = document.getElementById("depthCardsCount");
+      if (countEl) countEl.innerText = `${positions.length} Positions Configured`;
+
+      renderDepthFieldNodes(positions);
+      renderDepthCards(positions);
+    }
+
+    function renderDepthFieldNodes(positions) {
+      const container = document.getElementById("depthFieldNodes");
+      if (!container) return;
+
+      const unit = depthState.unit;
+      const pinClass = unit === "defense" ? "defense-pin" : (unit === "special_teams" ? "st-pin" : "");
+
+      container.innerHTML = positions.map(pos => {
+        const starter = pos.starter;
+        const pCode = starter ? starter.player_code : '---';
+        const jNum = starter && starter.jersey_number ? `#${starter.jersey_number}` : '#--';
+        const pName = starter ? starter.player_name : 'No Starter Assigned';
+        const snaps = starter ? `${starter.snaps || 0} Snaps` : '0 Snaps';
+
+        return `
+          <div class="field-node" style="left:${pos.x}%; top:${pos.y}%;" onclick="focusPositionCard('${pos.code}')" title="Click to view ${pos.name} Depth">
+            <div class="field-pin-badge ${pinClass}">
+              <span class="field-pos-tag">${pos.field_label || pos.code}</span>
+              <span style="font-family:monospace; color:#60a5fa;">${pCode}</span>
+              <span style="color:#facc15;">${jNum}</span>
+              <span class="field-pin-name">${escapeHtml(pName)}</span>
+            </div>
+            <div class="field-pin-sub">${snaps} • ${pos.depth_count} on depth</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderDepthCards(positions) {
+      const grid = document.getElementById("depthCardsGrid");
+      if (!grid) return;
+
+      if (positions.length === 0) {
+        grid.innerHTML = `<div class="empty-state">No position depth cards found for this unit.</div>`;
+        return;
+      }
+
+      grid.innerHTML = positions.map(pos => {
+        const players = pos.players || [];
+        return `
+          <div class="depth-card" id="depthCard_${pos.code}">
+            <div class="depth-card-header">
+              <div class="depth-card-pos">
+                <span class="badge ${depthState.unit === 'defense' ? 'badge-blue' : (depthState.unit === 'special_teams' ? 'badge-neutral' : 'badge-gold')}">${pos.code}</span>
+                <span>${escapeHtml(pos.name)}</span>
+              </div>
+              <span style="font-size:11px; font-weight:700; color:var(--text-muted);">${players.length} in Pool</span>
+            </div>
+            <div>
+              ${players.length === 0 ? `<div style="padding:16px; font-size:12px; color:var(--text-muted); text-align:center;">No players qualified for this position.</div>` : ''}
+              ${players.map((p, idx) => {
+                const isStarter = idx === 0;
+                const rClass = idx === 0 ? 'depth-rank-1' : (idx === 1 ? 'depth-rank-2' : 'depth-rank-3');
+                const rLabel = idx === 0 ? 'Starter' : `${idx + 1}nd String`;
+                const j = p.jersey_number ? `#${escapeHtml(p.jersey_number)}` : '#--';
+                const pCode = p.player_code || '-';
+                const isManual = p.manual_rank != null;
+
+                return `
+                  <div class="depth-player-row ${isStarter ? 'starter-row' : ''}">
+                    <div style="display:flex; align-items:center; gap:8px;">
+                      <span class="depth-rank-badge ${rClass}">${rLabel}</span>
+                      <span class="badge" style="background:rgba(59,130,246,0.15); color:#60a5fa; font-family:monospace; font-size:10px; font-weight:700;">${pCode}</span>
+                      <div>
+                        <div style="font-size:13px; font-weight:700; color:var(--text-main); display:flex; align-items:center; gap:5px;">
+                          <span style="color:var(--accent-navy);">${j}</span>
+                          <span style="cursor:pointer;" onclick="openPlayerSnapsFromDepth('${escapeHtml(p.player_name)}', '${pCode}')" title="Click to view snaps breakdown">${escapeHtml(p.player_name)}</span>
+                          ${isManual ? '<span title="Coaching Manual Override Active" style="font-size:10px; color:var(--accent-gold);">★</span>' : ''}
+                        </div>
+                        <div style="font-size:11px; color:var(--text-muted);">
+                          ${p.class_year ? escapeHtml(p.class_year) : ''} ${p.height_str ? '• ' + p.height_str : ''} ${p.weight_lbs ? '• ' + p.weight_lbs + ' lbs' : ''}
+                        </div>
+                      </div>
+                    </div>
+                    <div style="display:flex; flex-direction:column; align-items:flex-end; gap:3px;">
+                      <div style="font-size:12px; font-weight:800; color:${(p.snaps || 0) > 0 ? 'var(--accent-green)' : 'var(--text-muted)'};">
+                        ${p.snaps || 0} Snaps
+                      </div>
+                      ${!isStarter ? `
+                        <button class="btn-promote" onclick="promoteDepthPlayer('${pos.code}', '${pCode}')" title="Promote to Starter (1st String)">
+                          ⬆ Starter
+                        </button>
+                      ` : `
+                        <span style="font-size:9.5px; font-weight:800; color:var(--accent-gold); letter-spacing:0.5px; text-transform:uppercase;">1st String</span>
+                      `}
+                    </div>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function filterDepthChart() {
+      const q = (document.getElementById("depthSearchInput")?.value || "").toLowerCase().trim();
+      depthState.filterQuery = q;
+
+      const cards = document.querySelectorAll(".depth-card");
+      cards.forEach(card => {
+        if (!q) {
+          card.style.display = "block";
+          card.classList.remove("highlighted");
+          return;
+        }
+        const text = card.innerText.toLowerCase();
+        if (text.includes(q)) {
+          card.style.display = "block";
+          card.classList.add("highlighted");
+        } else {
+          card.style.display = "none";
+          card.classList.remove("highlighted");
+        }
+      });
+    }
+
+    function focusPositionCard(posCode) {
+      if (depthState.viewMode === "field") {
+        setDepthView("both");
+      }
+      const card = document.getElementById(`depthCard_${posCode}`);
+      if (card) {
+        document.querySelectorAll(".depth-card").forEach(c => c.classList.remove("highlighted"));
+        card.classList.add("highlighted");
+        card.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }
+
+    async function promoteDepthPlayer(posCode, playerCode) {
+      if (!depthState.data || !depthState.data.units) return;
+      const unitData = depthState.data.units[depthState.unit];
+      if (!unitData) return;
+
+      const posObj = (unitData.positions || []).find(p => p.code === posCode);
+      if (!posObj) return;
+
+      const currList = (posObj.players || []).map(p => p.player_code);
+      const nextList = [playerCode, ...currList.filter(c => c !== playerCode)];
+
+      try {
+        const team = depthState.team;
+        const res = await fetch(`/api/team/${encodeURIComponent(team)}/depth-chart/reorder?passkey=${encodeURIComponent(currentPasskey)}`, {
+          method: "POST",
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            position_code: posCode,
+            player_codes: nextList,
+          }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}: Failed to promote player.`);
+        const data = await res.json();
+        showNotification(`Promoted ${playerCode} to Starter for ${posCode}!`);
+        await loadDepthChartData();
+      } catch (err) {
+        alert(`Error updating depth order: ${err.message}`);
+      }
+    }
+
+    async function resetDepthOverrides() {
+      if (!confirm(`Reset manual depth chart overrides for ${depthState.team} back to automated snap-count / class seniority rankings?`)) {
+        return;
+      }
+      try {
+        const team = depthState.team;
+        const res = await fetch(`/api/team/${encodeURIComponent(team)}/depth-chart?passkey=${encodeURIComponent(currentPasskey)}`, {
+          method: "DELETE",
+          headers: getAuthHeaders(),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}: Failed to reset.`);
+        showNotification("Depth chart reset to automated rankings.");
+        await loadDepthChartData();
+      } catch (err) {
+        alert(`Error resetting depth chart: ${err.message}`);
+      }
+    }
+
+    function openPlayerSnapsFromDepth(playerName, playerCode) {
+      viewPlayerSnapsDrilldown(playerCode || playerName);
     }
 
     // --- TAB 4: STATE LEADERBOARDS ---
@@ -3276,8 +3942,10 @@
       return partState.activePlayers.map(p => {
         const j = p.jersey_number ? `#${escapeHtml(p.jersey_number)}` : '#-';
         const pos = p.position ? `(${escapeHtml(p.position)})` : '';
+        const pCode = p.player_code ? `<span style="font-family:monospace; color:#2563eb; font-size:10.5px; margin-right:2px;">[${escapeHtml(p.player_code)}]</span>` : '';
         return `
           <div style="display:inline-flex; align-items:center; gap:6px; background:#eff6ff; border:1px solid #bfdbfe; color:var(--accent-navy); padding:4px 10px; border-radius:20px; font-size:12px; font-weight:600;">
+            ${pCode}
             <strong style="color:var(--accent-blue);">${j}</strong>
             <span>${escapeHtml(p.player_name)}</span>
             <span style="color:var(--text-muted); font-size:10.5px;">${pos}</span>
@@ -3310,6 +3978,7 @@
         const q = partState.rosterSearchQuery.toLowerCase();
         roster = roster.filter(p => 
           (p.player_name && p.player_name.toLowerCase().includes(q)) || 
+          (p.player_code && p.player_code.toLowerCase().includes(q)) ||
           (p.jersey_number && p.jersey_number.toLowerCase().includes(q)) ||
           (p.positions && p.positions.toLowerCase().includes(q))
         );
@@ -3319,33 +3988,35 @@
         const isSelected = partState.activePlayers.some(ap => ap.player_name.toLowerCase() === p.player_name.toLowerCase());
         const j = p.jersey_number ? `#${escapeHtml(p.jersey_number)}` : '';
         const pos = p.positions ? `(${escapeHtml(p.positions)})` : '';
+        const pCode = p.player_code ? `[${escapeHtml(p.player_code)}] ` : '';
 
         if (isSelected) {
           return `
-            <button onclick="togglePlayerRosterChip('${escapeHtml(p.player_name)}', '${escapeHtml(p.jersey_number || '')}', '${escapeHtml(p.positions || '')}', '${escapeHtml(p.athlete_id || '')}')" style="background:var(--accent-green); color:#ffffff; border:1px solid #16a34a; border-radius:18px; padding:4px 10px; font-size:11.5px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:5px; transition:all 0.1s ease;">
-              <span>✓</span> <strong>${j}</strong> <span>${escapeHtml(p.player_name)}</span> <span style="opacity:0.85; font-size:10px;">${pos}</span>
+            <button onclick="togglePlayerRosterChip('${escapeHtml(p.player_name)}', '${escapeHtml(p.jersey_number || '')}', '${escapeHtml(p.positions || '')}', '${escapeHtml(p.athlete_id || '')}', '${escapeHtml(p.player_code || '')}')" style="background:var(--accent-green); color:#ffffff; border:1px solid #16a34a; border-radius:18px; padding:4px 10px; font-size:11.5px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:5px; transition:all 0.1s ease;">
+              <span>✓</span> <span style="font-family:monospace; opacity:0.9;">${pCode}</span><strong>${j}</strong> <span>${escapeHtml(p.player_name)}</span> <span style="opacity:0.85; font-size:10px;">${pos}</span>
             </button>
           `;
         } else {
           return `
-            <button onclick="togglePlayerRosterChip('${escapeHtml(p.player_name)}', '${escapeHtml(p.jersey_number || '')}', '${escapeHtml(p.positions || '')}', '${escapeHtml(p.athlete_id || '')}')" style="background:#f8fafc; color:#334155; border:1px solid var(--border); border-radius:18px; padding:4px 10px; font-size:11.5px; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:5px; transition:all 0.1s ease;">
-              <strong style="color:var(--accent-navy);">${j}</strong> <span>${escapeHtml(p.player_name)}</span> <span style="color:var(--text-muted); font-size:10px;">${pos}</span>
+            <button onclick="togglePlayerRosterChip('${escapeHtml(p.player_name)}', '${escapeHtml(p.jersey_number || '')}', '${escapeHtml(p.positions || '')}', '${escapeHtml(p.athlete_id || '')}', '${escapeHtml(p.player_code || '')}')" style="background:#f8fafc; color:#334155; border:1px solid var(--border); border-radius:18px; padding:4px 10px; font-size:11.5px; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:5px; transition:all 0.1s ease;">
+              <span style="font-family:monospace; color:#3b82f6; font-size:10.5px;">${pCode}</span><strong style="color:var(--accent-navy);">${j}</strong> <span>${escapeHtml(p.player_name)}</span> <span style="color:var(--text-muted); font-size:10px;">${pos}</span>
             </button>
           `;
         }
       }).join("");
     }
 
-    function togglePlayerRosterChip(name, num, pos, athleteId) {
+    function togglePlayerRosterChip(name, num, pos, athleteId, playerCode) {
       const idx = partState.activePlayers.findIndex(p => p.player_name.toLowerCase() === name.toLowerCase());
       if (idx >= 0) {
         partState.activePlayers.splice(idx, 1);
       } else {
         partState.activePlayers.push({
           athlete_id: athleteId || null,
+          player_code: playerCode || null,
           player_name: name,
-          jersey_number: num,
-          position: pos,
+          jersey_number: num || null,
+          position: pos || null,
           team: partState.team
         });
       }
@@ -3624,14 +4295,15 @@
       if (partState.snapSearchQuery) {
         const q = partState.snapSearchQuery;
         players = players.filter(p => 
-          p.player_name.toLowerCase().includes(q) || 
+          (p.player_name && p.player_name.toLowerCase().includes(q)) || 
+          (p.player_code && p.player_code.toLowerCase().includes(q)) || 
           (p.jersey_number && p.jersey_number.toLowerCase().includes(q)) ||
           (p.position && p.position.toLowerCase().includes(q))
         );
       }
 
       if (players.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="11" class="empty-state">No snap count records match the current filters.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="12" class="empty-state">No snap count records match the current filters.</td></tr>`;
         return;
       }
 
@@ -3639,10 +4311,12 @@
         const pct = p.total_pct || 0.0;
         const barColor = pct >= 75 ? 'var(--accent-green)' : (pct >= 40 ? 'var(--accent-blue)' : 'var(--accent-gold)');
         const j = p.jersey_number ? `#${escapeHtml(p.jersey_number)}` : '-';
+        const pCode = p.player_code || '-';
 
         return `
           <tr>
             <td><strong style="color:var(--accent-navy);">${j}</strong></td>
+            <td><span class="badge" style="background:rgba(59,130,246,0.15); color:#60a5fa; font-family:monospace; font-size:11px; font-weight:700;">${escapeHtml(pCode)}</span></td>
             <td>
               <strong style="color:var(--text-main); font-size:13px;">${escapeHtml(p.player_name)}</strong>
             </td>

@@ -141,6 +141,114 @@ def get_db_connection() -> sqlite3.Connection:
     return conn
 
 
+def get_team_code(team_name: str) -> str:
+    """
+    Generates a concise, readable team acronym (e.g. 'Flagler Palm Coast' -> 'FPC', 'Tocoi Creek' -> 'TC').
+    """
+    if not team_name:
+        return "PLY"
+    t = team_name.strip()
+    words = re.findall(r'[A-Za-z0-9]+', t)
+    if len(words) >= 2:
+        return ''.join(w[0].upper() for w in words[:4])
+    elif len(words) == 1:
+        return words[0][:4].upper()
+    return "PLY"
+
+
+def ensure_player_codes(conn: sqlite3.Connection):
+    """
+    Backfills player_code (e.g. 'FPC_001', 'FPC_002', ...) for all players across rosters.
+    Preserves sequential ordering by jersey number and player name.
+    """
+    try:
+        missing = conn.execute("SELECT COUNT(*) FROM rosters WHERE player_code IS NULL OR player_code = '';").fetchone()[0]
+        if missing == 0:
+            return
+        cursor = conn.cursor()
+        teams = [r[0] for r in cursor.execute("SELECT DISTINCT school_name FROM rosters;").fetchall()]
+        for t in teams:
+            t_code = get_team_code(t)
+            players = cursor.execute("""
+                SELECT athlete_id, player_name, jersey_number
+                FROM rosters
+                WHERE school_name = ?
+                ORDER BY CAST(jersey_number AS INTEGER) ASC, jersey_number ASC, player_name ASC;
+            """, (t,)).fetchall()
+            for idx, p in enumerate(players):
+                p_code = f"{t_code}_{idx+1:03d}"
+                cursor.execute("UPDATE rosters SET player_code = ? WHERE school_name = ? AND athlete_id = ?;", (p_code, t, p["athlete_id"]))
+        conn.commit()
+    except Exception as e:
+        print(f"Warning in ensure_player_codes: {e}")
+
+
+def resolve_player(conn: sqlite3.Connection, identifier: str, school_name: Optional[str] = None):
+    """
+    Resolves a player from rosters by player_code ('FPC_010'), shorthand numeric ID ('010', '10'),
+    jersey number ('#6', '6'), full/partial name ('Alex Roberts'), or athlete_id UUID.
+    """
+    if not identifier:
+        return None
+    raw = str(identifier).strip()
+    clean_num = raw.lstrip("#").strip()
+
+    school_filter = ""
+    params_prefix = []
+    if school_name and school_name.strip():
+        school_filter = "AND LOWER(school_name) LIKE ?"
+        params_prefix.append(f"%{school_name.strip().lower()}%")
+
+    # 1. Exact player_code match (e.g. FPC_010)
+    row = conn.execute(
+        f"SELECT * FROM rosters WHERE (player_code = ? OR UPPER(player_code) = ?) {school_filter} LIMIT 1;",
+        [raw.upper(), raw.upper()] + params_prefix,
+    ).fetchone()
+    if row:
+        return row
+
+    # 2. Numeric match: check player_code suffix (e.g. _010) or jersey number
+    if clean_num.isdigit():
+        p_val = int(clean_num)
+        # Check player_code suffix like '%_010'
+        row = conn.execute(
+            f"SELECT * FROM rosters WHERE player_code LIKE ? {school_filter} LIMIT 1;",
+            [f"%_{p_val:03d}"] + params_prefix,
+        ).fetchone()
+        if row:
+            return row
+        # Check jersey_number match
+        row = conn.execute(
+            f"SELECT * FROM rosters WHERE (jersey_number = ? OR CAST(jersey_number AS INTEGER) = ?) {school_filter} ORDER BY CAST(jersey_number AS INTEGER) ASC LIMIT 1;",
+            [str(p_val), p_val] + params_prefix,
+        ).fetchone()
+        if row:
+            return row
+
+    # 3. Athlete ID UUID match
+    row = conn.execute(
+        f"SELECT * FROM rosters WHERE athlete_id = ? {school_filter} LIMIT 1;",
+        [raw] + params_prefix,
+    ).fetchone()
+    if row:
+        return row
+
+    # 4. Exact player name match
+    row = conn.execute(
+        f"SELECT * FROM rosters WHERE LOWER(player_name) = ? {school_filter} LIMIT 1;",
+        [raw.lower()] + params_prefix,
+    ).fetchone()
+    if row:
+        return row
+
+    # 5. Fuzzy player name match
+    row = conn.execute(
+        f"SELECT * FROM rosters WHERE LOWER(player_name) LIKE ? {school_filter} LIMIT 1;",
+        [f"%{raw.lower()}%"] + params_prefix,
+    ).fetchone()
+    return row
+
+
 def init_participation_table():
     try:
         conn = get_db_connection()
@@ -151,6 +259,13 @@ def init_participation_table():
             pass
         conn.execute("CREATE INDEX IF NOT EXISTS idx_pbp_short_code ON play_by_play(short_code);")
 
+        # Ensure player_code column exists on rosters
+        try:
+            conn.execute("ALTER TABLE rosters ADD COLUMN player_code TEXT;")
+        except sqlite3.OperationalError:
+            pass
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_rosters_player_code ON rosters(player_code);")
+
         conn.execute("""
         CREATE TABLE IF NOT EXISTS play_participation (
             participation_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -160,18 +275,44 @@ def init_participation_table():
             jersey_number TEXT,
             position TEXT,
             team TEXT NOT NULL,
+            player_code TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (play_id) REFERENCES play_by_play(play_id) ON DELETE CASCADE,
             UNIQUE(play_id, player_name)
         );
         """)
+        try:
+            conn.execute("ALTER TABLE play_participation ADD COLUMN player_code TEXT;")
+        except sqlite3.OperationalError:
+            pass
+
         conn.execute("CREATE INDEX IF NOT EXISTS idx_participation_play_id ON play_participation(play_id);")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_participation_player_name ON play_participation(player_name);")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_participation_team ON play_participation(team);")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_participation_player_code ON play_participation(player_code);")
+
+        # Team Depth Chart overrides table
+        conn.execute("""
+        CREATE TABLE IF NOT EXISTS team_depth_chart (
+            depth_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            school_name TEXT NOT NULL,
+            unit TEXT NOT NULL,
+            position_code TEXT NOT NULL,
+            depth_rank INTEGER NOT NULL,
+            player_code TEXT NOT NULL,
+            player_name TEXT NOT NULL,
+            jersey_number TEXT,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(school_name, position_code, depth_rank)
+        );
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_depth_school ON team_depth_chart(school_name);")
+
         conn.commit()
+        ensure_player_codes(conn)
         conn.close()
     except Exception as e:
-        print(f"Warning: could not initialize play_participation table: {e}")
+        print(f"Warning: could not initialize database tables: {e}")
 
 
 init_participation_table()
@@ -405,12 +546,30 @@ def search_rosters(
     min_weight: Optional[int] = Query(None, description="Minimum weight in lbs"),
     min_height_inches: Optional[int] = Query(None, description="Minimum height in inches (e.g. 72 = 6'0\")"),
     school_name: Optional[str] = Query(None, description="Filter by school name"),
+    team: Optional[str] = Query(None, description="Alias for school_name"),
+    player_code: Optional[str] = Query(None, description="Filter by clean Player ID e.g. 'FPC_010'"),
+    player_id: Optional[str] = Query(None, description="Alias for player_code e.g. 'FPC_010'"),
+    q: Optional[str] = Query(None, description="General search by player_code, player name, or jersey number"),
     limit: int = 50,
 ):
-    """Search through 5,000+ players across Florida Class 6A high schools."""
+    """Search through 5,000+ players across Florida Class 6A high schools with instant Player ID lookup."""
     conn = get_db_connection()
+    ensure_player_codes(conn)
     conditions = ["1=1"]
     params = []
+
+    target_code = player_code or player_id
+    if target_code:
+        conditions.append("(player_code = ? OR UPPER(player_code) = ?)")
+        params.extend([target_code.strip().upper(), target_code.strip().upper()])
+
+    if q and q.strip():
+        q_clean = q.strip()
+        num_clean = q_clean.lstrip("#")
+        conditions.append(
+            "(LOWER(player_name) LIKE ? OR UPPER(player_code) LIKE ? OR jersey_number = ?)"
+        )
+        params.extend([f"%{q_clean.lower()}%", f"%{q_clean.upper()}%", num_clean])
 
     if position:
         conditions.append("LOWER(positions) LIKE ?")
@@ -424,15 +583,18 @@ def search_rosters(
     if min_height_inches:
         conditions.append("height_inches >= ?")
         params.append(min_height_inches)
-    if school_name:
+    
+    target_school = school_name or team
+    if target_school:
         conditions.append("LOWER(school_name) LIKE ?")
-        params.append(f"%{school_name.lower()}%")
+        params.append(f"%{target_school.lower()}%")
 
     sql = f"""
-    SELECT player_name, school_name, jersey_number, positions, height_str, weight_lbs, class_year, athlete_url
+    SELECT athlete_id, player_code, player_name, school_name, jersey_number, positions,
+           height_str, weight_lbs, class_year, athlete_url
     FROM rosters
     WHERE {" AND ".join(conditions)}
-    ORDER BY school_name, player_name ASC
+    ORDER BY school_name, CAST(jersey_number AS INTEGER) ASC, player_name ASC
     LIMIT ?;
     """
     params.append(limit)
@@ -440,16 +602,18 @@ def search_rosters(
     rows = conn.execute(sql, params).fetchall()
     results = [dict(r) for r in rows]
     conn.close()
-    return {"matches": len(results), "players": results}
+    return {"matches": len(results), "players": results, "results": results}
 
 
 @api_router.get("/team/{team_name}/roster")
 def get_team_roster(team_name: str):
-    """Instant lookup from SQLite database with fallback to live MaxPreps."""
+    """Instant lookup from SQLite database with clean Player IDs (e.g. FPC_010)."""
     conn = get_db_connection()
+    ensure_player_codes(conn)
     rows = conn.execute(
         """
-        SELECT player_name, jersey_number, positions, height_str, weight_lbs, class_year, athlete_url
+        SELECT athlete_id, player_code, school_name, player_name, jersey_number, positions,
+               height_str, weight_lbs, class_year, athlete_url
         FROM rosters
         WHERE LOWER(school_name) LIKE ?
         ORDER BY CAST(jersey_number AS INTEGER) ASC, player_name ASC;
@@ -462,7 +626,8 @@ def get_team_roster(team_name: str):
         conn.close()
         return {
             "source": "database",
-            "team": team_name,
+            "team": rows[0]["school_name"] if rows else team_name,
+            "team_code": get_team_code(rows[0]["school_name"]) if rows else "PLY",
             "player_count": len(players),
             "roster": players,
         }
@@ -487,6 +652,328 @@ def get_team_roster(team_name: str):
         }
     except Exception as e:
         raise HTTPException(status_code=404, detail=f"No roster table found: {e}")
+
+
+# --- DEPTH CHART CONFIGURATION & ENGINE ---
+
+class DepthChartReorderItem(BaseModel):
+    position_code: str
+    player_codes: List[str]
+
+
+DEPTH_CHART_POSITIONS = {
+    "offense": [
+        {"code": "QB", "name": "Quarterback", "field_label": "QB", "x": 50, "y": 78, "match": ["QB"], "group": "QB"},
+        {"code": "RB", "name": "Running Back", "field_label": "RB", "x": 50, "y": 88, "match": ["RB", "FB", "TB", "HB"], "group": "RB"},
+        {"code": "WR1", "name": "Wide Receiver (X)", "field_label": "WR (X)", "x": 14, "y": 68, "match": ["WR", "SB"], "group": "WR"},
+        {"code": "WR2", "name": "Wide Receiver (Z)", "field_label": "WR (Z)", "x": 86, "y": 68, "match": ["WR", "SB"], "group": "WR"},
+        {"code": "SLOT", "name": "Slot Receiver (Y)", "field_label": "SLOT", "x": 26, "y": 72, "match": ["WR", "SB", "TE"], "group": "WR"},
+        {"code": "TE", "name": "Tight End (Y)", "field_label": "TE", "x": 74, "y": 68, "match": ["TE"], "group": "TE"},
+        {"code": "LT", "name": "Left Tackle", "field_label": "LT", "x": 34, "y": 68, "match": ["OT", "T", "LT", "OL"], "group": "OT"},
+        {"code": "LG", "name": "Left Guard", "field_label": "LG", "x": 42, "y": 68, "match": ["G", "OG", "LG", "OL"], "group": "OG"},
+        {"code": "C", "name": "Center", "field_label": "C", "x": 50, "y": 68, "match": ["C", "OL"], "group": "C"},
+        {"code": "RG", "name": "Right Guard", "field_label": "RG", "x": 58, "y": 68, "match": ["G", "OG", "RG", "OL"], "group": "OG"},
+        {"code": "RT", "name": "Right Tackle", "field_label": "RT", "x": 66, "y": 68, "match": ["OT", "T", "RT", "OL"], "group": "OT"},
+    ],
+    "defense": [
+        {"code": "LDE", "name": "Left Defensive End", "field_label": "LDE", "x": 30, "y": 48, "match": ["DE", "DL", "EDGE"], "group": "DE"},
+        {"code": "DT", "name": "Defensive Tackle (3-Tech)", "field_label": "DT", "x": 42, "y": 50, "match": ["DT", "DL", "NG"], "group": "DT"},
+        {"code": "NT", "name": "Nose Tackle (1-Tech)", "field_label": "NT", "x": 58, "y": 50, "match": ["DT", "DL", "NT", "NG"], "group": "DT"},
+        {"code": "RDE", "name": "Right Defensive End", "field_label": "RDE", "x": 70, "y": 48, "match": ["DE", "DL", "EDGE"], "group": "DE"},
+        {"code": "WLB", "name": "Weakside Linebacker (Will)", "field_label": "WLB", "x": 36, "y": 38, "match": ["OLB", "LB", "WLB"], "group": "OLB"},
+        {"code": "MLB", "name": "Middle Linebacker (Mike)", "field_label": "MLB", "x": 50, "y": 38, "match": ["MLB", "ILB", "LB"], "group": "MLB"},
+        {"code": "SLB", "name": "Strongside Linebacker (Sam) / Nickel", "field_label": "SLB / NKL", "x": 64, "y": 38, "match": ["OLB", "LB", "SLB", "CB", "SS"], "group": "OLB"},
+        {"code": "LCB", "name": "Left Cornerback (CB1)", "field_label": "LCB", "x": 12, "y": 34, "match": ["CB", "DB"], "group": "CB"},
+        {"code": "RCB", "name": "Right Cornerback (CB2)", "field_label": "RCB", "x": 88, "y": 34, "match": ["CB", "DB"], "group": "CB"},
+        {"code": "FS", "name": "Free Safety", "field_label": "FS", "x": 38, "y": 18, "match": ["FS", "S", "DB"], "group": "SAF"},
+        {"code": "SS", "name": "Strong Safety", "field_label": "SS", "x": 62, "y": 18, "match": ["SS", "S", "DB"], "group": "SAF"},
+    ],
+    "special_teams": [
+        {"code": "K", "name": "Placekicker (PK)", "field_label": "K", "x": 50, "y": 92, "match": ["K", "PK"], "group": "K"},
+        {"code": "P", "name": "Punter", "field_label": "P", "x": 38, "y": 92, "match": ["P", "K"], "group": "P"},
+        {"code": "LS", "name": "Long Snapper", "field_label": "LS", "x": 62, "y": 92, "match": ["LS", "C", "OL"], "group": "LS"},
+        {"code": "KR", "name": "Kick Returner", "field_label": "KR", "x": 42, "y": 10, "match": ["CB", "WR", "RB"], "group": "RET"},
+        {"code": "PR", "name": "Punt Returner", "field_label": "PR", "x": 58, "y": 10, "match": ["CB", "WR", "RB"], "group": "RET"},
+    ]
+}
+
+
+def build_team_depth_chart(conn: sqlite3.Connection, team_name: str) -> dict:
+    ensure_player_codes(conn)
+    clean_team = team_name.strip().lower()
+
+    # Query full team roster
+    roster_rows = conn.execute(
+        """
+        SELECT athlete_id, player_code, school_name, player_name, jersey_number, positions,
+               height_str, weight_lbs, class_year, athlete_url
+        FROM rosters
+        WHERE LOWER(school_name) LIKE ?
+        ORDER BY CAST(jersey_number AS INTEGER) ASC, jersey_number ASC, player_name ASC;
+        """,
+        (f"%{clean_team}%",),
+    ).fetchall()
+
+    if not roster_rows:
+        return {"team": team_name, "player_count": 0, "units": {}}
+
+    real_school = roster_rows[0]["school_name"]
+    team_code = get_team_code(real_school)
+
+    # Query logged snaps
+    snaps_rows = conn.execute(
+        """
+        SELECT player_name, COUNT(*) as snaps
+        FROM play_participation
+        WHERE LOWER(team) LIKE ?
+        GROUP BY player_name;
+        """,
+        (f"%{clean_team}%",),
+    ).fetchall()
+    snaps_map = {r["player_name"].lower(): r["snaps"] for r in snaps_rows}
+
+    # Query custom overrides
+    overrides = conn.execute(
+        """
+        SELECT position_code, depth_rank, player_code, player_name
+        FROM team_depth_chart
+        WHERE LOWER(school_name) = LOWER(?);
+        """,
+        (real_school,),
+    ).fetchall()
+    override_map = {}
+    for o in overrides:
+        pos_c = o["position_code"]
+        if pos_c not in override_map:
+            override_map[pos_c] = {}
+        override_map[pos_c][o["player_code"]] = o["depth_rank"]
+
+    class_weights = {"sr": 4, "12": 4, "jr": 3, "11": 3, "so": 2, "10": 2, "fr": 1, "9": 1}
+
+    def get_cw(cy):
+        if not cy: return 0
+        return class_weights.get(str(cy).lower().replace(".", "").strip(), 0)
+
+    def safe_jnum(j):
+        try:
+            return int(j)
+        except:
+            return 999
+
+    # Pre-rank players by group
+    group_pools = {}
+    for p in roster_rows:
+        pos_list = [x.strip().upper() for x in (p["positions"] or "").split(",") if x.strip()]
+        s_count = snaps_map.get(p["player_name"].lower(), 0)
+        cw = get_cw(p["class_year"])
+        j_num = safe_jnum(p["jersey_number"])
+
+        p_info = {
+            "athlete_id": p["athlete_id"],
+            "player_code": p["player_code"],
+            "player_name": p["player_name"],
+            "jersey_number": p["jersey_number"] or "-",
+            "positions": p["positions"] or "-",
+            "height_str": p["height_str"] or "-",
+            "weight_lbs": p["weight_lbs"] or "-",
+            "class_year": p["class_year"] or "-",
+            "snaps": s_count,
+            "athlete_url": p["athlete_url"],
+        }
+
+        # Check all possible group affinities
+        affinities = []
+        if any(t in pos_list for t in ["QB"]): affinities.append("QB")
+        if any(t in pos_list for t in ["RB", "FB", "TB", "HB"]): affinities.append("RB")
+        if any(t in pos_list for t in ["WR", "SB"]): affinities.append("WR")
+        if any(t in pos_list for t in ["TE"]): affinities.append("TE")
+        if any(t in pos_list for t in ["OT", "T", "LT", "RT", "OL"]): affinities.append("OT")
+        if any(t in pos_list for t in ["G", "OG", "LG", "RG", "OL"]): affinities.append("OG")
+        if any(t in pos_list for t in ["C", "OL"]): affinities.append("C")
+        if any(t in pos_list for t in ["DE", "DL", "EDGE"]): affinities.append("DE")
+        if any(t in pos_list for t in ["DT", "DL", "NG", "NT"]): affinities.append("DT")
+        if any(t in pos_list for t in ["OLB", "LB", "WLB", "SLB"]): affinities.append("OLB")
+        if any(t in pos_list for t in ["MLB", "ILB", "LB"]): affinities.append("MLB")
+        if any(t in pos_list for t in ["CB", "DB"]): affinities.append("CB")
+        if any(t in pos_list for t in ["FS", "SS", "S", "DB"]): affinities.append("SAF")
+        if any(t in pos_list for t in ["K", "PK"]): affinities.append("K")
+        if any(t in pos_list for t in ["P", "K"]): affinities.append("P")
+        if any(t in pos_list for t in ["LS", "C", "OL"]): affinities.append("LS")
+        if any(t in pos_list for t in ["CB", "WR", "RB"]): affinities.append("RET")
+
+        for aff in affinities:
+            if aff not in group_pools:
+                group_pools[aff] = []
+            group_pools[aff].append((s_count, cw, j_num, p_info))
+
+    # Sort each group pool
+    for grp in group_pools:
+        group_pools[grp].sort(key=lambda x: (x[0], x[1], -x[2]), reverse=True)
+
+    # Distribute group pools into positions
+    units_result = {}
+    starters_list = []
+
+    for unit_name, pos_configs in DEPTH_CHART_POSITIONS.items():
+        # Track position index within each group (e.g. WR1 is 0, WR2 is 1, SLOT is 2)
+        group_pos_indices = {}
+        for cfg in pos_configs:
+            grp = cfg["group"]
+            group_pos_indices[grp] = group_pos_indices.get(grp, 0) + 1
+
+        # Track assignment offset
+        group_offsets = {}
+        positions_out = []
+
+        for cfg in pos_configs:
+            pos_code = cfg["code"]
+            grp = cfg["group"]
+            pool = group_pools.get(grp, [])
+            total_slots_for_group = group_pos_indices.get(grp, 1)
+            offset = group_offsets.get(grp, 0)
+            group_offsets[grp] = offset + 1
+
+            pos_overrides = override_map.get(pos_code, {})
+
+            # Interleaved distribution so positions sharing a group get distinct starters
+            assigned_candidates = []
+            if total_slots_for_group > 1:
+                assigned_candidates = [pool[i][3] for i in range(offset, len(pool), total_slots_for_group)]
+            else:
+                assigned_candidates = [item[3] for item in pool]
+
+            depth_list = []
+            for p in assigned_candidates:
+                p_copy = dict(p)
+                custom_rank = pos_overrides.get(p["player_code"])
+                p_copy["manual_rank"] = custom_rank
+                depth_list.append(p_copy)
+
+            if pos_overrides:
+                depth_list.sort(key=lambda x: (x["manual_rank"] if x["manual_rank"] is not None else 999, -x["snaps"]))
+
+            # Finalize depth ranks
+            final_depth = []
+            for r_idx, p_item in enumerate(depth_list):
+                rank = r_idx + 1
+                is_st = (rank == 1)
+                str_lbl = "Starter (1st String)" if rank == 1 else (f"{rank}nd String" if rank == 2 else (f"{rank}rd String" if rank == 3 else f"{rank}th String / Reserves"))
+                p_item["depth_rank"] = rank
+                p_item["is_starter"] = is_st
+                p_item["depth_label"] = str_lbl
+                p_item["position_code"] = pos_code
+                final_depth.append(p_item)
+                if is_st:
+                    starters_list.append(p_item)
+
+            positions_out.append({
+                "code": pos_code,
+                "name": cfg["name"],
+                "field_label": cfg["field_label"],
+                "x": cfg["x"],
+                "y": cfg["y"],
+                "group": grp,
+                "starter": final_depth[0] if final_depth else None,
+                "depth_count": len(final_depth),
+                "players": final_depth,
+            })
+
+        units_result[unit_name] = {
+            "name": unit_name.replace("_", " ").title(),
+            "positions_count": len(positions_out),
+            "positions": positions_out,
+        }
+
+    return {
+        "status": "success",
+        "team": real_school,
+        "team_code": team_code,
+        "total_roster": len(roster_rows),
+        "starters_count": len(starters_list),
+        "units": units_result,
+        "starters": starters_list,
+    }
+
+
+@api_router.get("/team/{team_name}/depth-chart")
+def get_team_depth_chart(team_name: str):
+    """
+    Returns coaching depth chart for Offense, Defense, and Special Teams
+    with Player IDs, snap counts, 1st/2nd/3rd string hierarchy, and formation field coordinates.
+    """
+    conn = get_db_connection()
+    dc = build_team_depth_chart(conn, team_name)
+    conn.close()
+    if not dc or dc.get("total_roster", 0) == 0:
+        raise HTTPException(status_code=404, detail=f"Roster for '{team_name}' not found.")
+    return dc
+
+
+@api_router.post("/team/{team_name}/depth-chart/reorder")
+def reorder_team_depth_chart(team_name: str, req: DepthChartReorderItem):
+    """
+    Persists manual depth chart promotion / reordering for a specific position (e.g. QB, RB, WR1).
+    """
+    conn = get_db_connection()
+    ensure_player_codes(conn)
+    cursor = conn.cursor()
+
+    # Verify team exists
+    r_check = conn.execute("SELECT DISTINCT school_name FROM rosters WHERE LOWER(school_name) LIKE ? LIMIT 1;", (f"%{team_name.strip().lower()}%",)).fetchone()
+    if not r_check:
+        conn.close()
+        raise HTTPException(status_code=404, detail=f"Team '{team_name}' not found.")
+    real_school = r_check["school_name"]
+
+    pos = req.position_code.strip().upper()
+    # Delete existing overrides for this position
+    cursor.execute("DELETE FROM team_depth_chart WHERE LOWER(school_name) = LOWER(?) AND position_code = ?;", (real_school, pos))
+
+    unit_name = "offense"
+    for u, p_list in DEPTH_CHART_POSITIONS.items():
+        if any(p["code"] == pos for p in p_list):
+            unit_name = u
+            break
+
+    inserted = []
+    for rank_idx, p_code in enumerate(req.player_codes):
+        p_row = conn.execute("SELECT athlete_id, player_code, player_name, jersey_number FROM rosters WHERE LOWER(school_name) = LOWER(?) AND (player_code = ? OR UPPER(player_code) = ?);", (real_school, p_code.strip().upper(), p_code.strip().upper())).fetchone()
+        if p_row:
+            rank = rank_idx + 1
+            cursor.execute("""
+                INSERT INTO team_depth_chart (school_name, unit, position_code, depth_rank, player_code, player_name, jersey_number)
+                VALUES (?, ?, ?, ?, ?, ?, ?);
+            """, (real_school, unit_name, pos, rank, p_row["player_code"], p_row["player_name"], p_row["jersey_number"]))
+            inserted.append({"rank": rank, "player_code": p_row["player_code"], "player_name": p_row["player_name"]})
+
+    conn.commit()
+    conn.close()
+
+    return {
+        "status": "success",
+        "team": real_school,
+        "position_code": pos,
+        "updated_count": len(inserted),
+        "depth": inserted,
+        "message": f"Successfully updated depth order for {pos}.",
+    }
+
+
+@api_router.delete("/team/{team_name}/depth-chart")
+def reset_team_depth_chart(team_name: str, position_code: Optional[str] = None):
+    """
+    Resets manual depth chart overrides back to automated snap-count / class-year hierarchy.
+    """
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    if position_code:
+        cursor.execute("DELETE FROM team_depth_chart WHERE LOWER(school_name) LIKE ? AND position_code = ?;", (f"%{team_name.strip().lower()}%", position_code.strip().upper()))
+    else:
+        cursor.execute("DELETE FROM team_depth_chart WHERE LOWER(school_name) LIKE ?;", (f"%{team_name.strip().lower()}%",))
+    count = cursor.rowcount
+    conn.commit()
+    conn.close()
+    return {"status": "success", "team": team_name, "cleared_overrides": count, "message": "Depth chart reset to automated rankings."}
 
 
 @api_router.get("/team/{team_name}/schedule")
@@ -1368,6 +1855,7 @@ class PlayerParticipationItem(BaseModel):
     jersey_number: Optional[str] = None
     position: Optional[str] = None
     team: Optional[str] = None
+    player_code: Optional[str] = None
 
 
 class PlayParticipationRequest(BaseModel):
@@ -1590,7 +2078,7 @@ def get_play_participation(play_identifier: str):
     play_id = play["play_id"]
     rows = conn.execute(
         """
-        SELECT participation_id, play_id, athlete_id, player_name, jersey_number, position, team, created_at
+        SELECT participation_id, play_id, athlete_id, player_code, player_name, jersey_number, position, team, created_at
         FROM play_participation
         WHERE play_id = ?
         ORDER BY CAST(jersey_number AS INTEGER) ASC, jersey_number ASC, player_name ASC;
@@ -1644,15 +2132,22 @@ def set_play_participation(
             continue
         seen.add(key)
 
+        p_code = getattr(p, "player_code", None)
+        if not p_code:
+            match = resolve_player(conn, p.athlete_id or name, target_team)
+            if match:
+                p_code = match["player_code"]
+
         cursor.execute(
             """
-            INSERT INTO play_participation (play_id, athlete_id, player_name, jersey_number, position, team)
-            VALUES (?, ?, ?, ?, ?, ?);
+            INSERT INTO play_participation (play_id, athlete_id, player_name, jersey_number, position, team, player_code)
+            VALUES (?, ?, ?, ?, ?, ?, ?);
             """,
-            (play_id, p.athlete_id, name, p.jersey_number, p.position, target_team),
+            (play_id, p.athlete_id, name, p.jersey_number, p.position, target_team, p_code),
         )
         inserted.append({
             "athlete_id": p.athlete_id,
+            "player_code": p_code,
             "player_name": name,
             "jersey_number": p.jersey_number,
             "position": p.position,
@@ -1699,7 +2194,7 @@ def copy_play_participation(
 
     src_players = conn.execute(
         """
-        SELECT athlete_id, player_name, jersey_number, position, team
+        SELECT athlete_id, player_code, player_name, jersey_number, position, team
         FROM play_participation
         WHERE play_id = ?
         ORDER BY CAST(jersey_number AS INTEGER) ASC, jersey_number ASC, player_name ASC;
@@ -1717,10 +2212,10 @@ def copy_play_participation(
     for sp in src_players:
         cursor.execute(
             """
-            INSERT INTO play_participation (play_id, athlete_id, player_name, jersey_number, position, team)
-            VALUES (?, ?, ?, ?, ?, ?);
+            INSERT INTO play_participation (play_id, athlete_id, player_name, jersey_number, position, team, player_code)
+            VALUES (?, ?, ?, ?, ?, ?, ?);
             """,
-            (target_id, sp["athlete_id"], sp["player_name"], sp["jersey_number"], sp["position"], target_team),
+            (target_id, sp["athlete_id"], sp["player_name"], sp["jersey_number"], sp["position"], target_team, sp["player_code"]),
         )
         copied.append(dict(sp))
 
@@ -1767,12 +2262,17 @@ def batch_save_participation(req: BatchParticipationRequest):
             if key in seen:
                 continue
             seen.add(key)
+            p_code = getattr(p, "player_code", None)
+            if not p_code:
+                match = resolve_player(conn, p.athlete_id or name, play_team)
+                if match:
+                    p_code = match["player_code"]
             cursor.execute(
                 """
-                INSERT INTO play_participation (play_id, athlete_id, player_name, jersey_number, position, team)
-                VALUES (?, ?, ?, ?, ?, ?);
+                INSERT INTO play_participation (play_id, athlete_id, player_name, jersey_number, position, team, player_code)
+                VALUES (?, ?, ?, ?, ?, ?, ?);
                 """,
-                (pid, p.athlete_id, name, p.jersey_number, p.position, play_team),
+                (pid, p.athlete_id, name, p.jersey_number, p.position, play_team, p_code),
             )
         total_assigned_plays += 1
 
@@ -1868,6 +2368,15 @@ def get_snap_counts(
     tot_run = (total_plays_row["run_plays"] if total_plays_row else 0) or 0
     tot_pass = (total_plays_row["pass_plays"] if total_plays_row else 0) or 0
 
+    # Preload roster map for clean player_code and position resolution
+    roster_code_map = {}
+    r_codes = conn.execute("SELECT athlete_id, player_name, player_code FROM rosters WHERE LOWER(school_name) LIKE ?;", (f"%{clean_team}%",)).fetchall()
+    for rc in r_codes:
+        if rc["athlete_id"]:
+            roster_code_map[rc["athlete_id"]] = rc["player_code"]
+        if rc["player_name"]:
+            roster_code_map[rc["player_name"].lower()] = rc["player_code"]
+
     # 2. Query player snap counts joined to play_by_play
     part_query = f"""
         SELECT 
@@ -1875,6 +2384,7 @@ def get_snap_counts(
             pp.jersey_number,
             pp.position,
             pp.athlete_id,
+            MAX(pp.player_code) AS player_code,
             COUNT(DISTINCT pp.play_id) AS total_snaps,
             SUM(CASE WHEN pbp.odk = 'O' OR pbp.odk LIKE '%OFF%' THEN 1 ELSE 0 END) AS offense_snaps,
             SUM(CASE WHEN pbp.odk = 'D' OR pbp.odk LIKE '%DEF%' THEN 1 ELSE 0 END) AS defense_snaps,
@@ -1914,8 +2424,11 @@ def get_snap_counts(
         def_pct = round((d_snaps / tot_defense * 100), 1) if tot_defense > 0 else 0.0
         st_pct = round((s_snaps / tot_st * 100), 1) if tot_st > 0 else 0.0
 
+        p_code = r["player_code"] or roster_code_map.get(r["athlete_id"]) or roster_code_map.get(p_name.lower()) or ""
+
         player_counts.append({
             "athlete_id": r["athlete_id"],
+            "player_code": p_code,
             "player_name": p_name,
             "jersey_number": j_num,
             "position": pos,
@@ -1935,7 +2448,7 @@ def get_snap_counts(
     if include_zero_snaps:
         roster_rows = conn.execute(
             """
-            SELECT athlete_id, player_name, jersey_number, positions, class_year
+            SELECT athlete_id, player_code, player_name, jersey_number, positions, class_year
             FROM rosters
             WHERE LOWER(school_name) LIKE ?
             ORDER BY CAST(jersey_number AS INTEGER) ASC;
@@ -1954,6 +2467,7 @@ def get_snap_counts(
 
             player_counts.append({
                 "athlete_id": rr["athlete_id"],
+                "player_code": rr["player_code"] or "",
                 "player_name": p_name,
                 "jersey_number": rr["jersey_number"],
                 "position": pos,
@@ -1974,6 +2488,7 @@ def get_snap_counts(
 
     return {
         "team": team_name,
+        "team_code": get_team_code(team_name),
         "game_id": game_id or "all",
         "summary": {
             "total_plays": tot_plays,
@@ -2004,6 +2519,7 @@ def export_snap_counts_csv(
     writer = csv.writer(output)
 
     writer.writerow([
+        "Player ID",
         "Jersey Number",
         "Player Name",
         "Position",
@@ -2021,6 +2537,7 @@ def export_snap_counts_csv(
 
     for p in res.get("player_counts", []):
         writer.writerow([
+            p.get("player_code") or "",
             p.get("jersey_number") or "",
             p.get("player_name") or "",
             p.get("position") or "",
@@ -2056,11 +2573,19 @@ def get_player_snaps_detail(
 ):
     """
     Returns every individual play on which the requested player was on the field.
+    Accepts player name, player_code (e.g. 'FPC_010'), shorthand numeric ID ('010'), or jersey number ('#6').
     """
     conn = get_db_connection()
     ensure_short_codes(conn)
+    ensure_player_codes(conn)
     game_map = get_game_number_map(conn)
     clean_team = team_name.strip().lower()
+
+    # Resolve player identity flexibly
+    resolved_player = resolve_player(conn, player_name, clean_team)
+    real_player_name = resolved_player["player_name"] if resolved_player else player_name
+    p_code = resolved_player["player_code"] if resolved_player else None
+    ath_id = resolved_player["athlete_id"] if resolved_player else None
 
     resolved_game_id = game_id
     if game_id and game_id.strip() and game_id.strip() != "all":
@@ -2072,8 +2597,15 @@ def get_player_snaps_detail(
                     resolved_game_id = gid
                     break
 
-    where = ["LOWER(pp.team) LIKE ?", "LOWER(pp.player_name) = ?"]
-    params = [f"%{clean_team}%", player_name.strip().lower()]
+    where = ["LOWER(pp.team) LIKE ?"]
+    params = [f"%{clean_team}%"]
+
+    if p_code or ath_id:
+        where.append("(LOWER(pp.player_name) = ? OR pp.player_code = ? OR pp.athlete_id = ?)")
+        params.extend([real_player_name.strip().lower(), (p_code or "").upper(), ath_id or ""])
+    else:
+        where.append("LOWER(pp.player_name) = ?")
+        params.append(real_player_name.strip().lower())
 
     if resolved_game_id and resolved_game_id.strip() and resolved_game_id.strip() != "all":
         where.append("(pbp.game_id = ? OR LOWER(pbp.game_id) LIKE ?)")
@@ -2085,7 +2617,7 @@ def get_player_snaps_detail(
         f"""
         SELECT pbp.play_id, pbp.play_code, pbp.short_code, pbp.play_number, pbp.game_id, pbp.opponent,
                pbp.quarter, pbp.down, pbp.distance, pbp.yardline, pbp.play_type,
-               pbp.yards_gained, pbp.odk, pbp.description, pp.jersey_number, pp.position
+               pbp.yards_gained, pbp.odk, pbp.description, pp.jersey_number, pp.position, pp.player_code
         FROM play_participation pp
         JOIN play_by_play pbp ON pp.play_id = pbp.play_id
         WHERE {where_sql}
@@ -2111,7 +2643,11 @@ def get_player_snaps_detail(
 
     return {
         "team": team_name,
-        "player_name": player_name,
+        "player_name": real_player_name,
+        "player_code": p_code or (plays[0]["player_code"] if plays and plays[0].get("player_code") else ""),
+        "jersey_number": resolved_player["jersey_number"] if resolved_player else (plays[0]["jersey_number"] if plays else ""),
+        "position": (resolved_player["positions"] if resolved_player and resolved_player["positions"] else (plays[0]["position"] if plays else "")),
+        "game_id": game_id or "all",
         "total_snaps": len(plays),
         "plays": plays,
     }
