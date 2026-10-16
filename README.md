@@ -6,6 +6,9 @@ An analytics engine, scraper pipeline, and FastAPI service for scouting, evaluat
 ![FastAPI](https://img.shields.io/badge/FastAPI-3.0.0-green.svg)
 ![SQLite](https://img.shields.io/badge/SQLite-florida__6a.db-blue.svg)
 
+> 🏈 **Need to upload game film or Hudl play-by-play?**  
+> Check out the step-by-step **[How to Upload Game Data Guide (No Coding Required)](HOW_TO_UPLOAD.md)**.
+
 ---
 
 ## Overview
