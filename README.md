@@ -109,21 +109,63 @@ API_PASSKEY=your-new-password-here
 
 ## Step-by-Step: How to Start Up the Host
 
-Follow these steps to start your local server:
+### 👥 For Anyone Cloning This Repository (3 Steps to Run)
 
-### Step 1: Open Terminal and Navigate to the Folder
+If someone else on the team clones this repository, they can start the API and browse the data immediately with **zero configuration**:
+
+```bash
+# Step 1: Clone the repository and enter the directory
+git clone https://github.com/JakeBlumengarten/florida-6a-football-analytics.git
+cd florida-6a-football-analytics
+
+# Step 2: Install required libraries
+pip install -r requirements.txt
+
+# Step 3: Start the server!
+python3 -m uvicorn app:app --port 8000 --reload
+```
+
+> **Why it works out of the box**:
+> 1. **Database Already Included**: The local SQLite database (`florida_6a.db`) is already checked into the repository with all 81 schools, 425 game scores, 1,413 leaders, and 5,024 rosters. Collaborators **do not need to scrape anything**.
+> 2. **Passkey Already Configured**: The default passkey **`flagler-palm-coast-1974`** works automatically. (They can override it anytime by creating their own `.env` file).
+
+---
+
+### 🐳 Optional: Running with Docker (1 Command)
+If someone prefers Docker and doesn't want to install Python locally:
+
+```bash
+docker build -t fpc-analytics .
+docker run -p 8000:8000 fpc-analytics
+```
+Then open [http://localhost:8000/docs](http://localhost:8000/docs) in any browser!
+
+---
+
+### ☁️ Optional: 1-Click Free Cloud Deployment (Render / Railway)
+If you want to host this online 24/7 so anyone can access it from their phone or laptop anywhere in the world without running code locally:
+1. Push this repository to GitHub.
+2. Go to **[Render.com](https://render.com)** or **[Railway.app](https://railway.app)**.
+3. Click **New Web Service** and select this GitHub repository.
+4. It will automatically detect `Procfile` and deploy your API with a public URL (e.g. `https://fpc-analytics.onrender.com`).
+
+---
+
+### For the Project Owner (Local Host)
+
+Follow these steps to run the server on your local machine:
+
+#### Step 1: Open Terminal and Navigate to the Folder
 ```bash
 cd /Users/jakeblumengarten/FPC
 ```
 
-### Step 2: Activate the Virtual Environment
+#### Step 2: Activate the Virtual Environment
 ```bash
 source .venv/bin/activate
 ```
-*(If you need to install dependencies for the first time, run: `pip install -r requirements.txt`)*
 
-### Step 3: Launch the API Server
-Run this command:
+#### Step 3: Launch the API Server
 ```bash
 python3 -m uvicorn app:app --host 0.0.0.0 --port 8000 --reload
 ```
