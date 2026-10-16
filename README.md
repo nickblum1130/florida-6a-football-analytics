@@ -17,63 +17,62 @@ An analytics engine, scraper pipeline, and FastAPI service for scouting, evaluat
 1. [Overview & Database Stats](#overview--database-stats)
 2. [Project File Structure](#project-file-structure)
 3. [Authentication & Passkey Security](#authentication--passkey-security)
-4. [Step-by-Step: How to Start Up the Host](#step-by-step-how-to-start-up-the-host)
-5. [Complete API Endpoints Guide](#complete-api-endpoints-guide)
-6. [How to Upload Hudl CSVs](#how-to-upload-hudl-csvs)
-7. [Running Data Pipeline Scripts](#running-data-pipeline-scripts)
-8. [Running Automated Tests](#running-automated-tests)
+4. [Step-by-Step Setup: For Anyone Cloning from GitHub](#step-by-step-setup-for-anyone-cloning-from-github)
+5. [Starting the Host & Local Network Sharing](#starting-the-host--local-network-sharing)
+6. [Free 1-Click Cloud Deployment (Render / Railway)](#free-1-click-cloud-deployment-render--railway)
+7. [Running with Docker](#running-with-docker)
+8. [Complete API Endpoints Guide](#complete-api-endpoints-guide)
+9. [How to Upload Hudl CSVs](#how-to-upload-hudl-csvs)
+10. [Updating the Database (Running Scrapers)](#updating-the-database-running-scrapers)
+11. [Troubleshooting Common Issues](#troubleshooting-common-issues)
 
 ---
 
 ## Overview & Database Stats
 
-The local database (`florida_6a.db`) is pre-populated with data from across Florida Class 6A:
+The local database (`florida_6a.db`) is already pre-populated with complete, production-grade data from across Florida Class 6A:
 - **81 High Schools**: Complete win/loss records, district standings, points for/against, scoring averages, and streaks.
 - **MaxPreps Freeman Computer Ratings**: Official state rankings (1 to 81), computer ratings, and Strength of Schedule (SOS) metrics.
 - **425 Head-to-Head Game Results**: Full regular season scores, home/away outcomes, raw point margins, and capped blowout margins (21-point cap).
 - **1,413 Player Leaderboards Across All 17 Categories**: Passing, Rushing, Receiving, Scoring, Touchdowns, Total Yards, Tackles, Sacks, Interceptions, Field Goals, PATs, Punting, Kickoffs, and Returns.
 - **5,024 High School Football Rosters**: Player names, jersey numbers, positions, heights, weights, and graduation classes for every 6A school.
 - **Matchup Predictor**: Implied point spread and head-to-head comparison engine between any two programs.
-- **Play-by-Play CSV Ingestion**: Compatible with Hudl Assist / Hudl Sideline CSV exports with success metric customization.
+- **Play-by-Play Ingestion Engine**: Compatible with Hudl Assist / Hudl Sideline CSV exports with success metric customization.
 
 ---
 
 ## Project File Structure
 
-The project has been organized into modular directories:
-
 ```text
-FPC/
-├── app.py                      # Main FastAPI application & API endpoints
-├── florida_6a.db               # SQLite database (all 81 teams, 425 games, 5K rosters)
-├── upload_hudl.py              # Root convenience runner for CSV ingestion
-├── requirements.txt            # Python dependencies
-├── .env                        # Local secret configuration (ignored by git)
-├── .env.example                # Example template for team credentials
-├── .gitignore                  # Excludes .env, virtual environments, and caches
+florida-6a-football-analytics/
+├── app.py                         # FastAPI server with passkey authentication
+├── florida_6a.db                  # Pre-populated SQLite database (81 teams, 425 games, 5K rosters)
+├── upload_hudl.py                 # Convenience CLI runner for Hudl play-by-play
+├── requirements.txt               # Python dependencies
+├── Procfile                       # 1-click cloud deployment file (Render, Railway, Heroku)
+├── Dockerfile                     # Container definition for 1-command Docker execution
+├── .env.example                   # Template for private credentials
+├── .gitignore                     # Excludes .env, virtual environments, and caches
 │
-├── API_DOCUMENTATION.md        # Technical reference, cURL commands, and JSON schemas
-├── HOW_TO_UPLOAD.md            # Simple, non-technical guide for coaches & parents
-├── README.md                   # Complete system manual (this document)
+├── README.md                      # Complete system manual (this document)
+├── HOW_TO_UPLOAD.md               # Visual upload guide for coaches & non-technical staff
+├── API_DOCUMENTATION.md           # Full technical specifications & JSON schemas
 │
-├── scripts/                    # Scraper pipelines and data tools
-│   ├── pull_6a_statewide.py    # Pulls 81 teams and primary leaderboards
-│   ├── pull_raw_scores_and_ratings.py # Pulls 425 game scores and official ratings/SOS
-│   ├── enrich_database.py      # Pulls all 17 leaderboards and 5,000+ rosters
-│   ├── upload_hudl.py          # Core Hudl CSV ingestion logic
-│   └── scrape_combine.py       # Elite combine scraper
+├── scripts/                       # Scraper pipelines and data tools
+│   ├── pull_6a_statewide.py       # Scrapes all 81 schools and primary leaderboards
+│   ├── pull_raw_scores_and_ratings.py # Scrapes 425 game scores and official ratings/SOS
+│   ├── enrich_database.py         # Scrapes all 17 leaderboards and 5,024 rosters
+│   ├── upload_hudl.py             # Core Hudl CSV ingestion logic
+│   └── scrape_combine.py          # Elite combine data scraper
 │
-├── data/                       # Data storage
-│   └── raw/                    # Raw JSON and CSV data extracts from MaxPreps
-│       ├── maxpreps_6a_raw.json
-│       ├── maxpreps_6a_teams.csv
-│       ├── maxpreps_6a_table_1.csv
-│       ├── elite_football_combine_playwright_results.csv
-│       └── elite_football_combine_with_grades.csv
+├── data/raw/                      # Raw JSON and CSV data extracts from MaxPreps
+│   ├── maxpreps_6a_raw.json
+│   ├── maxpreps_6a_teams.csv
+│   └── maxpreps_6a_table_1.csv
 │
-└── tests/                      # Automated test suites
-    ├── test_api.py             # Offline unit tests for all endpoints
-    └── test_maxpreps.py        # MaxPreps connection test script
+└── tests/                         # Automated test suite
+    ├── test_api.py                # Offline unit test suite (All 6 tests passing)
+    └── test_maxpreps.py           # Connection diagnostic script
 ```
 
 ---
@@ -107,91 +106,158 @@ API_PASSKEY=your-new-password-here
 
 ---
 
-## Step-by-Step: How to Start Up the Host
+## Step-by-Step Setup: For Anyone Cloning from GitHub
 
-### 👥 For Anyone Cloning This Repository (3 Steps to Run)
+If you or a collaborator are downloading this repository onto a fresh computer (Mac, Windows, or Linux), follow these exact steps:
 
-If someone else on the team clones this repository, they can start the API and browse the data immediately with **zero configuration**:
+### Prerequisites
+- **Git**: Installed by default on Mac/Linux. ([Download Git for Windows](https://git-scm.com))
+- **Python 3.9+**: ([Download Python](https://www.python.org/downloads/)) — make sure to check *"Add Python to PATH"* during Windows installation.
+
+---
+
+### Step 1: Clone the Repository
+Open your terminal (macOS Terminal, Linux Shell, or Windows PowerShell) and run:
 
 ```bash
-# Step 1: Clone the repository and enter the directory
 git clone https://github.com/JakeBlumengarten/florida-6a-football-analytics.git
 cd florida-6a-football-analytics
+```
 
-# Step 2: Install required libraries
+---
+
+### Step 2: Create and Activate a Virtual Environment
+A virtual environment keeps your project dependencies isolated.
+
+- **On macOS / Linux**:
+  ```bash
+  python3 -m venv .venv
+  source .venv/bin/activate
+  ```
+
+- **On Windows (PowerShell)**:
+  ```powershell
+  python -m venv .venv
+  .venv\Scripts\Activate.ps1
+  ```
+  *(If Windows restricts scripts, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` first)*.
+
+- **On Windows (Command Prompt)**:
+  ```cmd
+  python -m venv .venv
+  .venv\Scripts\activate.bat
+  ```
+
+---
+
+### Step 3: Install Required Dependencies
+Run:
+```bash
 pip install -r requirements.txt
+```
 
-# Step 3: Start the server!
+---
+
+### Step 4: Verify Your Installation (Run the Test Suite)
+Run the offline unit tests to confirm the database and API are healthy:
+
+```bash
+python3 tests/test_api.py
+```
+*(On Windows, use `python tests/test_api.py`)*.
+
+You should see:
+```text
+Running API Tests with Passkey: flagler-palm-coast-1974 ...
+✓ Root endpoint passed
+✓ Unauthorized 401 check passed
+✓ Rankings endpoint passed
+✓ Matchup predictor passed
+✓ Roster search passed
+✓ Browser upload UI passed
+
+All tests passed successfully! ✨
+```
+
+---
+
+## Starting the Host & Local Network Sharing
+
+### Option A: Standard Local Startup (Single Machine)
+Run:
+```bash
 python3 -m uvicorn app:app --port 8000 --reload
 ```
-
-> **Why it works out of the box**:
-> 1. **Database Already Included**: The local SQLite database (`florida_6a.db`) is already checked into the repository with all 81 schools, 425 game scores, 1,413 leaders, and 5,024 rosters. Collaborators **do not need to scrape anything**.
-> 2. **Passkey Already Configured**: The default passkey **`flagler-palm-coast-1974`** works automatically. (They can override it anytime by creating their own `.env` file).
-
----
-
-### 🐳 Optional: Running with Docker (1 Command)
-If someone prefers Docker and doesn't want to install Python locally:
-
-```bash
-docker build -t fpc-analytics .
-docker run -p 8000:8000 fpc-analytics
-```
-Then open [http://localhost:8000/docs](http://localhost:8000/docs) in any browser!
+Once started, open your web browser to:
+- **Interactive Documentation**: [http://localhost:8000/docs](http://localhost:8000/docs)
+- **Web Upload Form**: [http://localhost:8000/upload](http://localhost:8000/upload)
 
 ---
 
-### ☁️ Optional: 1-Click Free Cloud Deployment (Render / Railway)
-If you want to host this online 24/7 so anyone can access it from their phone or laptop anywhere in the world without running code locally:
-1. Push this repository to GitHub.
-2. Go to **[Render.com](https://render.com)** or **[Railway.app](https://railway.app)**.
-3. Click **New Web Service** and select this GitHub repository.
-4. It will automatically detect `Procfile` and deploy your API with a public URL (e.g. `https://fpc-analytics.onrender.com`).
+### Option B: Share on Team Wi-Fi / Local Network
+If you want other coaches, analysts, or teammates in the same room/facility to access the upload form or API from their own laptops or phones:
 
----
-
-### For the Project Owner (Local Host)
-
-Follow these steps to run the server on your local machine:
-
-#### Step 1: Open Terminal and Navigate to the Folder
-```bash
-cd /Users/jakeblumengarten/FPC
-```
-
-#### Step 2: Activate the Virtual Environment
-```bash
-source .venv/bin/activate
-```
-
-#### Step 3: Launch the API Server
 ```bash
 python3 -m uvicorn app:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-#### Why `--host 0.0.0.0`?
-- **`localhost:8000`**: Lets you access the API on your own laptop.
-- **`0.0.0.0`**: Allows any other phone, tablet, or laptop on the same Wi-Fi/local network to access the upload form or API using your computer's IP address (e.g. `http://100.70.108.36:8000/upload`).
+#### How Others Connect:
+1. Find your computer's local IP address:
+   - **Mac**: Run `ipconfig getifaddr en0` in terminal (e.g., `100.70.108.36` or `192.168.1.15`).
+   - **Windows**: Run `ipconfig` in Command Prompt and look for `IPv4 Address`.
+2. Give your teammates the link:
+   ```text
+   http://YOUR_LOCAL_IP:8000/upload
+   ```
+   *(Example: `http://100.70.108.36:8000/upload`)*.
+3. They enter the passkey `flagler-palm-coast-1974` and can upload files directly into your database!
 
-### Step 4: Open in Your Browser
-Once running, open any of these pages:
-- **Interactive Swagger UI**: [http://localhost:8000/docs](http://localhost:8000/docs)
-- **Web Upload Page**: [http://localhost:8000/upload](http://localhost:8000/upload)
-- **ReDoc UI**: [http://localhost:8000/redoc](http://localhost:8000/redoc)
+---
 
 ### How to Stop the Host
-In your terminal window, press:
+To shut down the server, go to your terminal window and press:
 ```text
 CTRL + C
 ```
-Or if running in the background, run: `pkill -f "uvicorn app:app"`
+
+---
+
+## Free 1-Click Cloud Deployment (Render / Railway)
+
+If you don't want anyone to run terminal commands or keep a laptop open, you can deploy this API to the cloud in **2 minutes for free** so it runs 24/7 on a public web link (e.g. `https://fpc-analytics.onrender.com`):
+
+### Deploying to Render.com (Recommended - Free Tier):
+1. Sign up for a free account at **[Render.com](https://render.com)**.
+2. Click **New +** at the top right and select **Web Service**.
+3. Connect your GitHub account and select this repository: `JakeBlumengarten/florida-6a-football-analytics`.
+4. Render will auto-detect settings:
+   - **Runtime**: `Python 3`
+   - **Build Command**: `pip install -r requirements.txt`
+   - **Start Command**: `uvicorn app:app --host 0.0.0.0 --port $PORT`
+5. Click **Create Web Service**.
+6. Render builds the app in ~60 seconds and gives you a free HTTPS web URL! Anyone can now open `https://your-app.onrender.com/upload` from anywhere in the world.
+
+---
+
+## Running with Docker
+
+If you or a collaborator have Docker installed, you can build and run the entire platform with zero Python installation required:
+
+```bash
+# 1. Build the Docker container
+docker build -t fpc-analytics .
+
+# 2. Run the container
+docker run -p 8000:8000 fpc-analytics
+```
+
+Then open [http://localhost:8000/docs](http://localhost:8000/docs) in your browser.
 
 ---
 
 ## Complete API Endpoints Guide
 
-> **Note**: Replace `{PASSKEY}` with `flagler-palm-coast-1974` in all URLs below.
+> **Authentication**: All endpoints below require the passkey `flagler-palm-coast-1974`.
 
 ### 1. Root Catalog & System Status
 - **Method**: `GET /`
@@ -302,40 +368,35 @@ curl -X POST "http://localhost:8000/api/play-by-play/upload" \
 
 ---
 
-## Running Data Pipeline Scripts
+## Updating the Database (Running Scrapers)
 
-To refresh the database from MaxPreps at any time:
+Whenever Friday night games finish and you want to pull the latest statewide scores, ratings, and stats:
 
 ```bash
-# 1. Pull all 81 teams and records
+# 1. Update 81 teams, records, and primary leaderboards
 python3 scripts/pull_6a_statewide.py
 
-# 2. Pull 425 raw scores, official ratings, and Strength of Schedule
+# 2. Update 425 raw scores, official ratings, and Strength of Schedule
 python3 scripts/pull_raw_scores_and_ratings.py
 
-# 3. Pull all 17 leaderboards and 5,000+ rosters
+# 3. Update all 17 leaderboards and 5,000+ player rosters
 python3 scripts/enrich_database.py
 ```
 
 ---
 
-## Running Automated Tests
+## Troubleshooting Common Issues
 
-Run the built-in offline test suite to verify that all endpoints and database connections are healthy:
+### Issue 1: "Address already in use" (Port 8000 is busy)
+If you get an error saying port 8000 is already occupied:
+- **On Mac/Linux**: Run `lsof -ti :8000 | xargs kill -9`
+- Or simply run the app on a different port: `python3 -m uvicorn app:app --port 8080 --reload`
 
-```bash
-python3 tests/test_api.py
-```
+### Issue 2: "Access Denied: Invalid or missing API passkey"
+Make sure you include `?passkey=flagler-palm-coast-1974` in the URL, or click the **Authorize** button in Swagger UI (`/docs`) and enter the passkey.
 
-Output:
-```text
-Running API Tests with Passkey: flagler-palm-coast-1974 ...
-✓ Root endpoint passed
-✓ Unauthorized 401 check passed
-✓ Rankings endpoint passed
-✓ Matchup predictor passed
-✓ Roster search passed
-✓ Browser upload UI passed
-
-All tests passed successfully! ✨
+### Issue 3: "Command 'python3' not found" (Windows Users)
+On Windows, Python is often installed as `python` rather than `python3`. Use `python` instead:
+```cmd
+python -m uvicorn app:app --port 8000 --reload
 ```
