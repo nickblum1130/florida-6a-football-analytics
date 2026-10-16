@@ -4,6 +4,7 @@ import sqlite3
 from typing import Optional
 from bs4 import BeautifulSoup
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import HTMLResponse
 import pandas as pd
 import requests
 import urllib3
@@ -445,6 +446,95 @@ def get_matchup_comparison(team1: str, team2: str):
         "team_b": t2_dict,
         "head_to_head_games": h2h,
     }
+
+
+@app.get("/upload", response_class=HTMLResponse)
+def upload_page():
+    """Serves a clean, interactive browser upload page for Hudl CSV files."""
+    return """
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="UTF-8">
+      <title>Upload Play-by-Play CSV | Florida 6A Analytics</title>
+      <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 40px 20px; display: flex; justify-content: center; }
+        .card { background: #1e293b; border-radius: 12px; padding: 32px; max-width: 540px; width: 100%; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.5); border: 1px solid #334155; }
+        h1 { margin-top: 0; font-size: 22px; color: #38bdf8; }
+        p { color: #94a3b8; font-size: 14px; line-height: 1.5; }
+        .form-group { margin-bottom: 20px; }
+        label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #cbd5e1; }
+        input[type="text"], input[type="file"] { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #fff; font-size: 14px; }
+        .dropzone { border: 2px dashed #38bdf8; border-radius: 8px; padding: 24px; text-align: center; background: rgba(56, 189, 248, 0.05); cursor: pointer; margin-bottom: 20px; }
+        .btn { background: #2563eb; color: white; border: none; border-radius: 6px; padding: 12px 20px; font-size: 15px; font-weight: 600; cursor: pointer; width: 100%; transition: background 0.2s; }
+        .btn:hover { background: #1d4ed8; }
+        .badge { display: inline-block; background: #334155; padding: 4px 8px; border-radius: 4px; font-size: 12px; color: #94a3b8; margin-top: 10px; }
+        #result { margin-top: 20px; padding: 12px; border-radius: 6px; display: none; font-size: 14px; }
+        .success { background: #064e3b; color: #6ee7b7; border: 1px solid #059669; }
+        .error { background: #7f1d1d; color: #fca5a5; border: 1px solid #dc2626; }
+      </style>
+    </head>
+    <body>
+      <div class="card">
+        <h1>🏈 Upload Play-by-Play CSV</h1>
+        <p>Drop an exported <strong>Hudl Assist / Hudl Sideline</strong> CSV file below. The system automatically ingests down, distance, gain, and play types into the database.</p>
+        <div class="badge">Note: Success metric is left undefined (NULL) until your formula is set.</div>
+        <form id="uploadForm" style="margin-top: 20px;" enctype="multipart/form-data">
+          <div class="form-group">
+            <label for="team">Team Name</label>
+            <input type="text" id="team" name="team" value="Flagler Palm Coast" required>
+          </div>
+          <div class="form-group">
+            <label for="opponent">Opponent Name (Optional)</label>
+            <input type="text" id="opponent" name="opponent" placeholder="e.g. Matanzas, Tocoi Creek">
+          </div>
+          <div class="form-group">
+            <label for="game_id">Game ID (Optional)</label>
+            <input type="text" id="game_id" name="game_id" placeholder="e.g. 2026_WK1_FPC_MAT">
+          </div>
+          <div class="form-group">
+            <label for="file">Select CSV File</label>
+            <input type="file" id="file" name="file" accept=".csv" required>
+          </div>
+          <button type="submit" class="btn" id="submitBtn">Upload & Ingest Snaps</button>
+        </form>
+        <div id="result"></div>
+      </div>
+      <script>
+        const form = document.getElementById('uploadForm');
+        const resDiv = document.getElementById('result');
+        const btn = document.getElementById('submitBtn');
+        form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          btn.disabled = true;
+          btn.innerText = 'Uploading...';
+          resDiv.style.display = 'none';
+          const formData = new FormData(form);
+          try {
+            const resp = await fetch('/api/play-by-play/upload', { method: 'POST', body: formData });
+            const data = await resp.json();
+            if (resp.ok) {
+              resDiv.className = 'success';
+              resDiv.innerHTML = `<strong>Success!</strong> Ingested <strong>${data.plays_uploaded}</strong> plays for ${data.team}.<br><a href="/api/play-by-play/${encodeURIComponent(data.team)}" target="_blank" style="color:#6ee7b7; text-decoration:underline;">View Ingested Plays</a>`;
+              resDiv.style.display = 'block';
+              form.reset();
+              document.getElementById('team').value = 'Flagler Palm Coast';
+            } else {
+              throw new Error(data.detail || 'Upload failed');
+            }
+          } catch (err) {
+            resDiv.className = 'error';
+            resDiv.innerText = err.message;
+            resDiv.style.display = 'block';
+          } finally {
+            btn.disabled = false;
+            btn.innerText = 'Upload & Ingest Snaps';
+          }
+        });
+      </script>
+    </body>
+    </html>
+    """
 
 
 # --- PLAY-BY-PLAY UPLOAD & INGESTION ---
