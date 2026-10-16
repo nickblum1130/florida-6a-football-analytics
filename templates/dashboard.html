@@ -624,6 +624,7 @@
     <button class="tab-btn" onclick="switchTab('leaders')">State Leaderboards</button>
     <button class="tab-btn" onclick="switchTab('scouting')">Opponent & Self-Scouting</button>
     <button class="tab-btn" onclick="switchTab('upload')">Film & Play-by-Play</button>
+    <button class="tab-btn" onclick="switchTab('participation')">Participation & Snap Counts</button>
     <button class="tab-btn" onclick="switchTab('data')">Database Management</button>
   </div>
 
@@ -1003,6 +1004,176 @@
       </div>
     </div>
 
+    <!-- TAB: PLAYER PARTICIPATION & SNAP COUNTS -->
+    <div id="tab-participation" class="tab-content">
+      <!-- Main Control Header -->
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-header">
+          <div>
+            <div class="card-title">
+              <span class="brand-icon" style="background:#fef3c7; border-color:#fde68a; color:#b45309;">PERSONNEL</span>
+              Player Participation & Computed Snap Counts
+            </div>
+            <div class="card-desc">Tag personnel participation per play, copy lineups across series, and compute official snap counts and percentages.</div>
+          </div>
+          <div class="controls-row">
+            <!-- Mode Switcher -->
+            <div style="display:flex; background:#f1f5f9; border:1px solid var(--border); border-radius:6px; padding:2px;">
+              <button id="partModeBtnLogger" class="subtab-btn active" onclick="switchParticipationSubtab('logger')">🏷️ Play Participation Logger</button>
+              <button id="partModeBtnSnaps" class="subtab-btn" onclick="switchParticipationSubtab('snaps')">📊 Computed Snap Counts & Reports</button>
+            </div>
+
+            <!-- Team Selector -->
+            <input type="text" id="partTeamInput" class="search-input" style="min-width:180px;" value="Flagler Palm Coast" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" onchange="onParticipationTeamChange()">
+
+            <!-- Game Selector -->
+            <select id="partGameSelect" class="select-input" style="min-width:240px; font-weight:700;" onchange="onParticipationGameChange()"></select>
+
+            <!-- Quick Action: Load Sample -->
+            <button class="btn btn-secondary" onclick="seedSamplePlaysBtn()" title="Seed 15 sample Hudl plays if no game film is currently loaded">Seed Sample Game</button>
+            <button class="btn btn-gold" id="btnExportSnapCsv" onclick="exportSnapCountsCsv()" style="display:none;">📥 Export Snaps CSV</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUBTAB 1: PLAY PARTICIPATION LOGGER -->
+      <div id="partLoggerSubtab">
+        <div style="display:grid; grid-template-columns: 330px 1fr; gap:18px; align-items:start;">
+          
+          <!-- LEFT COLUMN: PLAY QUEUE NAVIGATOR -->
+          <div class="card" style="padding:16px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+              <strong style="font-size:13px; color:var(--accent-navy); text-transform:uppercase; letter-spacing:0.5px;">Game Plays Queue</strong>
+              <span id="partQueueProgressBadge" class="badge badge-neutral" style="font-size:10.5px;">0 / 0 Tagged</span>
+            </div>
+
+            <!-- Queue Filters -->
+            <div style="display:flex; gap:4px; flex-wrap:wrap; margin-bottom:12px;">
+              <button class="subtab-btn active" id="queueFilterAll" style="padding:4px 8px; font-size:11px;" onclick="setQueueFilter('all', this)">All</button>
+              <button class="subtab-btn" id="queueFilterOff" style="padding:4px 8px; font-size:11px;" onclick="setQueueFilter('O', this)">Off (O)</button>
+              <button class="subtab-btn" id="queueFilterDef" style="padding:4px 8px; font-size:11px;" onclick="setQueueFilter('D', this)">Def (D)</button>
+              <button class="subtab-btn" id="queueFilterSt" style="padding:4px 8px; font-size:11px;" onclick="setQueueFilter('K', this)">ST (K)</button>
+              <button class="subtab-btn" id="queueFilterUnlogged" style="padding:4px 8px; font-size:11px;" onclick="setQueueFilter('unlogged', this)">Unlogged (0)</button>
+            </div>
+
+            <!-- Queue Plays List Scrollbox -->
+            <div id="partPlaysQueueList" style="max-height:680px; overflow-y:auto; display:flex; flex-direction:column; gap:6px; padding-right:4px;">
+              <div class="empty-state"><div class="spinner"></div> Loading game plays...</div>
+            </div>
+          </div>
+
+          <!-- RIGHT COLUMN: PLAY PARTICIPATION EDITOR -->
+          <div id="partActivePlayEditorContainer">
+            <div class="empty-state">Select a play from the queue on the left to tag player participation.</div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- SUBTAB 2: COMPUTED SNAP COUNTS & REPORTS -->
+      <div id="partSnapsSubtab" style="display:none;">
+        <!-- Snaps Summary KPI Cards -->
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap:14px; margin-bottom:18px;">
+          <div style="background:#ffffff; border:1px solid var(--border); border-radius:8px; padding:16px; box-shadow:0 1px 2px rgba(0,0,0,0.03);">
+            <div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Total Team Snaps</div>
+            <div style="font-size:26px; font-weight:800; color:var(--accent-navy); margin-top:4px;" id="snapTotalPlays">0</div>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Evaluated film plays</div>
+          </div>
+
+          <div style="background:#ffffff; border:1px solid var(--border); border-radius:8px; padding:16px; box-shadow:0 1px 2px rgba(0,0,0,0.03);">
+            <div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Offense Snaps</div>
+            <div style="font-size:26px; font-weight:800; color:var(--accent-gold); margin-top:4px;" id="snapOffensePlays">0</div>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Offensive plays</div>
+          </div>
+
+          <div style="background:#ffffff; border:1px solid var(--border); border-radius:8px; padding:16px; box-shadow:0 1px 2px rgba(0,0,0,0.03);">
+            <div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Defense Snaps</div>
+            <div style="font-size:26px; font-weight:800; color:var(--accent-blue); margin-top:4px;" id="snapDefensePlays">0</div>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Defensive plays</div>
+          </div>
+
+          <div style="background:#ffffff; border:1px solid var(--border); border-radius:8px; padding:16px; box-shadow:0 1px 2px rgba(0,0,0,0.03);">
+            <div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Special Teams</div>
+            <div style="font-size:26px; font-weight:800; color:var(--accent-purple); margin-top:4px;" id="snapStPlays">0</div>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Kicking & return plays</div>
+          </div>
+
+          <div style="background:#ffffff; border:1px solid var(--border); border-radius:8px; padding:16px; box-shadow:0 1px 2px rgba(0,0,0,0.03);">
+            <div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Active Athletes</div>
+            <div style="font-size:26px; font-weight:800; color:var(--accent-green); margin-top:4px;" id="snapActivePlayers">0</div>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">With &ge; 1 snap logged</div>
+          </div>
+        </div>
+
+        <!-- Snap Counts Table Card -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Official Snap Count Leaderboard</div>
+              <div class="card-desc">Individual player snap volume, snap share percentage (% of phase), and situational splits.</div>
+            </div>
+            <div class="controls-row">
+              <input type="text" id="snapTableSearch" class="search-input" placeholder="Search player name or #..." style="min-width:180px;" oninput="filterSnapCountsTable()">
+              <div style="display:flex; background:#f1f5f9; border:1px solid var(--border); border-radius:6px; padding:2px;" id="snapPosFilters">
+                <button class="subtab-btn active" onclick="setSnapPosFilter('All', this)">All</button>
+                <button class="subtab-btn" onclick="setSnapPosFilter('QB', this)">QB</button>
+                <button class="subtab-btn" onclick="setSnapPosFilter('RB', this)">RB</button>
+                <button class="subtab-btn" onclick="setSnapPosFilter('WR', this)">WR</button>
+                <button class="subtab-btn" onclick="setSnapPosFilter('TE', this)">TE</button>
+                <button class="subtab-btn" onclick="setSnapPosFilter('OL', this)">OL</button>
+                <button class="subtab-btn" onclick="setSnapPosFilter('DL', this)">DL</button>
+                <button class="subtab-btn" onclick="setSnapPosFilter('LB', this)">LB</button>
+                <button class="subtab-btn" onclick="setSnapPosFilter('DB', this)">DB</button>
+                <button class="subtab-btn" onclick="setSnapPosFilter('K', this)">ST</button>
+              </div>
+              <label style="font-size:12px; font-weight:600; color:var(--text-muted); display:flex; align-items:center; gap:6px; cursor:pointer;">
+                <input type="checkbox" id="snapIncludeZeroCheck" onchange="onSnapIncludeZeroChange()"> Show 0-Snap Roster
+              </label>
+            </div>
+          </div>
+
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:45px;">#</th>
+                  <th>Player Name</th>
+                  <th>Pos</th>
+                  <th>Class</th>
+                  <th style="text-align:right;">Total Snaps</th>
+                  <th style="min-width:140px;">Snap Share %</th>
+                  <th style="text-align:right;">Offense Snaps (%)</th>
+                  <th style="text-align:right;">Defense Snaps (%)</th>
+                  <th style="text-align:right;">ST Snaps (%)</th>
+                  <th>Run / Pass Splits</th>
+                  <th style="text-align:center;">Drilldown</th>
+                </tr>
+              </thead>
+              <tbody id="snapCountsTableBody">
+                <tr><td colspan="11" class="empty-state"><div class="spinner"></div> Computing snap counts...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- PLAYER PLAYS DRILLDOWN MODAL / OVERLAY -->
+      <div id="playerDrilldownOverlay" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(15,23,42,0.65); z-index:9999; justify-content:center; align-items:center; padding:20px;">
+        <div style="background:#ffffff; border-radius:10px; max-width:850px; width:100%; max-height:85vh; display:flex; flex-direction:column; box-shadow:0 20px 25px -5px rgba(0,0,0,0.2); overflow:hidden;">
+          <div style="padding:16px 20px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; background:#f8fafc;">
+            <div>
+              <div style="font-size:16px; font-weight:700; color:var(--accent-navy);" id="drilldownPlayerTitle">Player Snaps Drilldown</div>
+              <div style="font-size:12px; color:var(--text-muted);" id="drilldownPlayerSubtitle">Participation logs across all ingested film</div>
+            </div>
+            <button class="btn btn-secondary" style="padding:4px 10px; font-size:12px;" onclick="closePlayerDrilldown()">✕ Close</button>
+          </div>
+          <div style="padding:16px 20px; overflow-y:auto; flex:1;" id="drilldownContent">
+            <div class="spinner"></div> Loading play list...
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- TAB 7: DATABASE MANAGEMENT -->
     <div id="tab-data" class="tab-content">
       <div class="card">
@@ -1052,6 +1223,12 @@
             <div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Ingested Snaps</div>
             <div style="font-size:24px; font-weight:800; color:var(--text-main); margin-top:4px;" id="dataPlaysCount">--</div>
             <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Play-by-play film log</div>
+          </div>
+
+          <div style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:16px;">
+            <div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Participation Snaps</div>
+            <div style="font-size:24px; font-weight:800; color:var(--accent-gold); margin-top:4px;" id="dataParticipationCount">--</div>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Logged player snaps</div>
           </div>
         </div>
 
@@ -1168,6 +1345,9 @@
       if (tabId === "upload") {
         loadFpcSchedule();
         loadPlays();
+      }
+      if (tabId === "participation") {
+        initParticipationTab();
       }
       if (tabId === "data") {
         loadDatabaseStatus();
@@ -2520,7 +2700,7 @@
             <div style="background:#ffffff; border:1px solid var(--border); border-radius:8px; padding:16px; margin-bottom:14px; box-shadow:0 1px 2px rgba(0,0,0,0.03);">
               <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
                 <div style="display:flex; align-items:center; gap:10px;">
-                  <span class="badge badge-blue"><code>${escapeHtml(g.game_id)}</code></span>
+                  <span class="badge badge-blue" title="${escapeHtml(g.game_id)}"><code>${escapeHtml(formatGameDisplay(g.game_id))}</code></span>
                   <strong style="font-size:15px; color:var(--accent-navy);">${oppLabel}</strong>
                 </div>
                 <div style="font-size:12px; font-weight:700; color:var(--text-muted);">
@@ -2547,20 +2727,22 @@
                   <span>Success: <span class="badge badge-neutral" style="font-size:9.5px;">Undefined (NULL)</span></span>
                   <span>Explosive Run: <span class="badge badge-neutral" style="font-size:9.5px;">Undefined (NULL)</span></span>
                   <span>Explosive Pass: <span class="badge badge-neutral" style="font-size:9.5px;">Undefined (NULL)</span></span>
+                <div style="display:flex; gap:6px; align-items:center;">
+                  <button class="btn btn-secondary" style="padding:2px 8px; font-size:11px;" onclick="toggleGamePlays('game_plays_${idx}')">Toggle Plays (${gamePlays.length})</button>
+                  <button class="btn btn-gold" style="padding:2px 8px; font-size:11px;" onclick="goToParticipation('${escapeHtml(g.game_id)}')">Tag Participation &amp; Snaps &rarr;</button>
                 </div>
-                <button class="btn btn-secondary" style="padding:2px 8px; font-size:11px;" onclick="toggleGamePlays('game_plays_${idx}')">Toggle Plays (${gamePlays.length})</button>
               </div>
 
               <!-- Collapsible Individual Plays (Optional Drill-Down) -->
               <div id="game_plays_${idx}" style="display:none; margin-top:12px; overflow-x:auto;">
                 <table style="font-size:11px;">
                   <thead>
-                    <tr><th>Code</th><th>Qtr</th><th>Down & Dist</th><th>Yardline</th><th>Type</th><th>Gain</th><th>Description</th></tr>
+                    <tr><th>Play</th><th>Qtr</th><th>Down & Dist</th><th>Yardline</th><th>Type</th><th>Gain</th><th>Description</th></tr>
                   </thead>
                   <tbody>
                     ${gamePlays.map(p => `
                       <tr>
-                        <td><code>${escapeHtml(p.play_code || '#' + (p.play_id || ''))}</code></td>
+                        <td><strong style="color:var(--accent-navy);" title="${escapeHtml(p.play_code || '')}">${escapeHtml(formatPlayDisplay(p.play_code, p.play_number))}</strong></td>
                         <td>Q${p.quarter || "-"}</td>
                         <td><strong>${p.down != null ? p.down + ' & ' + (p.distance != null ? p.distance : '') : "-"}</strong></td>
                         <td>${p.yardline != null ? p.yardline : "-"}</td>
@@ -2603,6 +2785,8 @@
         document.getElementById("dataLeaderboardsCount").innerText = (counts.leaderboards || 0).toLocaleString();
         document.getElementById("dataRostersCount").innerText = (counts.rosters || 0).toLocaleString();
         document.getElementById("dataPlaysCount").innerText = (counts.plays || 0).toLocaleString();
+        const partEl = document.getElementById("dataParticipationCount");
+        if (partEl) partEl.innerText = (counts.participations || 0).toLocaleString();
 
         const st = data.update_state || {};
         const titleEl = document.getElementById("dataUpdateTitle");
@@ -2657,9 +2841,960 @@
       }
     }
 
+    // ==========================================
+    // TAB: PLAYER PARTICIPATION & SNAP COUNTS
+    // ==========================================
+    let partState = {
+      team: "Flagler Palm Coast",
+      gameId: "",
+      gamesList: [],
+      plays: [],
+      activePlayIndex: 0,
+      activePlayers: [],
+      teamRoster: [],
+      mode: "logger",
+      queueFilter: "all",
+      rosterPosFilter: "All",
+      rosterSearchQuery: "",
+      snapCountsData: null,
+      snapPosFilter: "All",
+      snapIncludeZero: false,
+      snapSearchQuery: ""
+    };
+
+    function goToParticipation(gameId) {
+      switchTab('participation');
+      if (gameId) {
+        partState.gameId = gameId;
+      }
+      initParticipationTab();
+    }
+
+    async function initParticipationTab() {
+      const teamInput = document.getElementById("partTeamInput");
+      if (teamInput && teamInput.value.trim()) {
+        partState.team = teamInput.value.trim();
+      }
+      await loadTeamRosterForParticipation();
+      await loadParticipationGames();
+    }
+
+    async function loadTeamRosterForParticipation() {
+      try {
+        const res = await fetch(`/api/team/${encodeURIComponent(partState.team)}/roster?passkey=${encodeURIComponent(currentPasskey)}`, {
+          headers: getAuthHeaders()
+        });
+        if (res.ok) {
+          const data = await res.json();
+          partState.teamRoster = data.roster || [];
+        }
+      } catch (err) {
+        console.warn("Could not pre-load roster:", err);
+      }
+    }
+
+    async function loadParticipationGames() {
+      const select = document.getElementById("partGameSelect");
+      if (!select) return;
+      select.innerHTML = `<option value="">Loading games...</option>`;
+
+      try {
+        const res = await fetch(`/api/participation/games?team=${encodeURIComponent(partState.team)}&passkey=${encodeURIComponent(currentPasskey)}`, {
+          headers: getAuthHeaders()
+        });
+        const data = await res.json();
+        partState.gamesList = data.games || [];
+
+        if (partState.gamesList.length === 0) {
+          select.innerHTML = `<option value="">No Ingested Games Found</option>`;
+          const qList = document.getElementById("partPlaysQueueList");
+          if (qList) {
+            qList.innerHTML = `
+              <div class="empty-state" style="padding:20px;">
+                No ingested game film found for <strong>${escapeHtml(partState.team)}</strong>.<br><br>
+                <button class="btn btn-secondary" onclick="seedSamplePlaysBtn()">Seed Sample Game (15 Plays)</button>
+                or upload film in the <strong>Film &amp; Play-by-Play</strong> tab.
+              </div>
+            `;
+          }
+          const ed = document.getElementById("partActivePlayEditorContainer");
+          if (ed) {
+            ed.innerHTML = `<div class="empty-state">No plays to display. Click "Seed Sample Game" to start.</div>`;
+          }
+          return;
+        }
+
+        select.innerHTML = partState.gamesList.map(g => {
+          const isSelected = partState.gameId && g.game_id === partState.gameId ? 'selected' : '';
+          const friendlyGame = formatGameDisplay(g.game_id);
+          const tagInfo = `${g.logged_plays}/${g.total_plays} Tagged (${g.pct_logged}%)`;
+          return `<option value="${escapeHtml(g.game_id)}" ${isSelected}>${escapeHtml(friendlyGame)} [${tagInfo}]</option>`;
+        }).join("");
+
+        if (!partState.gameId || !partState.gamesList.some(g => g.game_id === partState.gameId)) {
+          partState.gameId = partState.gamesList[0].game_id;
+          select.value = partState.gameId;
+        }
+
+        await loadParticipationPlays(0);
+      } catch (err) {
+        select.innerHTML = `<option value="">Error loading games</option>`;
+      }
+    }
+
+    function onParticipationGameChange() {
+      const select = document.getElementById("partGameSelect");
+      if (select) {
+        partState.gameId = select.value;
+        loadParticipationPlays(0);
+        if (partState.mode === 'snaps') {
+          loadComputedSnapCounts();
+        }
+      }
+    }
+
+    async function onParticipationTeamChange() {
+      const teamInput = document.getElementById("partTeamInput");
+      if (teamInput && teamInput.value.trim()) {
+        partState.team = teamInput.value.trim();
+        partState.gameId = "";
+        await loadTeamRosterForParticipation();
+        await loadParticipationGames();
+      }
+    }
+
+    function switchParticipationSubtab(mode) {
+      partState.mode = mode;
+      const btnLogger = document.getElementById("partModeBtnLogger");
+      const btnSnaps = document.getElementById("partModeBtnSnaps");
+      const subLogger = document.getElementById("partLoggerSubtab");
+      const subSnaps = document.getElementById("partSnapsSubtab");
+      const btnExp = document.getElementById("btnExportSnapCsv");
+
+      if (mode === 'logger') {
+        btnLogger.className = "subtab-btn active";
+        btnSnaps.className = "subtab-btn";
+        subLogger.style.display = "block";
+        subSnaps.style.display = "none";
+        if (btnExp) btnExp.style.display = "none";
+      } else {
+        btnLogger.className = "subtab-btn";
+        btnSnaps.className = "subtab-btn active";
+        subLogger.style.display = "none";
+        subSnaps.style.display = "block";
+        if (btnExp) btnExp.style.display = "inline-flex";
+        loadComputedSnapCounts();
+      }
+    }
+
+    async function loadParticipationPlays(selectIndex = 0) {
+      const queueList = document.getElementById("partPlaysQueueList");
+      if (!queueList) return;
+      queueList.innerHTML = `<div class="empty-state"><div class="spinner"></div> Fetching plays...</div>`;
+
+      try {
+        const res = await fetch(`/api/participation/plays?team=${encodeURIComponent(partState.team)}&game_id=${encodeURIComponent(partState.gameId)}&passkey=${encodeURIComponent(currentPasskey)}`, {
+          headers: getAuthHeaders()
+        });
+        const data = await res.json();
+        partState.plays = data.plays || [];
+
+        renderPlayQueue();
+
+        if (partState.plays.length > 0) {
+          const idx = Math.min(Math.max(0, selectIndex), partState.plays.length - 1);
+          selectActivePlay(idx);
+        } else {
+          const ed = document.getElementById("partActivePlayEditorContainer");
+          if (ed) ed.innerHTML = `<div class="empty-state">No plays found in this game.</div>`;
+        }
+      } catch (err) {
+        queueList.innerHTML = `<div class="empty-state" style="color:var(--accent-red);">${err.message}</div>`;
+      }
+    }
+
+    function setQueueFilter(filter, btn) {
+      partState.queueFilter = filter;
+      document.querySelectorAll("#partLoggerSubtab .subtab-btn").forEach(b => {
+        if (b.id && b.id.startsWith("queueFilter")) b.classList.remove("active");
+      });
+      if (btn) btn.classList.add("active");
+      renderPlayQueue();
+    }
+
+    function renderPlayQueue() {
+      const queueList = document.getElementById("partPlaysQueueList");
+      const badge = document.getElementById("partQueueProgressBadge");
+      if (!queueList) return;
+
+      const totalPlays = partState.plays.length;
+      const loggedPlays = partState.plays.filter(p => (p.participating_count || 0) > 0).length;
+      if (badge) {
+        badge.innerText = `${loggedPlays} / ${totalPlays} Tagged (${totalPlays > 0 ? Math.round(loggedPlays/totalPlays*100) : 0}%)`;
+        badge.className = loggedPlays === totalPlays && totalPlays > 0 ? 'badge badge-green' : (loggedPlays > 0 ? 'badge badge-blue' : 'badge badge-neutral');
+      }
+
+      let filtered = partState.plays;
+      if (partState.queueFilter === 'O') {
+        filtered = filtered.filter(p => (p.odk || '').toUpperCase() === 'O');
+      } else if (partState.queueFilter === 'D') {
+        filtered = filtered.filter(p => (p.odk || '').toUpperCase() === 'D');
+      } else if (partState.queueFilter === 'K') {
+        filtered = filtered.filter(p => (p.odk || '').toUpperCase() === 'K' || (p.odk || '').toUpperCase().includes('ST'));
+      } else if (partState.queueFilter === 'unlogged') {
+        filtered = filtered.filter(p => (p.participating_count || 0) === 0);
+      }
+
+      if (filtered.length === 0) {
+        queueList.innerHTML = `<div class="empty-state" style="padding:20px; font-size:12px;">No plays match the selected filter.</div>`;
+        return;
+      }
+
+      queueList.innerHTML = filtered.map(p => {
+        const origIndex = partState.plays.findIndex(x => x.play_id === p.play_id);
+        const isActive = origIndex === partState.activePlayIndex;
+        const count = p.participating_count || 0;
+        
+        let countBadge = `<span class="badge badge-neutral" style="font-size:10px;">0 on field</span>`;
+        if (count === 11) {
+          countBadge = `<span class="badge badge-green" style="font-size:10px;">✓ 11 on field</span>`;
+        } else if (count > 0) {
+          countBadge = `<span class="badge badge-gold" style="font-size:10px;">${count} on field</span>`;
+        }
+
+        const phaseBadge = p.odk === 'O' 
+          ? `<span class="badge badge-gold" style="font-size:9.5px;">OFF</span>` 
+          : (p.odk === 'D' ? `<span class="badge badge-blue" style="font-size:9.5px;">DEF</span>` : `<span class="badge badge-neutral" style="font-size:9.5px;">ST</span>`);
+
+        const ptypeBadge = p.play_type === 'run' 
+          ? `<span style="font-weight:700; color:var(--accent-gold); font-size:11px;">RUN</span>`
+          : (p.play_type === 'pass' ? `<span style="font-weight:700; color:var(--accent-blue); font-size:11px;">PASS</span>` : `<span style="font-size:11px; color:var(--text-muted);">${escapeHtml(p.play_type || '')}</span>`);
+
+        const gainText = p.yards_gained != null 
+          ? `<span style="font-weight:700; color:${p.yards_gained >= 0 ? 'var(--accent-green)' : 'var(--accent-red)'}; font-size:11px;">${p.yards_gained > 0 ? '+' : ''}${p.yards_gained}y</span>` 
+          : '';
+
+        const dnd = (p.down != null && p.distance != null) ? `${p.down}&amp;${p.distance}` : `Q${p.quarter || '-'}`;
+
+        return `
+          <div onclick="selectActivePlay(${origIndex})" style="cursor:pointer; background:${isActive ? '#eff6ff' : '#ffffff'}; border:${isActive ? '2px solid var(--accent-blue)' : '1px solid var(--border)'}; border-radius:6px; padding:10px 12px; transition:all 0.12s ease; box-shadow:${isActive ? '0 2px 4px rgba(37,99,235,0.1)' : 'none'};">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+              <div style="display:flex; align-items:center; gap:6px;">
+                <strong style="font-size:12px; color:var(--accent-navy);">#${p.play_number || (origIndex + 1)}</strong>
+                ${phaseBadge}
+                <span style="font-size:11px; font-weight:700; color:#334155;">${dnd}</span>
+              </div>
+              ${countBadge}
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; font-size:11.5px;">
+              <div style="display:flex; gap:6px; align-items:center;">
+                ${ptypeBadge}
+                ${gainText}
+              </div>
+              <span style="font-size:10.5px; color:var(--text-muted); max-width:130px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(p.description || '')}">
+                ${escapeHtml(p.description || '')}
+              </span>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function selectActivePlay(index) {
+      if (index < 0 || index >= partState.plays.length) return;
+      partState.activePlayIndex = index;
+      const play = partState.plays[index];
+
+      // Clone players assigned to this play
+      partState.activePlayers = (play.participating_players || []).map(p => ({
+        athlete_id: p.athlete_id || null,
+        player_name: p.player_name,
+        jersey_number: p.jersey_number || '',
+        position: p.position || '',
+        team: p.team || partState.team
+      }));
+
+      renderPlayQueue();
+      renderActivePlayEditor();
+    }
+
+    function renderActivePlayEditor() {
+      const container = document.getElementById("partActivePlayEditorContainer");
+      if (!container) return;
+      if (partState.plays.length === 0) {
+        container.innerHTML = `<div class="empty-state">No plays available.</div>`;
+        return;
+      }
+
+      const p = partState.plays[partState.activePlayIndex];
+      const count = partState.activePlayers.length;
+      const hasPrev = partState.activePlayIndex > 0;
+      const prevPlay = hasPrev ? partState.plays[partState.activePlayIndex - 1] : null;
+
+      let countBadge = `<span class="badge badge-neutral" style="font-size:13px; font-weight:700; padding:6px 12px;">${count} / 11 Players Tagged</span>`;
+      if (count === 11) {
+        countBadge = `<span class="badge badge-green" style="font-size:13px; font-weight:700; padding:6px 12px;">✓ 11 Players on Field (Standard)</span>`;
+      } else if (count > 11) {
+        countBadge = `<span class="badge badge-red" style="font-size:13px; font-weight:700; padding:6px 12px;">⚠️ ${count} Players on Field (Too Many)</span>`;
+      } else if (count > 0) {
+        countBadge = `<span class="badge badge-gold" style="font-size:13px; font-weight:700; padding:6px 12px;">${count} / 11 Players Tagged</span>`;
+      }
+
+      const downDist = p.down != null ? `${p.down} &amp; ${p.distance != null ? p.distance : ''}` : '-';
+      const ydl = p.yardline != null ? p.yardline : '-';
+      const gain = p.yards_gained != null ? (p.yards_gained > 0 ? `+${p.yards_gained}` : p.yards_gained) : '-';
+
+      container.innerHTML = `
+        <div class="card" style="margin-bottom:16px;">
+          <!-- Play Header Banner -->
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:14px; border-bottom:1px solid var(--border); padding-bottom:12px;">
+            <div>
+              <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
+                <span class="badge badge-blue" style="font-size:12px; font-weight:700;" title="Full Identifier: ${escapeHtml(p.play_code || '')}">${escapeHtml(formatPlayDisplay(p.play_code, p.play_number || (partState.activePlayIndex + 1)))}</span>
+                <span class="badge ${p.odk === 'O' ? 'badge-gold' : (p.odk === 'D' ? 'badge-blue' : 'badge-neutral')}">${p.odk === 'O' ? 'OFFENSE' : (p.odk === 'D' ? 'DEFENSE' : 'SPECIAL TEAMS')}</span>
+                <span style="font-size:11px; color:var(--text-muted); font-family:monospace;" title="Internal Play Identifier"><code>${escapeHtml(p.play_code || '#' + p.play_number)}</code></span>
+              </div>
+              <div style="font-size:14px; color:#1e293b; font-weight:600; margin-top:4px;">
+                ${escapeHtml(p.description || 'No play description available.')}
+              </div>
+              <div style="display:flex; gap:14px; font-size:12px; color:var(--text-muted); margin-top:6px;">
+                <span>Qtr: <strong>${p.quarter || '-'}</strong></span>
+                <span>Down &amp; Dist: <strong>${downDist}</strong></span>
+                <span>Yardline: <strong>${ydl}</strong></span>
+                <span>Type: <strong>${escapeHtml(p.play_type || '-')}</strong></span>
+                <span>Gain: <strong style="color:${(p.yards_gained || 0) >= 0 ? 'var(--accent-green)' : 'var(--accent-red)'};">${gain} Yds</strong></span>
+              </div>
+            </div>
+
+            <!-- Headcount Indicator & Feedback -->
+            <div style="text-align:right;">
+              ${countBadge}
+              <div id="partSaveFeedback" style="display:none; font-size:11px; font-weight:700; margin-top:4px;"></div>
+            </div>
+          </div>
+
+          <!-- Coach Action Toolbar -->
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:10px 14px; margin-bottom:16px;">
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+              <button class="btn btn-secondary" style="padding:6px 12px; font-size:12px;" onclick="copyParticipationFromPreviousPlay()" ${hasPrev ? '' : 'disabled'} title="Copy personnel lineup from Play #${hasPrev ? (prevPlay.play_number || partState.activePlayIndex) : ''}">
+                📋 Copy from Prev Play
+              </button>
+              <button class="btn btn-secondary" style="padding:6px 12px; font-size:12px;" onclick="quickFillPersonnel('offense')" title="Quick-fill 11 offense roster starters">
+                ⚡ 11 Offense
+              </button>
+              <button class="btn btn-secondary" style="padding:6px 12px; font-size:12px;" onclick="quickFillPersonnel('defense')" title="Quick-fill 11 defense roster starters">
+                ⚡ 11 Defense
+              </button>
+              <button class="btn btn-secondary" style="padding:6px 10px; font-size:12px; color:var(--accent-red);" onclick="clearActivePlayParticipation()" title="Clear all tagged players for this play">
+                🗑️ Clear
+              </button>
+            </div>
+
+            <div style="display:flex; gap:8px; align-items:center;">
+              <button class="btn btn-secondary" style="padding:6px 12px; font-size:12px;" onclick="toggleBatchSection()">
+                ⚡ Batch Apply...
+              </button>
+              <button class="btn btn-secondary" style="padding:6px 14px; font-size:12px;" onclick="saveActivePlayParticipation(false)">
+                💾 Save Play
+              </button>
+              <button class="btn btn-gold" style="padding:6px 16px; font-size:12px;" onclick="saveActivePlayParticipation(true)">
+                💾 Save &amp; Next Play ⏭️
+              </button>
+            </div>
+          </div>
+
+          <!-- Batch Apply Slider / Panel (Hidden by default) -->
+          <div id="batchApplySection" style="display:none; background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:12px 14px; margin-bottom:16px;">
+            <div style="font-size:12px; font-weight:700; color:#b45309; margin-bottom:8px;">
+              ⚡ BATCH APPLY CURRENT LINEUP (${count} PLAYERS) TO MULTIPLE PLAYS:
+            </div>
+            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+              <label style="font-size:12px; color:#475569; font-weight:600;">From Play #:</label>
+              <input type="number" id="batchStartNum" class="search-input" style="width:75px; min-width:75px; padding:4px 8px;" value="${p.play_number || (partState.activePlayIndex + 1)}" min="1" max="${partState.plays.length}">
+              <label style="font-size:12px; color:#475569; font-weight:600;">Through Play #:</label>
+              <input type="number" id="batchEndNum" class="search-input" style="width:75px; min-width:75px; padding:4px 8px;" value="${Math.min(partState.plays.length, (p.play_number || (partState.activePlayIndex + 1)) + 5)}" min="1" max="${partState.plays.length}">
+              <button class="btn btn-gold" style="padding:5px 12px; font-size:12px;" onclick="executeBatchApply()">Apply Lineup to Range</button>
+              <button class="btn btn-secondary" style="padding:5px 10px; font-size:12px;" onclick="toggleBatchSection()">Cancel</button>
+            </div>
+          </div>
+
+          <!-- Current Personnel on Field (Chips) -->
+          <div style="margin-bottom:18px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <strong style="font-size:12px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px;">
+                Players on Field for this Snap (${count}):
+              </strong>
+              <span style="font-size:11px; color:var(--text-muted);">Click ✕ to remove player</span>
+            </div>
+            <div id="activePersonnelChips" style="display:flex; flex-wrap:wrap; gap:6px; min-height:44px; padding:8px 10px; background:#f8fafc; border:1px dashed var(--border); border-radius:8px;">
+              ${renderActivePersonnelChips()}
+            </div>
+          </div>
+
+          <!-- Roster Selection Tray -->
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+              <strong style="font-size:12px; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px;">
+                Select from Team Roster (Click player chip to toggle on/off):
+              </strong>
+              <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <input type="text" id="rosterTraySearch" class="search-input" placeholder="Search name or jersey #..." style="min-width:180px; padding:6px 10px; font-size:12px;" oninput="onRosterSearchInput(this.value)">
+                <div style="display:flex; background:#f1f5f9; border:1px solid var(--border); border-radius:6px; padding:2px;">
+                  <button class="subtab-btn ${partState.rosterPosFilter === 'All' ? 'active' : ''}" style="padding:3px 8px; font-size:11px;" onclick="setRosterPosFilter('All', this)">All</button>
+                  <button class="subtab-btn ${partState.rosterPosFilter === 'Offense' ? 'active' : ''}" style="padding:3px 8px; font-size:11px;" onclick="setRosterPosFilter('Offense', this)">Offense</button>
+                  <button class="subtab-btn ${partState.rosterPosFilter === 'Defense' ? 'active' : ''}" style="padding:3px 8px; font-size:11px;" onclick="setRosterPosFilter('Defense', this)">Defense</button>
+                  <button class="subtab-btn ${partState.rosterPosFilter === 'ST' ? 'active' : ''}" style="padding:3px 8px; font-size:11px;" onclick="setRosterPosFilter('ST', this)">Special Teams</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Roster Tray Player Grid -->
+            <div id="rosterTrayGrid" style="display:flex; flex-wrap:wrap; gap:6px; max-height:260px; overflow-y:auto; padding:8px; background:#ffffff; border:1px solid var(--border); border-radius:8px;">
+              ${renderRosterTrayChips()}
+            </div>
+
+            <!-- Custom Player Quick-Add Bar -->
+            <div style="margin-top:12px; padding-top:12px; border-top:1px dashed var(--border); display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <span style="font-size:11.5px; font-weight:700; color:var(--text-muted);">+ Non-Roster / Custom Player:</span>
+              <input type="text" id="customPlayerNum" class="search-input" placeholder="# (e.g. 24)" style="width:70px; min-width:70px; padding:4px 8px; font-size:12px;">
+              <input type="text" id="customPlayerName" class="search-input" placeholder="Player Name" style="width:160px; min-width:160px; padding:4px 8px; font-size:12px;">
+              <input type="text" id="customPlayerPos" class="search-input" placeholder="Pos (e.g. CB)" style="width:90px; min-width:90px; padding:4px 8px; font-size:12px;">
+              <button class="btn btn-secondary" style="padding:4px 10px; font-size:12px;" onclick="addCustomPlayerToActivePlay()">+ Add Player</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderActivePersonnelChips() {
+      if (partState.activePlayers.length === 0) {
+        return `<span style="font-size:12px; color:var(--text-muted); font-style:italic; padding:6px;">No players currently tagged for this play. Click roster chips below to add.</span>`;
+      }
+
+      return partState.activePlayers.map(p => {
+        const j = p.jersey_number ? `#${escapeHtml(p.jersey_number)}` : '#-';
+        const pos = p.position ? `(${escapeHtml(p.position)})` : '';
+        return `
+          <div style="display:inline-flex; align-items:center; gap:6px; background:#eff6ff; border:1px solid #bfdbfe; color:var(--accent-navy); padding:4px 10px; border-radius:20px; font-size:12px; font-weight:600;">
+            <strong style="color:var(--accent-blue);">${j}</strong>
+            <span>${escapeHtml(p.player_name)}</span>
+            <span style="color:var(--text-muted); font-size:10.5px;">${pos}</span>
+            <span onclick="removePlayerFromActivePlay('${escapeHtml(p.player_name)}')" style="cursor:pointer; margin-left:4px; color:#ef4444; font-weight:bold; font-size:13px;" title="Remove player">&times;</span>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderRosterTrayChips() {
+      let roster = partState.teamRoster || [];
+      if (roster.length === 0) {
+        return `<div class="empty-state" style="padding:16px; font-size:12px;">No roster players loaded. Try typing in the Custom Player box below.</div>`;
+      }
+
+      // Filter by position group
+      if (partState.rosterPosFilter === 'Offense') {
+        const offPos = ["QB", "RB", "WR", "TE", "OL", "T", "G", "C", "FB"];
+        roster = roster.filter(p => p.positions && offPos.some(pos => p.positions.toUpperCase().includes(pos)));
+      } else if (partState.rosterPosFilter === 'Defense') {
+        const defPos = ["DL", "DE", "DT", "NT", "LB", "OLB", "MLB", "ILB", "CB", "DB", "S", "FS", "SS"];
+        roster = roster.filter(p => p.positions && defPos.some(pos => p.positions.toUpperCase().includes(pos)));
+      } else if (partState.rosterPosFilter === 'ST') {
+        const stPos = ["K", "P", "LS"];
+        roster = roster.filter(p => p.positions && stPos.some(pos => p.positions.toUpperCase().includes(pos)));
+      }
+
+      // Filter by search query
+      if (partState.rosterSearchQuery) {
+        const q = partState.rosterSearchQuery.toLowerCase();
+        roster = roster.filter(p => 
+          (p.player_name && p.player_name.toLowerCase().includes(q)) || 
+          (p.jersey_number && p.jersey_number.toLowerCase().includes(q)) ||
+          (p.positions && p.positions.toLowerCase().includes(q))
+        );
+      }
+
+      return roster.map(p => {
+        const isSelected = partState.activePlayers.some(ap => ap.player_name.toLowerCase() === p.player_name.toLowerCase());
+        const j = p.jersey_number ? `#${escapeHtml(p.jersey_number)}` : '';
+        const pos = p.positions ? `(${escapeHtml(p.positions)})` : '';
+
+        if (isSelected) {
+          return `
+            <button onclick="togglePlayerRosterChip('${escapeHtml(p.player_name)}', '${escapeHtml(p.jersey_number || '')}', '${escapeHtml(p.positions || '')}', '${escapeHtml(p.athlete_id || '')}')" style="background:var(--accent-green); color:#ffffff; border:1px solid #16a34a; border-radius:18px; padding:4px 10px; font-size:11.5px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:5px; transition:all 0.1s ease;">
+              <span>✓</span> <strong>${j}</strong> <span>${escapeHtml(p.player_name)}</span> <span style="opacity:0.85; font-size:10px;">${pos}</span>
+            </button>
+          `;
+        } else {
+          return `
+            <button onclick="togglePlayerRosterChip('${escapeHtml(p.player_name)}', '${escapeHtml(p.jersey_number || '')}', '${escapeHtml(p.positions || '')}', '${escapeHtml(p.athlete_id || '')}')" style="background:#f8fafc; color:#334155; border:1px solid var(--border); border-radius:18px; padding:4px 10px; font-size:11.5px; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:5px; transition:all 0.1s ease;">
+              <strong style="color:var(--accent-navy);">${j}</strong> <span>${escapeHtml(p.player_name)}</span> <span style="color:var(--text-muted); font-size:10px;">${pos}</span>
+            </button>
+          `;
+        }
+      }).join("");
+    }
+
+    function togglePlayerRosterChip(name, num, pos, athleteId) {
+      const idx = partState.activePlayers.findIndex(p => p.player_name.toLowerCase() === name.toLowerCase());
+      if (idx >= 0) {
+        partState.activePlayers.splice(idx, 1);
+      } else {
+        partState.activePlayers.push({
+          athlete_id: athleteId || null,
+          player_name: name,
+          jersey_number: num,
+          position: pos,
+          team: partState.team
+        });
+      }
+
+      renderActivePlayEditor();
+    }
+
+    function removePlayerFromActivePlay(name) {
+      const idx = partState.activePlayers.findIndex(p => p.player_name.toLowerCase() === name.toLowerCase());
+      if (idx >= 0) {
+        partState.activePlayers.splice(idx, 1);
+        renderActivePlayEditor();
+      }
+    }
+
+    function setRosterPosFilter(group, btn) {
+      partState.rosterPosFilter = group;
+      renderActivePlayEditor();
+    }
+
+    function onRosterSearchInput(val) {
+      partState.rosterSearchQuery = val.trim();
+      const grid = document.getElementById("rosterTrayGrid");
+      if (grid) grid.innerHTML = renderRosterTrayChips();
+    }
+
+    function addCustomPlayerToActivePlay() {
+      const numInput = document.getElementById("customPlayerNum");
+      const nameInput = document.getElementById("customPlayerName");
+      const posInput = document.getElementById("customPlayerPos");
+
+      const name = nameInput.value.trim();
+      if (!name) {
+        alert("Please enter a player name.");
+        return;
+      }
+
+      const num = numInput.value.trim();
+      const pos = posInput.value.trim();
+
+      const existing = partState.activePlayers.find(p => p.player_name.toLowerCase() === name.toLowerCase());
+      if (!existing) {
+        partState.activePlayers.push({
+          athlete_id: null,
+          player_name: name,
+          jersey_number: num,
+          position: pos,
+          team: partState.team
+        });
+      }
+
+      numInput.value = "";
+      nameInput.value = "";
+      posInput.value = "";
+      renderActivePlayEditor();
+    }
+
+    function clearActivePlayParticipation() {
+      if (partState.activePlayers.length === 0) return;
+      partState.activePlayers = [];
+      renderActivePlayEditor();
+    }
+
+    function copyParticipationFromPreviousPlay() {
+      if (partState.activePlayIndex <= 0) return;
+      const prevPlay = partState.plays[partState.activePlayIndex - 1];
+      if (!prevPlay || !prevPlay.participating_players) return;
+
+      partState.activePlayers = prevPlay.participating_players.map(p => ({
+        athlete_id: p.athlete_id || null,
+        player_name: p.player_name,
+        jersey_number: p.jersey_number || '',
+        position: p.position || '',
+        team: p.team || partState.team
+      }));
+
+      renderActivePlayEditor();
+      showSaveFeedback(`Copied ${partState.activePlayers.length} players from Play #${prevPlay.play_number || partState.activePlayIndex}`, false);
+    }
+
+    function quickFillPersonnel(preset) {
+      const roster = partState.teamRoster || [];
+      if (roster.length === 0) {
+        alert("Roster is still loading, please wait.");
+        return;
+      }
+
+      let selected = [];
+      if (preset === 'offense') {
+        const offPos = ["QB", "RB", "WR", "TE", "OL", "T", "G", "C"];
+        selected = roster.filter(p => p.positions && offPos.some(pos => p.positions.toUpperCase().includes(pos))).slice(0, 11);
+      } else {
+        const defPos = ["DL", "DE", "DT", "LB", "OLB", "MLB", "CB", "DB", "S", "FS", "SS"];
+        selected = roster.filter(p => p.positions && defPos.some(pos => p.positions.toUpperCase().includes(pos))).slice(0, 11);
+      }
+
+      partState.activePlayers = selected.map(p => ({
+        athlete_id: p.athlete_id || null,
+        player_name: p.player_name,
+        jersey_number: p.jersey_number || '',
+        position: p.positions || '',
+        team: partState.team
+      }));
+
+      renderActivePlayEditor();
+      showSaveFeedback(`Filled ${partState.activePlayers.length} ${preset} players`, false);
+    }
+
+    function toggleBatchSection() {
+      const el = document.getElementById("batchApplySection");
+      if (el) el.style.display = (el.style.display === "none" ? "block" : "none");
+    }
+
+    async function executeBatchApply() {
+      const startNum = parseInt(document.getElementById("batchStartNum").value, 10);
+      const endNum = parseInt(document.getElementById("batchEndNum").value, 10);
+
+      if (isNaN(startNum) || isNaN(endNum) || startNum > endNum) {
+        alert("Please enter a valid range of play numbers.");
+        return;
+      }
+
+      const targetPlays = partState.plays.filter(p => {
+        const num = p.play_number || 0;
+        return num >= startNum && num <= endNum;
+      });
+
+      if (targetPlays.length === 0) {
+        alert("No plays found in the specified range.");
+        return;
+      }
+
+      const playIds = targetPlays.map(p => p.play_id);
+      try {
+        const res = await fetch(`/api/play-by-play/batch-participation?passkey=${encodeURIComponent(currentPasskey)}`, {
+          method: "POST",
+          headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
+          body: JSON.stringify({
+            play_ids: playIds,
+            players: partState.activePlayers,
+            team: partState.team
+          })
+        });
+
+        if (!res.ok) throw new Error("Could not apply batch participation.");
+        const data = await res.json();
+        alert(`Successfully applied lineup (${partState.activePlayers.length} players) to ${data.plays_updated} plays!`);
+        toggleBatchSection();
+        await loadParticipationPlays(partState.activePlayIndex);
+      } catch (err) {
+        alert("Batch apply failed: " + err.message);
+      }
+    }
+
+    async function saveActivePlayParticipation(advanceToNext = false) {
+      if (partState.plays.length === 0) return;
+      const play = partState.plays[partState.activePlayIndex];
+
+      try {
+        const res = await fetch(`/api/play-by-play/play/${encodeURIComponent(play.play_code || play.play_id)}/participation?passkey=${encodeURIComponent(currentPasskey)}`, {
+          method: "POST",
+          headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
+          body: JSON.stringify({
+            players: partState.activePlayers,
+            team: partState.team
+          })
+        });
+
+        if (!res.ok) throw new Error("Could not save participation.");
+        const data = await res.json();
+
+        // Update local play record
+        play.participating_players = data.players || [];
+        play.participating_count = data.total_players || 0;
+
+        showSaveFeedback(`Saved ✓ (${data.total_players} players)`, true);
+        renderPlayQueue();
+
+        if (advanceToNext && partState.activePlayIndex < partState.plays.length - 1) {
+          selectActivePlay(partState.activePlayIndex + 1);
+        }
+      } catch (err) {
+        showSaveFeedback(`Save error: ${err.message}`, false, true);
+      }
+    }
+
+    function showSaveFeedback(msg, isSuccess = true, isError = false) {
+      const fb = document.getElementById("partSaveFeedback");
+      if (!fb) return;
+      fb.style.display = "block";
+      fb.innerText = msg;
+      fb.style.color = isError ? "var(--accent-red)" : (isSuccess ? "var(--accent-green)" : "#b45309");
+      setTimeout(() => {
+        if (fb) fb.style.display = "none";
+      }, 3500);
+    }
+
+    async function seedSamplePlaysBtn() {
+      try {
+        const res = await fetch(`/api/play-by-play/seed-sample?team=${encodeURIComponent(partState.team)}&passkey=${encodeURIComponent(currentPasskey)}`, {
+          method: "POST",
+          headers: getAuthHeaders()
+        });
+        const data = await res.json();
+        alert(data.message || "Sample plays loaded successfully!");
+        partState.gameId = data.game_id || "";
+        await loadParticipationGames();
+      } catch (err) {
+        alert("Failed to seed sample plays: " + err.message);
+      }
+    }
+
+    // ==========================================
+    // COMPUTED SNAP COUNTS & ANALYTICS REPORTS
+    // ==========================================
+    async function loadComputedSnapCounts() {
+      const tbody = document.getElementById("snapCountsTableBody");
+      if (!tbody) return;
+      tbody.innerHTML = `<tr><td colspan="11" class="empty-state"><div class="spinner"></div> Computing official snap counts &amp; percentages...</td></tr>`;
+
+      try {
+        const gameParam = partState.gameId ? `&game_id=${encodeURIComponent(partState.gameId)}` : '';
+        const zeroParam = partState.snapIncludeZero ? `&include_zero_snaps=true` : '';
+        const res = await fetch(`/api/snap-counts/${encodeURIComponent(partState.team)}?passkey=${encodeURIComponent(currentPasskey)}${gameParam}${zeroParam}`, {
+          headers: getAuthHeaders()
+        });
+        if (!res.ok) throw new Error("Could not compute snap counts.");
+        const data = await res.json();
+        partState.snapCountsData = data;
+
+        const sum = data.summary || {};
+        document.getElementById("snapTotalPlays").innerText = (sum.total_plays || 0).toLocaleString();
+        document.getElementById("snapOffensePlays").innerText = (sum.offense_plays || 0).toLocaleString();
+        document.getElementById("snapDefensePlays").innerText = (sum.defense_plays || 0).toLocaleString();
+        document.getElementById("snapStPlays").innerText = (sum.st_plays || 0).toLocaleString();
+        document.getElementById("snapActivePlayers").innerText = (sum.active_players || 0).toLocaleString();
+
+        renderSnapCountsTable();
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="11" class="empty-state" style="color:var(--accent-red);">${err.message}</td></tr>`;
+      }
+    }
+
+    function setSnapPosFilter(group, btn) {
+      partState.snapPosFilter = group;
+      document.querySelectorAll("#snapPosFilters .subtab-btn").forEach(b => b.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+      renderSnapCountsTable();
+    }
+
+    function onSnapIncludeZeroChange() {
+      const chk = document.getElementById("snapIncludeZeroCheck");
+      partState.snapIncludeZero = chk ? chk.checked : false;
+      loadComputedSnapCounts();
+    }
+
+    function filterSnapCountsTable() {
+      const input = document.getElementById("snapTableSearch");
+      partState.snapSearchQuery = input ? input.value.trim().toLowerCase() : "";
+      renderSnapCountsTable();
+    }
+
+    function renderSnapCountsTable() {
+      const tbody = document.getElementById("snapCountsTableBody");
+      if (!tbody || !partState.snapCountsData) return;
+
+      let players = partState.snapCountsData.player_counts || [];
+
+      // Filter by pos group
+      if (partState.snapPosFilter && partState.snapPosFilter !== 'All') {
+        players = players.filter(p => p.position && p.position.toUpperCase().includes(partState.snapPosFilter));
+      }
+
+      // Filter by search query
+      if (partState.snapSearchQuery) {
+        const q = partState.snapSearchQuery;
+        players = players.filter(p => 
+          p.player_name.toLowerCase().includes(q) || 
+          (p.jersey_number && p.jersey_number.toLowerCase().includes(q)) ||
+          (p.position && p.position.toLowerCase().includes(q))
+        );
+      }
+
+      if (players.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="11" class="empty-state">No snap count records match the current filters.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = players.map(p => {
+        const pct = p.total_pct || 0.0;
+        const barColor = pct >= 75 ? 'var(--accent-green)' : (pct >= 40 ? 'var(--accent-blue)' : 'var(--accent-gold)');
+        const j = p.jersey_number ? `#${escapeHtml(p.jersey_number)}` : '-';
+
+        return `
+          <tr>
+            <td><strong style="color:var(--accent-navy);">${j}</strong></td>
+            <td>
+              <strong style="color:var(--text-main); font-size:13px;">${escapeHtml(p.player_name)}</strong>
+            </td>
+            <td><span class="badge badge-neutral" style="font-size:10.5px;">${escapeHtml(p.position || '-')}</span></td>
+            <td style="color:var(--text-muted); font-size:12px;">${escapeHtml(p.class_year || '-')}</td>
+            <td style="text-align:right;">
+              <strong style="font-size:14px; color:${p.total_snaps > 0 ? 'var(--accent-navy)' : 'var(--text-muted)'};">${p.total_snaps}</strong>
+            </td>
+            <td>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <div style="flex:1; height:8px; background:#e2e8f0; border-radius:4px; overflow:hidden;">
+                  <div style="width:${pct}%; height:100%; background:${barColor}; border-radius:4px;"></div>
+                </div>
+                <span style="font-size:11.5px; font-weight:700; min-width:42px; text-align:right;">${pct}%</span>
+              </div>
+            </td>
+            <td style="text-align:right;">
+              <strong>${p.offense_snaps}</strong> <span style="font-size:10.5px; color:var(--text-muted);">(${p.offense_pct}%)</span>
+            </td>
+            <td style="text-align:right;">
+              <strong>${p.defense_snaps}</strong> <span style="font-size:10.5px; color:var(--text-muted);">(${p.defense_pct}%)</span>
+            </td>
+            <td style="text-align:right;">
+              <strong>${p.st_snaps}</strong> <span style="font-size:10.5px; color:var(--text-muted);">(${p.st_pct}%)</span>
+            </td>
+            <td style="font-size:11.5px; color:var(--text-muted);">
+              <span style="color:var(--accent-gold); font-weight:600;">${p.run_snaps} Run</span> / <span style="color:var(--accent-blue); font-weight:600;">${p.pass_snaps} Pass</span>
+            </td>
+            <td style="text-align:center;">
+              <button class="btn btn-secondary" style="padding:2px 8px; font-size:11px;" onclick="viewPlayerSnapsDrilldown('${escapeHtml(p.player_name)}')">
+                View Snaps
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function exportSnapCountsCsv() {
+      const gameParam = partState.gameId ? `&game_id=${encodeURIComponent(partState.gameId)}` : '';
+      const zeroParam = partState.snapIncludeZero ? `&include_zero_snaps=true` : '';
+      const url = `/api/snap-counts/${encodeURIComponent(partState.team)}/export?passkey=${encodeURIComponent(currentPasskey)}${gameParam}${zeroParam}`;
+      window.open(url, "_blank");
+    }
+
+    async function viewPlayerSnapsDrilldown(playerName) {
+      const modal = document.getElementById("playerDrilldownOverlay");
+      const title = document.getElementById("drilldownPlayerTitle");
+      const subtitle = document.getElementById("drilldownPlayerSubtitle");
+      const content = document.getElementById("drilldownContent");
+
+      if (!modal) return;
+      modal.style.display = "flex";
+      title.innerText = `${playerName} - Snaps Detail`;
+      subtitle.innerText = `Film participation log for ${partState.team} (${partState.gameId || 'All Games'})`;
+      content.innerHTML = `<div class="empty-state"><div class="spinner"></div> Loading play breakdown...</div>`;
+
+      try {
+        const gameParam = partState.gameId ? `?game_id=${encodeURIComponent(partState.gameId)}` : '';
+        const res = await fetch(`/api/snap-counts/${encodeURIComponent(partState.team)}/player/${encodeURIComponent(playerName)}/plays${gameParam}&passkey=${encodeURIComponent(currentPasskey)}`, {
+          headers: getAuthHeaders()
+        });
+        const data = await res.json();
+        const plays = data.plays || [];
+
+        if (plays.length === 0) {
+          content.innerHTML = `<div class="empty-state">No individual snaps recorded for ${escapeHtml(playerName)}.</div>`;
+          return;
+        }
+
+        content.innerHTML = `
+          <div style="margin-bottom:12px; font-size:13px; font-weight:700; color:var(--accent-navy);">
+            Total Snaps Logged: <strong>${plays.length}</strong>
+          </div>
+          <table style="font-size:11.5px;">
+            <thead>
+              <tr>
+                <th>Play #</th>
+                <th>Phase</th>
+                <th>Qtr</th>
+                <th>Down &amp; Dist</th>
+                <th>Yardline</th>
+                <th>Type</th>
+                <th>Gain</th>
+                <th>Description</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${plays.map(p => `
+                <tr>
+                  <td><strong style="color:var(--accent-navy);" title="${escapeHtml(p.play_code || '')}">${escapeHtml(formatPlayDisplay(p.play_code, p.play_number))}</strong></td>
+                  <td><span class="badge ${p.odk === 'O' ? 'badge-gold' : (p.odk === 'D' ? 'badge-blue' : 'badge-neutral')}">${p.odk || '-'}</span></td>
+                  <td>Q${p.quarter || '-'}</td>
+                  <td><strong>${p.down != null ? p.down + ' & ' + (p.distance != null ? p.distance : '') : '-'}</strong></td>
+                  <td>${p.yardline != null ? p.yardline : '-'}</td>
+                  <td><span class="badge ${p.play_type === 'run' ? 'badge-gold' : 'badge-blue'}">${p.play_type || '-'}</span></td>
+                  <td><strong style="color:${(p.yards_gained || 0) >= 0 ? 'var(--accent-green)' : 'var(--accent-red)'};">${p.yards_gained != null ? (p.yards_gained > 0 ? '+' : '') + p.yards_gained : '-'}</strong></td>
+                  <td style="color:var(--text-muted);">${escapeHtml(p.description || '-')}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        `;
+      } catch (err) {
+        content.innerHTML = `<div class="empty-state" style="color:var(--accent-red);">${err.message}</div>`;
+      }
+    }
+
+    function closePlayerDrilldown() {
+      const modal = document.getElementById("playerDrilldownOverlay");
+      if (modal) modal.style.display = "none";
+    }
+
     function escapeHtml(str) {
       if (!str) return "";
       return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function formatGameDisplay(gameId) {
+      if (!gameId) return "All Games";
+      let clean = String(gameId).trim();
+      if (clean === "all" || clean === "") return "All Games (Season Aggregate)";
+      if (clean.startsWith("GAME_")) {
+        clean = clean.substring(5);
+      }
+      clean = clean.replace(/_VS_/g, " vs. ");
+      clean = clean.replace(/_/g, " ");
+      clean = clean.split(" ").map(w => {
+        const up = w.toUpperCase();
+        if (up === "VS" || up === "VS.") return "vs.";
+        if (up === "FPC") return "FPC";
+        if (up === "TC") return "TC";
+        if (up === "MAT") return "Matanzas";
+        if (up === "SAMPLE") return "(Sample)";
+        if (/^\d{8}$/.test(w)) {
+          return `(${w.substring(0,4)}-${w.substring(4,6)}-${w.substring(6,8)})`;
+        }
+        if (/^\d{4}$/.test(w)) {
+          return `(${w})`;
+        }
+        return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+      }).join(" ");
+      return clean.replace(/\s+/g, " ").trim();
+    }
+
+    function formatPlayDisplay(playCode, playNum) {
+      if (playNum != null && playNum !== "") {
+        return `Play #${playNum}`;
+      }
+      if (!playCode) return "Play #-";
+      const m = String(playCode).match(/_P(\d+)/i);
+      if (m) {
+        return `Play #${parseInt(m[1], 10)}`;
+      }
+      return playCode;
     }
 
     // Initial boot

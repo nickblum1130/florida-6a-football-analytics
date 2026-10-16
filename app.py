@@ -1,3 +1,4 @@
+import csv
 import datetime
 import html
 from io import StringIO
@@ -8,9 +9,10 @@ import shutil
 import sqlite3
 import sys
 import threading
-from typing import Optional
+from typing import Any, Dict, List, Optional
 import uuid
 from bs4 import BeautifulSoup
+from pydantic import BaseModel, Field
 from fastapi import (
     APIRouter,
     Depends,
@@ -137,6 +139,35 @@ def get_db_connection() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
+
+
+def init_participation_table():
+    try:
+        conn = get_db_connection()
+        conn.execute("""
+        CREATE TABLE IF NOT EXISTS play_participation (
+            participation_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            play_id INTEGER NOT NULL,
+            athlete_id TEXT,
+            player_name TEXT NOT NULL,
+            jersey_number TEXT,
+            position TEXT,
+            team TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (play_id) REFERENCES play_by_play(play_id) ON DELETE CASCADE,
+            UNIQUE(play_id, player_name)
+        );
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_participation_play_id ON play_participation(play_id);")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_participation_player_name ON play_participation(player_name);")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_participation_team ON play_participation(team);")
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        print(f"Warning: could not initialize play_participation table: {e}")
+
+
+init_participation_table()
 
 
 def fetch_html(url: str) -> str:
@@ -829,11 +860,9 @@ def generate_game_id(
 
     team_clean = clean_identifier(team) or "TEAM"
     opp_clean = clean_identifier(opponent) if opponent else None
-    uid = uuid.uuid4().hex[:6].upper()
-
     if opp_clean:
-        return f"GAME_{team_clean}_VS_{opp_clean}_{date_str}_{uid}"
-    return f"GAME_{team_clean}_{date_str}_{uid}"
+        return f"GAME_{team_clean}_VS_{opp_clean}_{date_str}"
+    return f"GAME_{team_clean}_{date_str}"
 
 
 @api_router.post("/play-by-play/upload")
@@ -1180,7 +1209,736 @@ def get_team_plays(team_name: str, game_id: Optional[str] = None, limit: int = 1
     }
 
 
+
+# --- PLAYER PARTICIPATION & SNAP COUNTS MODELS & ENDPOINTS ---
+
+class PlayerParticipationItem(BaseModel):
+    athlete_id: Optional[str] = None
+    player_name: str
+    jersey_number: Optional[str] = None
+    position: Optional[str] = None
+    team: Optional[str] = None
+
+
+class PlayParticipationRequest(BaseModel):
+    players: List[PlayerParticipationItem] = []
+    team: Optional[str] = None
+
+
+class BatchParticipationRequest(BaseModel):
+    play_ids: List[int]
+    players: List[PlayerParticipationItem] = []
+    team: Optional[str] = None
+
+
+def _resolve_play_record(conn: sqlite3.Connection, play_identifier: str):
+    if str(play_identifier).isdigit():
+        return conn.execute(
+            """
+            SELECT play_id, play_code, play_number, game_id, team, opponent,
+                   quarter, down, distance, yardline, play_type, yards_gained, odk, description
+            FROM play_by_play
+            WHERE play_id = ?;
+            """,
+            (int(play_identifier),),
+        ).fetchone()
+    return conn.execute(
+        """
+        SELECT play_id, play_code, play_number, game_id, team, opponent,
+               quarter, down, distance, yardline, play_type, yards_gained, odk, description
+        FROM play_by_play
+        WHERE play_code = ? OR LOWER(play_code) = ?;
+        """,
+        (str(play_identifier), str(play_identifier).lower()),
+    ).fetchone()
+
+
+@api_router.get("/participation/games")
+def get_participation_games(team: Optional[str] = None):
+    """
+    Returns list of games with total plays, how many plays have participation logged,
+    and completion percentages for tracking personnel tagging progress.
+    """
+    conn = get_db_connection()
+    team_filter = ""
+    params = []
+    if team and team.strip():
+        team_filter = "WHERE LOWER(p.team) LIKE ?"
+        params.append(f"%{team.strip().lower()}%")
+
+    query = f"""
+        SELECT 
+            p.game_id,
+            p.team,
+            p.opponent,
+            COUNT(DISTINCT p.play_id) AS total_plays,
+            COUNT(DISTINCT pp.play_id) AS logged_plays,
+            MIN(p.play_number) AS min_play_num,
+            MIN(p.created_at) AS first_created
+        FROM play_by_play p
+        LEFT JOIN play_participation pp ON p.play_id = pp.play_id
+        {team_filter}
+        GROUP BY p.game_id, p.team, p.opponent
+        ORDER BY first_created DESC, p.game_id DESC;
+    """
+    rows = conn.execute(query, params).fetchall()
+    games = []
+    for r in rows:
+        tot = r["total_plays"] or 0
+        logged = r["logged_plays"] or 0
+        pct = round((logged / tot * 100), 1) if tot > 0 else 0.0
+        games.append({
+            "game_id": r["game_id"],
+            "team": r["team"],
+            "opponent": r["opponent"] or "Opponent",
+            "total_plays": tot,
+            "logged_plays": logged,
+            "pct_logged": pct,
+        })
+    conn.close()
+    return {"total_games": len(games), "games": games}
+
+
+@api_router.get("/participation/plays")
+def get_participation_plays(
+    team: Optional[str] = None,
+    game_id: Optional[str] = None,
+    limit: int = 500,
+):
+    """
+    Retrieves all plays for a team/game along with currently assigned participating players.
+    """
+    conn = get_db_connection()
+    where = []
+    params = []
+    if team and team.strip():
+        where.append("LOWER(team) LIKE ?")
+        params.append(f"%{team.strip().lower()}%")
+    if game_id and game_id.strip() and game_id.strip() != "all":
+        where.append("(game_id = ? OR LOWER(game_id) LIKE ?)")
+        params.extend([game_id.strip(), f"%{game_id.strip().lower()}%"])
+
+    where_sql = f"WHERE {' AND '.join(where)}" if where else ""
+
+    plays = conn.execute(
+        f"""
+        SELECT play_id, play_code, play_number, game_id, team, opponent,
+               quarter, down, distance, yardline, play_type, yards_gained, odk, description
+        FROM play_by_play
+        {where_sql}
+        ORDER BY play_number ASC, play_id ASC
+        LIMIT ?;
+        """,
+        params + [limit],
+    ).fetchall()
+
+    play_ids = [p["play_id"] for p in plays]
+    part_map = {}
+    if play_ids:
+        placeholders = ",".join(["?"] * len(play_ids))
+        parts = conn.execute(
+            f"""
+            SELECT participation_id, play_id, athlete_id, player_name, jersey_number, position, team
+            FROM play_participation
+            WHERE play_id IN ({placeholders})
+            ORDER BY CAST(jersey_number AS INTEGER) ASC, jersey_number ASC, player_name ASC;
+            """,
+            play_ids,
+        ).fetchall()
+        for r in parts:
+            pid = r["play_id"]
+            if pid not in part_map:
+                part_map[pid] = []
+            part_map[pid].append(dict(r))
+
+    res = []
+    for p in plays:
+        p_dict = dict(p)
+        p_parts = part_map.get(p["play_id"], [])
+        p_dict["participating_players"] = p_parts
+        p_dict["participating_count"] = len(p_parts)
+        res.append(p_dict)
+
+    conn.close()
+    return {
+        "team": team,
+        "game_id": game_id,
+        "total_plays": len(res),
+        "plays": res,
+    }
+
+
+@api_router.get("/play-by-play/play/{play_identifier}/participation")
+def get_play_participation(play_identifier: str):
+    """
+    Returns participation roster logged for a single play.
+    """
+    conn = get_db_connection()
+    play = _resolve_play_record(conn, play_identifier)
+    if not play:
+        conn.close()
+        raise HTTPException(status_code=404, detail=f"Play '{play_identifier}' not found.")
+
+    play_id = play["play_id"]
+    rows = conn.execute(
+        """
+        SELECT participation_id, play_id, athlete_id, player_name, jersey_number, position, team, created_at
+        FROM play_participation
+        WHERE play_id = ?
+        ORDER BY CAST(jersey_number AS INTEGER) ASC, jersey_number ASC, player_name ASC;
+        """,
+        (play_id,),
+    ).fetchall()
+    conn.close()
+
+    return {
+        "play_id": play_id,
+        "play_code": play["play_code"],
+        "team": play["team"],
+        "game_id": play["game_id"],
+        "total_players": len(rows),
+        "players": [dict(r) for r in rows],
+    }
+
+
+@api_router.post("/play-by-play/play/{play_identifier}/participation")
+def set_play_participation(
+    play_identifier: str,
+    req: PlayParticipationRequest,
+):
+    """
+    Sets or updates the complete player participation list for a single play.
+    """
+    conn = get_db_connection()
+    play = _resolve_play_record(conn, play_identifier)
+    if not play:
+        conn.close()
+        raise HTTPException(status_code=404, detail=f"Play '{play_identifier}' not found.")
+
+    play_id = play["play_id"]
+    target_team = req.team or play["team"]
+
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM play_participation WHERE play_id = ?", (play_id,))
+
+    inserted = []
+    seen = set()
+    for p in req.players:
+        name = (p.player_name or "").strip()
+        if not name:
+            continue
+        key = (name.lower(), (p.jersey_number or "").strip())
+        if key in seen:
+            continue
+        seen.add(key)
+
+        cursor.execute(
+            """
+            INSERT INTO play_participation (play_id, athlete_id, player_name, jersey_number, position, team)
+            VALUES (?, ?, ?, ?, ?, ?);
+            """,
+            (play_id, p.athlete_id, name, p.jersey_number, p.position, target_team),
+        )
+        inserted.append({
+            "athlete_id": p.athlete_id,
+            "player_name": name,
+            "jersey_number": p.jersey_number,
+            "position": p.position,
+            "team": target_team,
+        })
+
+    conn.commit()
+    conn.close()
+
+    return {
+        "status": "success",
+        "play_id": play_id,
+        "play_code": play["play_code"],
+        "team": target_team,
+        "total_players": len(inserted),
+        "players": inserted,
+        "message": f"Successfully assigned {len(inserted)} players to play {play['play_code']}.",
+    }
+
+
+@api_router.post("/play-by-play/play/{play_identifier}/participation/copy-from/{source_identifier}")
+def copy_play_participation(
+    play_identifier: str,
+    source_identifier: str,
+):
+    """
+    Quickly copies personnel groupings from a previous play to the current play with 1 click.
+    """
+    conn = get_db_connection()
+    target_play = _resolve_play_record(conn, play_identifier)
+    source_play = _resolve_play_record(conn, source_identifier)
+
+    if not target_play:
+        conn.close()
+        raise HTTPException(status_code=404, detail=f"Target play '{play_identifier}' not found.")
+    if not source_play:
+        conn.close()
+        raise HTTPException(status_code=404, detail=f"Source play '{source_identifier}' not found.")
+
+    src_players = conn.execute(
+        """
+        SELECT athlete_id, player_name, jersey_number, position, team
+        FROM play_participation
+        WHERE play_id = ?
+        ORDER BY CAST(jersey_number AS INTEGER) ASC, jersey_number ASC, player_name ASC;
+        """,
+        (source_play["play_id"],),
+    ).fetchall()
+
+    target_id = target_play["play_id"]
+    target_team = target_play["team"]
+
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM play_participation WHERE play_id = ?", (target_id,))
+
+    copied = []
+    for sp in src_players:
+        cursor.execute(
+            """
+            INSERT INTO play_participation (play_id, athlete_id, player_name, jersey_number, position, team)
+            VALUES (?, ?, ?, ?, ?, ?);
+            """,
+            (target_id, sp["athlete_id"], sp["player_name"], sp["jersey_number"], sp["position"], target_team),
+        )
+        copied.append(dict(sp))
+
+    conn.commit()
+    conn.close()
+
+    return {
+        "status": "success",
+        "copied_from": source_play["play_code"],
+        "copied_to": target_play["play_code"],
+        "count": len(copied),
+        "players": copied,
+        "message": f"Copied {len(copied)} participating players from {source_play['play_code']} to {target_play['play_code']}.",
+    }
+
+
+@api_router.post("/play-by-play/batch-participation")
+def batch_save_participation(req: BatchParticipationRequest):
+    """
+    Batch applies a lineup / personnel grouping to multiple plays in a single atomic request.
+    """
+    if not req.play_ids:
+        raise HTTPException(status_code=400, detail="play_ids list must not be empty.")
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    total_assigned_plays = 0
+
+    for pid in req.play_ids:
+        play = conn.execute("SELECT play_id, team, play_code FROM play_by_play WHERE play_id = ?", (pid,)).fetchone()
+        if not play:
+            continue
+        play_team = req.team or play["team"]
+        cursor.execute("DELETE FROM play_participation WHERE play_id = ?", (pid,))
+
+        seen = set()
+        for p in req.players:
+            name = (p.player_name or "").strip()
+            if not name:
+                continue
+            key = (name.lower(), (p.jersey_number or "").strip())
+            if key in seen:
+                continue
+            seen.add(key)
+            cursor.execute(
+                """
+                INSERT INTO play_participation (play_id, athlete_id, player_name, jersey_number, position, team)
+                VALUES (?, ?, ?, ?, ?, ?);
+                """,
+                (pid, p.athlete_id, name, p.jersey_number, p.position, play_team),
+            )
+        total_assigned_plays += 1
+
+    conn.commit()
+    conn.close()
+
+    return {
+        "status": "success",
+        "plays_updated": total_assigned_plays,
+        "players_count": len(req.players),
+        "message": f"Successfully applied {len(req.players)} players to {total_assigned_plays} plays.",
+    }
+
+
+@api_router.delete("/play-by-play/play/{play_identifier}/participation")
+def clear_play_participation(play_identifier: str):
+    """
+    Clears all logged player participation for a single play.
+    """
+    conn = get_db_connection()
+    play = _resolve_play_record(conn, play_identifier)
+    if not play:
+        conn.close()
+        raise HTTPException(status_code=404, detail=f"Play '{play_identifier}' not found.")
+
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM play_participation WHERE play_id = ?", (play["play_id"],))
+    count = cursor.rowcount
+    conn.commit()
+    conn.close()
+
+    return {
+        "status": "success",
+        "play_id": play["play_id"],
+        "play_code": play["play_code"],
+        "cleared_count": count,
+        "message": f"Cleared participation for play {play['play_code']}.",
+    }
+
+
+@api_router.get("/snap-counts/{team_name}")
+def get_snap_counts(
+    team_name: str,
+    game_id: Optional[str] = None,
+    season: Optional[str] = None,
+    include_zero_snaps: bool = False,
+    position: Optional[str] = None,
+):
+    """
+    Computes comprehensive snap counts, snap percentages, and phase splits (Offense, Defense, Special Teams, Run/Pass)
+    based on recorded player participation.
+    """
+    conn = get_db_connection()
+    clean_team = team_name.strip().lower()
+
+    # Base WHERE clause on play_by_play
+    play_where = ["LOWER(team) LIKE ?"]
+    join_where = ["LOWER(pbp.team) LIKE ?"]
+    play_params = [f"%{clean_team}%"]
+    if game_id and game_id.strip() and game_id.strip() != "all":
+        play_where.append("(game_id = ? OR LOWER(game_id) LIKE ?)")
+        join_where.append("(pbp.game_id = ? OR LOWER(pbp.game_id) LIKE ?)")
+        play_params.extend([game_id.strip(), f"%{game_id.strip().lower()}%"])
+
+    where_sql = " AND ".join(play_where)
+    join_where_sql = " AND ".join(join_where)
+
+    # 1. Total team plays in scope
+    total_plays_row = conn.execute(
+        f"""
+        SELECT 
+            COUNT(*) AS total_plays,
+            SUM(CASE WHEN odk = 'O' OR odk LIKE '%OFF%' THEN 1 ELSE 0 END) AS offense_plays,
+            SUM(CASE WHEN odk = 'D' OR odk LIKE '%DEF%' THEN 1 ELSE 0 END) AS defense_plays,
+            SUM(CASE WHEN odk = 'K' OR odk LIKE '%K%' OR odk LIKE '%ST%' OR odk LIKE '%SPEC%' THEN 1 ELSE 0 END) AS st_plays,
+            SUM(CASE WHEN LOWER(play_type) LIKE '%run%' OR LOWER(play_type) LIKE '%rush%' THEN 1 ELSE 0 END) AS run_plays,
+            SUM(CASE WHEN LOWER(play_type) LIKE '%pass%' THEN 1 ELSE 0 END) AS pass_plays
+        FROM play_by_play
+        WHERE {where_sql};
+        """,
+        play_params,
+    ).fetchone()
+
+    tot_plays = (total_plays_row["total_plays"] if total_plays_row else 0) or 0
+    tot_offense = (total_plays_row["offense_plays"] if total_plays_row else 0) or 0
+    tot_defense = (total_plays_row["defense_plays"] if total_plays_row else 0) or 0
+    tot_st = (total_plays_row["st_plays"] if total_plays_row else 0) or 0
+    tot_run = (total_plays_row["run_plays"] if total_plays_row else 0) or 0
+    tot_pass = (total_plays_row["pass_plays"] if total_plays_row else 0) or 0
+
+    # 2. Query player snap counts joined to play_by_play
+    part_query = f"""
+        SELECT 
+            pp.player_name,
+            pp.jersey_number,
+            pp.position,
+            pp.athlete_id,
+            COUNT(DISTINCT pp.play_id) AS total_snaps,
+            SUM(CASE WHEN pbp.odk = 'O' OR pbp.odk LIKE '%OFF%' THEN 1 ELSE 0 END) AS offense_snaps,
+            SUM(CASE WHEN pbp.odk = 'D' OR pbp.odk LIKE '%DEF%' THEN 1 ELSE 0 END) AS defense_snaps,
+            SUM(CASE WHEN pbp.odk = 'K' OR pbp.odk LIKE '%K%' OR pbp.odk LIKE '%ST%' OR pbp.odk LIKE '%SPEC%' THEN 1 ELSE 0 END) AS st_snaps,
+            SUM(CASE WHEN LOWER(pbp.play_type) LIKE '%run%' OR LOWER(pbp.play_type) LIKE '%rush%' THEN 1 ELSE 0 END) AS run_snaps,
+            SUM(CASE WHEN LOWER(pbp.play_type) LIKE '%pass%' THEN 1 ELSE 0 END) AS pass_snaps
+        FROM play_participation pp
+        JOIN play_by_play pbp ON pp.play_id = pbp.play_id
+        WHERE {join_where_sql}
+        GROUP BY pp.player_name, pp.jersey_number
+        ORDER BY total_snaps DESC, CAST(pp.jersey_number AS INTEGER) ASC;
+    """
+    player_rows = conn.execute(part_query, play_params).fetchall()
+
+    player_counts = []
+    seen_players = set()
+    for r in player_rows:
+        p_name = r["player_name"]
+        j_num = r["jersey_number"]
+        pos = r["position"] or ""
+        seen_players.add(p_name.lower())
+
+        if position and position.strip() and position.strip().upper() != "ALL":
+            pos_filter = position.strip().upper()
+            if pos_filter not in pos.upper():
+                continue
+
+        t_snaps = r["total_snaps"] or 0
+        o_snaps = r["offense_snaps"] or 0
+        d_snaps = r["defense_snaps"] or 0
+        s_snaps = r["st_snaps"] or 0
+        r_snaps = r["run_snaps"] or 0
+        p_snaps = r["pass_snaps"] or 0
+
+        tot_pct = round((t_snaps / tot_plays * 100), 1) if tot_plays > 0 else 0.0
+        off_pct = round((o_snaps / tot_offense * 100), 1) if tot_offense > 0 else 0.0
+        def_pct = round((d_snaps / tot_defense * 100), 1) if tot_defense > 0 else 0.0
+        st_pct = round((s_snaps / tot_st * 100), 1) if tot_st > 0 else 0.0
+
+        player_counts.append({
+            "athlete_id": r["athlete_id"],
+            "player_name": p_name,
+            "jersey_number": j_num,
+            "position": pos,
+            "total_snaps": t_snaps,
+            "total_pct": tot_pct,
+            "offense_snaps": o_snaps,
+            "offense_pct": off_pct,
+            "defense_snaps": d_snaps,
+            "defense_pct": def_pct,
+            "st_snaps": s_snaps,
+            "st_pct": st_pct,
+            "run_snaps": r_snaps,
+            "pass_snaps": p_snaps,
+        })
+
+    # If include_zero_snaps is True, bring in remaining roster athletes
+    if include_zero_snaps:
+        roster_rows = conn.execute(
+            """
+            SELECT athlete_id, player_name, jersey_number, positions, class_year
+            FROM rosters
+            WHERE LOWER(school_name) LIKE ?
+            ORDER BY CAST(jersey_number AS INTEGER) ASC;
+            """,
+            (f"%{clean_team}%",),
+        ).fetchall()
+        for rr in roster_rows:
+            p_name = rr["player_name"]
+            if p_name.lower() in seen_players:
+                continue
+            pos = rr["positions"] or ""
+            if position and position.strip() and position.strip().upper() != "ALL":
+                pos_filter = position.strip().upper()
+                if pos_filter not in pos.upper():
+                    continue
+
+            player_counts.append({
+                "athlete_id": rr["athlete_id"],
+                "player_name": p_name,
+                "jersey_number": rr["jersey_number"],
+                "position": pos,
+                "class_year": rr["class_year"],
+                "total_snaps": 0,
+                "total_pct": 0.0,
+                "offense_snaps": 0,
+                "offense_pct": 0.0,
+                "defense_snaps": 0,
+                "defense_pct": 0.0,
+                "st_snaps": 0,
+                "st_pct": 0.0,
+                "run_snaps": 0,
+                "pass_snaps": 0,
+            })
+
+    conn.close()
+
+    return {
+        "team": team_name,
+        "game_id": game_id or "all",
+        "summary": {
+            "total_plays": tot_plays,
+            "offense_plays": tot_offense,
+            "defense_plays": tot_defense,
+            "st_plays": tot_st,
+            "run_plays": tot_run,
+            "pass_plays": tot_pass,
+            "active_players": len([p for p in player_counts if p["total_snaps"] > 0]),
+            "total_roster_evaluated": len(player_counts),
+        },
+        "player_counts": player_counts,
+    }
+
+
+@api_router.get("/snap-counts/{team_name}/export")
+def export_snap_counts_csv(
+    team_name: str,
+    game_id: Optional[str] = Query(None),
+    include_zero_snaps: bool = Query(False),
+    passkey: Optional[str] = Depends(verify_passkey),
+):
+    """
+    Exports computed snap counts as a CSV spreadsheet.
+    """
+    res = get_snap_counts(team_name=team_name, game_id=game_id, include_zero_snaps=include_zero_snaps)
+    output = StringIO()
+    writer = csv.writer(output)
+
+    writer.writerow([
+        "Jersey Number",
+        "Player Name",
+        "Position",
+        "Total Snaps",
+        "Total Snap %",
+        "Offense Snaps",
+        "Offense Snap %",
+        "Defense Snaps",
+        "Defense Snap %",
+        "ST Snaps",
+        "ST Snap %",
+        "Run Snaps",
+        "Pass Snaps",
+    ])
+
+    for p in res.get("player_counts", []):
+        writer.writerow([
+            p.get("jersey_number") or "",
+            p.get("player_name") or "",
+            p.get("position") or "",
+            p.get("total_snaps", 0),
+            f"{p.get('total_pct', 0.0)}%",
+            p.get("offense_snaps", 0),
+            f"{p.get('offense_pct', 0.0)}%",
+            p.get("defense_snaps", 0),
+            f"{p.get('defense_pct', 0.0)}%",
+            p.get("st_snaps", 0),
+            f"{p.get('st_pct', 0.0)}%",
+            p.get("run_snaps", 0),
+            p.get("pass_snaps", 0),
+        ])
+
+    csv_data = output.getvalue().encode("utf-8")
+    t_clean = clean_identifier(team_name)
+    g_clean = clean_identifier(game_id) if game_id and game_id != "all" else "all_games"
+    filename = f"snap_counts_{t_clean}_{g_clean}.csv"
+
+    return Response(
+        content=csv_data,
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@api_router.get("/snap-counts/{team_name}/player/{player_name}/plays")
+def get_player_snaps_detail(
+    team_name: str,
+    player_name: str,
+    game_id: Optional[str] = None,
+):
+    """
+    Returns every individual play on which the requested player was on the field.
+    """
+    conn = get_db_connection()
+    clean_team = team_name.strip().lower()
+
+    where = ["LOWER(pp.team) LIKE ?", "LOWER(pp.player_name) = ?"]
+    params = [f"%{clean_team}%", player_name.strip().lower()]
+
+    if game_id and game_id.strip() and game_id.strip() != "all":
+        where.append("(pbp.game_id = ? OR LOWER(pbp.game_id) LIKE ?)")
+        params.extend([game_id.strip(), f"%{game_id.strip().lower()}%"])
+
+    where_sql = " AND ".join(where)
+
+    rows = conn.execute(
+        f"""
+        SELECT pbp.play_id, pbp.play_code, pbp.play_number, pbp.game_id, pbp.opponent,
+               pbp.quarter, pbp.down, pbp.distance, pbp.yardline, pbp.play_type,
+               pbp.yards_gained, pbp.odk, pbp.description, pp.jersey_number, pp.position
+        FROM play_participation pp
+        JOIN play_by_play pbp ON pp.play_id = pbp.play_id
+        WHERE {where_sql}
+        ORDER BY pbp.game_id ASC, pbp.play_number ASC, pbp.play_id ASC;
+        """,
+        params,
+    ).fetchall()
+    conn.close()
+
+    return {
+        "team": team_name,
+        "player_name": player_name,
+        "total_snaps": len(rows),
+        "plays": [dict(r) for r in rows],
+    }
+
+
+@api_router.post("/play-by-play/seed-sample")
+def seed_sample_plays(
+    team: str = "Flagler Palm Coast",
+    opponent: str = "Tocoi Creek",
+    game_id: Optional[str] = None,
+):
+    """
+    Seeds a sample 15-play Hudl film dataset into the database so coaches can immediately
+    test participation tagging and compute snap counts out of the box.
+    """
+    sample_csv_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "sample_hudl_test_export.csv")
+    if not os.path.exists(sample_csv_path):
+        raise HTTPException(status_code=404, detail="Sample CSV not found.")
+
+    target_game_id = game_id or f"GAME_{clean_identifier(team)}_VS_{clean_identifier(opponent)}_SAMPLE"
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    existing = cursor.execute("SELECT COUNT(*) FROM play_by_play WHERE game_id = ?", (target_game_id,)).fetchone()[0]
+    if existing > 0:
+        conn.close()
+        return {
+            "status": "already_exists",
+            "game_id": target_game_id,
+            "plays_uploaded": existing,
+            "message": f"Game '{target_game_id}' is already loaded with {existing} plays.",
+        }
+
+    df = pd.read_csv(sample_csv_path)
+    inserted_count = 0
+    for idx, row in df.iterrows():
+        p_num = idx + 1
+        play_code = f"{target_game_id}_P{p_num:03d}"
+        d = safe_int(row.get("DN"))
+        dist = safe_int(row.get("DIST"))
+        gain = safe_int(row.get("GN/LS"))
+        raw_ptype = safe_str(row.get("PLAY TYPE"))
+        ptype = raw_ptype.lower() if raw_ptype else None
+        qtr = safe_int(row.get("QTR"))
+        ydl = safe_int(row.get("YARD LN"))
+        desc = safe_str(row.get("COMMENTS")) or safe_str(row.get("RESULT"))
+        odk = safe_str(row.get("ODK")) or "O"
+        raw_json = json.dumps(row.dropna().to_dict(), default=str)
+
+        cursor.execute(
+            """
+            INSERT INTO play_by_play (
+                game_id, team, opponent, quarter, down, distance, yardline,
+                play_type, yards_gained, is_success, raw_play_data, description,
+                play_number, play_code, is_explosive_pass, is_explosive_run, odk
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, NULL, ?)
+            """,
+            (target_game_id, team, opponent, qtr, d, dist, ydl, ptype, gain, raw_json, desc, p_num, play_code, odk),
+        )
+        inserted_count += 1
+
+    conn.commit()
+    conn.close()
+
+    return {
+        "status": "success",
+        "game_id": target_game_id,
+        "team": team,
+        "opponent": opponent,
+        "plays_uploaded": inserted_count,
+        "message": f"Successfully loaded {inserted_count} sample plays for '{target_game_id}'.",
+    }
+
+
 # --- OPPONENT & SELF-SCOUTING TENDENCIES ENGINE ---
+
 @api_router.get("/scouting/teams")
 def get_scoutable_teams():
     """Returns all teams and opponents that have uploaded game film in the database, including scheduled opponents."""
@@ -2011,6 +2769,7 @@ def get_database_status():
         "leaderboards": get_count("player_leaderboards"),
         "rosters": get_count("rosters"),
         "plays": get_count("play_by_play"),
+        "participations": get_count("play_participation"),
     }
     conn.close()
 

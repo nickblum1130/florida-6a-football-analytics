@@ -328,6 +328,56 @@ curl -X GET "http://127.0.0.1:8000/api/play-by-play/Flagler%20Palm%20Coast"
 
 ---
 
+### 10. Player Participation Tagging per Play
+`POST /api/play-by-play/play/{play_code}/participation`
+`GET /api/play-by-play/play/{play_code}/participation`
+`POST /api/play-by-play/play/{target_code}/participation/copy-from/{source_code}`
+`POST /api/play-by-play/batch-participation`
+`DELETE /api/play-by-play/play/{play_code}/participation`
+
+Tag 11-man personnel participation per play, copy lineups from previous plays across drives, and batch-assign lineups to a series of plays.
+
+**Example Tag Participation**:
+```bash
+curl -X POST "http://127.0.0.1:8000/api/play-by-play/play/2026_WK1_FPC_P001/participation?passkey=flagler-palm-coast-1974" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "team": "Flagler Palm Coast",
+    "players": [
+      {"jersey_number": "6", "player_name": "Alex Roberts", "position": "QB"},
+      {"jersey_number": "2", "player_name": "Troy Reddin", "position": "RB"},
+      {"jersey_number": "8", "player_name": "Stephen Bisulca", "position": "TE"}
+    ]
+  }'
+```
+
+---
+
+### 11. Computed Snap Counts & Share Percentages
+`GET /api/snap-counts/{team_name}`
+`GET /api/snap-counts/{team_name}/player/{player_name}/plays`
+
+Computes official snap volume, total snap percentage (% of team plays), phase share percentages (Offense %, Defense %, Special Teams %), and run vs pass participation splits.
+
+- **Query Parameters**:
+  - `game_id` (string, optional): Filter by specific game ID or `"all"`
+  - `include_zero_snaps` (bool, default: `false`): Include all roster athletes with 0 snaps
+  - `position` (string, optional): Filter by position (e.g. `QB`, `RB`, `WR`, `OL`, `DL`, `LB`, `DB`, `K`)
+
+**Example Snap Counts Request**:
+```bash
+curl -X GET "http://127.0.0.1:8000/api/snap-counts/Flagler%20Palm%20Coast?game_id=2026_WK1_FPC_MAT&passkey=flagler-palm-coast-1974"
+```
+
+---
+
+### 12. Export Snap Counts Spreadsheet
+`GET /api/snap-counts/{team_name}/export`
+
+Downloads a coaching-ready CSV spreadsheet containing jersey numbers, player names, positions, total snaps, snap percentages, offense/defense/ST splits, and run/pass participation.
+
+---
+
 ## Standalone Data Pipeline Scripts
 
 You can refresh or rerun any component of the data pipeline via terminal:
@@ -350,5 +400,7 @@ SQLite database with indices for sub-millisecond API responses:
 - `player_leaderboards`: 1,413 ranked players across 17 statistical categories.
 - `rosters`: 5,024 varsity players with jersey number, position, height, weight, class year, and athlete URL.
 - `play_by_play`: Ingested down-and-distance snaps with `is_success = NULL` (undefined) and raw row JSON.
+- `play_participation`: Individual player participation logged for each down/snap, linking `play_id` to player name, jersey number, position, and team.
 - `v_6a_power_rankings`: View ranking all 81 teams by win % and point differential.
 - `v_team_matchup_overview`: View formatted for head-to-head team scouting comparisons.
+

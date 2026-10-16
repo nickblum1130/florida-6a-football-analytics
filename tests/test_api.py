@@ -311,6 +311,121 @@ def test_export_scouting_pdf():
     print("[PASS] Export coaching dossier PDF endpoint verified")
 
 
+def test_player_participation_and_snap_counts():
+    # 1. Test get participation plays for test game
+    r_plays = client.get(f"/api/participation/plays?team=Flagler%20Palm%20Coast&game_id=2026_WK1_FPC_MAT&passkey={API_PASSKEY}")
+    assert r_plays.status_code == 200
+    plays_data = r_plays.json()
+    assert plays_data["total_plays"] == 5
+    plays = plays_data["plays"]
+    p1 = plays[0]
+    p2 = plays[1]
+
+    # 2. Add player participation for Play 1
+    p1_players = [
+        {"player_name": "Alex Roberts", "jersey_number": "6", "position": "QB"},
+        {"player_name": "Troy Reddin", "jersey_number": "2", "position": "RB"},
+        {"player_name": "Stephen Bisulca", "jersey_number": "8", "position": "TE"},
+    ]
+    r_set = client.post(
+        f"/api/play-by-play/play/{p1['play_code']}/participation?passkey={API_PASSKEY}",
+        json={"players": p1_players, "team": "Flagler Palm Coast"}
+    )
+    assert r_set.status_code == 200
+    res_set = r_set.json()
+    assert res_set["status"] == "success"
+    assert res_set["total_players"] == 3
+    assert len(res_set["players"]) == 3
+
+    # Verify single play participation get
+    r_single = client.get(f"/api/play-by-play/play/{p1['play_code']}/participation?passkey={API_PASSKEY}")
+    assert r_single.status_code == 200
+    assert r_single.json()["total_players"] == 3
+
+    # 3. Test copy participation from Play 1 to Play 2
+    r_copy = client.post(
+        f"/api/play-by-play/play/{p2['play_code']}/participation/copy-from/{p1['play_code']}?passkey={API_PASSKEY}"
+    )
+    assert r_copy.status_code == 200
+    res_copy = r_copy.json()
+    assert res_copy["status"] == "success"
+    assert res_copy["count"] == 3
+
+    # 4. Test batch participation for plays 3, 4, 5
+    batch_ids = [plays[2]["play_id"], plays[3]["play_id"], plays[4]["play_id"]]
+    batch_players = [
+        {"player_name": "Alex Roberts", "jersey_number": "6", "position": "QB"},
+        {"player_name": "Mathias Parker", "jersey_number": "0", "position": "DE"},
+    ]
+    r_batch = client.post(
+        f"/api/play-by-play/batch-participation?passkey={API_PASSKEY}",
+        json={"play_ids": batch_ids, "players": batch_players, "team": "Flagler Palm Coast"}
+    )
+    assert r_batch.status_code == 200
+    assert r_batch.json()["plays_updated"] == 3
+
+    # 5. Test participation games progress tracking
+    r_games = client.get(f"/api/participation/games?team=Flagler&passkey={API_PASSKEY}")
+    assert r_games.status_code == 200
+    games = r_games.json()["games"]
+    fpc_game = next((g for g in games if g["game_id"] == "2026_WK1_FPC_MAT"), None)
+    assert fpc_game is not None
+    assert fpc_game["logged_plays"] == 5
+    assert fpc_game["pct_logged"] == 100.0
+
+    # 6. Test computed snap counts
+    r_snaps = client.get(f"/api/snap-counts/Flagler%20Palm%20Coast?game_id=2026_WK1_FPC_MAT&passkey={API_PASSKEY}")
+    assert r_snaps.status_code == 200
+    snap_data = r_snaps.json()
+    summary = snap_data["summary"]
+    assert summary["total_plays"] == 5
+    assert summary["offense_plays"] == 3  # Plays 1, 2, 5 are O
+    assert summary["defense_plays"] == 2  # Plays 3, 4 are D
+
+    players_snaps = snap_data["player_counts"]
+    # Alex Roberts was on all 5 plays
+    alex = next(p for p in players_snaps if p["player_name"] == "Alex Roberts")
+    assert alex["total_snaps"] == 5
+    assert alex["total_pct"] == 100.0
+    assert alex["offense_snaps"] == 3
+    assert alex["defense_snaps"] == 2
+
+    # Troy Reddin was on plays 1 and 2
+    troy = next(p for p in players_snaps if p["player_name"] == "Troy Reddin")
+    assert troy["total_snaps"] == 2
+    assert troy["offense_snaps"] == 2
+    assert troy["defense_snaps"] == 0
+
+    # 7. Test include_zero_snaps=True
+    r_zero = client.get(f"/api/snap-counts/Flagler%20Palm%20Coast?include_zero_snaps=true&passkey={API_PASSKEY}")
+    assert r_zero.status_code == 200
+    all_roster_snaps = r_zero.json()["player_counts"]
+    assert len(all_roster_snaps) > 10
+    zero_snap_players = [p for p in all_roster_snaps if p["total_snaps"] == 0]
+    assert len(zero_snap_players) > 0
+
+    # 8. Test player snaps drilldown
+    r_drill = client.get(f"/api/snap-counts/Flagler%20Palm%20Coast/player/Alex%20Roberts/plays?passkey={API_PASSKEY}")
+    assert r_drill.status_code == 200
+    assert r_drill.json()["total_snaps"] == 5
+
+    # 9. Test snap counts CSV export
+    r_export = client.get(f"/api/snap-counts/Flagler%20Palm%20Coast/export?game_id=2026_WK1_FPC_MAT&passkey={API_PASSKEY}")
+    assert r_export.status_code == 200
+    assert "text/csv" in r_export.headers.get("content-type", "")
+    assert "Content-Disposition" in r_export.headers
+    assert "attachment" in r_export.headers["Content-Disposition"]
+    assert "Alex Roberts" in r_export.text
+
+    # 10. Test clear participation
+    r_clear = client.delete(f"/api/play-by-play/play/{p1['play_code']}/participation?passkey={API_PASSKEY}")
+    assert r_clear.status_code == 200
+    r_check = client.get(f"/api/play-by-play/play/{p1['play_code']}/participation?passkey={API_PASSKEY}")
+    assert r_check.json()["total_players"] == 0
+
+    print("[PASS] Player participation and snap counts calculation verified")
+
+
 def setup_test_plays():
     csv_content = """PLAY #,ODK,QTR,DN,DIST,YARD LN,PLAY TYPE,RESULT,GN/LS,OFF FORM,DEF FRONT,HASH,COMMENTS
 1,O,1,1,10,-25,Run,Complete,4,Gun Trips Right,4-3,M,Inside zone handoff
@@ -333,6 +448,7 @@ def teardown_test_plays():
     from app import DB_PATH
     with sqlite3.connect(DB_PATH) as conn:
         conn.execute("DELETE FROM play_by_play;")
+        conn.execute("DELETE FROM play_participation;")
         conn.commit()
 
 
@@ -357,6 +473,8 @@ if __name__ == "__main__":
         test_export_scouting_report()
         test_game_progress_bars()
         test_export_scouting_pdf()
+        test_player_participation_and_snap_counts()
     finally:
         teardown_test_plays()
     print("\nAll tests passed successfully! Clean, professional, and verified.")
+
