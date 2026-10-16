@@ -285,7 +285,8 @@ def get_power_rankings(limit: int = 81):
             SELECT official_rank, school_name, overall_wins || '-' || overall_losses AS record,
                    ROUND(overall_pct, 3) AS win_pct, maxpreps_rating, strength_of_schedule,
                    rank_movement, points_for, points_against, point_differential,
-                   ROUND(ppg, 1) AS scoring_offense, ROUND(papg, 1) AS scoring_defense, streak
+                   ROUND(ppg, 1) AS scoring_offense, ROUND(papg, 1) AS scoring_defense, streak,
+                   mascot_url
             FROM teams
             WHERE maxpreps_rating IS NOT NULL
             ORDER BY official_rank ASC
@@ -492,13 +493,19 @@ def get_team_schedule(team_name: str):
 
 
 @api_router.get("/matchup/{team1}/{team2}")
-def get_matchup_comparison(team1: str, team2: str):
+def get_matchup_comparison(
+    team1: str,
+    team2: str,
+    venue: str = Query("team_a_home", description="Venue location: 'team_a_home', 'team_b_home', or 'neutral'")
+):
     """
-    Compares two Class 6A teams head-to-head:
+    Compares two Class 6A teams head-to-head using a deterministic, calibrated rating model:
     - Official MaxPreps Rating & Strength of Schedule (SOS)
-    - Rating Differential & Implied Point Spread
-    - Scoring Offense (PPG) vs Scoring Defense (PAPG)
-    - Past head-to-head encounters and common opponents this season
+    - Venue-calibrated Implied Point Spread (Home Field Advantage: +/-2.5 pts)
+    - Projected Scores & Win Probability Percentage (logistic power model)
+    - Transparent Model Breakdown (Base Rating Diff, HFA, SOS Quality Adjustment)
+    - All-time Head-to-Head series record and multi-year game logs
+    - Common opponents comparison
     """
     conn = get_db_connection()
 
@@ -508,7 +515,7 @@ def get_matchup_comparison(team1: str, team2: str):
             SELECT school_name, official_rank, maxpreps_rating, strength_of_schedule,
                    overall_wins || '-' || overall_losses AS record, overall_pct,
                    points_for, points_against, point_differential,
-                   ROUND(ppg, 1) AS ppg, ROUND(papg, 1) AS papg, streak
+                   ROUND(ppg, 1) AS ppg, ROUND(papg, 1) AS papg, streak, mascot_url
             FROM teams
             WHERE LOWER(school_name) LIKE ?;
             """,
@@ -525,38 +532,157 @@ def get_matchup_comparison(team1: str, team2: str):
     t1_dict = dict(s1)
     t2_dict = dict(s2)
 
-    rating_diff = None
-    favored = None
-    spread = None
-    if t1_dict.get("maxpreps_rating") and t2_dict.get("maxpreps_rating"):
-        diff = round(t1_dict["maxpreps_rating"] - t2_dict["maxpreps_rating"], 1)
-        rating_diff = abs(diff)
-        if diff > 0:
-            favored = t1_dict["school_name"]
-            spread = f"{t1_dict['school_name']} by ~{rating_diff} pts"
-        elif diff < 0:
-            favored = t2_dict["school_name"]
-            spread = f"{t2_dict['school_name']} by ~{rating_diff} pts"
-        else:
-            spread = "Even / Pick'em"
+    # 1. Venue & Home Field Advantage (+2.5 pts for host, 0 for neutral)
+    if not isinstance(venue, str):
+        venue = "team_a_home"
+    venue_norm = venue.strip().lower()
+    if venue_norm in ("team_a_home", "a_home", "home"):
+        hfa = 2.5
+        venue_label = f"{t1_dict['school_name']} (Home Field Advantage: +2.5 pts)"
+    elif venue_norm in ("team_b_home", "b_home", "away"):
+        hfa = -2.5
+        venue_label = f"{t2_dict['school_name']} (Home Field Advantage: +2.5 pts)"
+    else:
+        hfa = 0.0
+        venue_label = "Neutral Field (0.0 pts)"
 
+    # 2. Base Rating Differential
+    r1 = t1_dict.get("maxpreps_rating") or 0.0
+    r2 = t2_dict.get("maxpreps_rating") or 0.0
+    rating_diff = round(r1 - r2, 1)
+
+    # 3. Strength of Schedule (SOS) Quality Calibration
+    sos1 = t1_dict.get("strength_of_schedule") or 0.0
+    sos2 = t2_dict.get("strength_of_schedule") or 0.0
+    sos_diff = round(sos1 - sos2, 1)
+    sos_adj = round(max(-3.0, min(3.0, 0.15 * sos_diff)), 1)
+
+    # 4. Net Point Spread (positive = Team A favored, negative = Team B favored)
+    net_spread_a = round(rating_diff + hfa + sos_adj, 1)
+
+    if net_spread_a > 0:
+        favored_team = t1_dict["school_name"]
+        spread_display = f"{t1_dict['school_name']} by ~{abs(net_spread_a)} pts"
+    elif net_spread_a < 0:
+        favored_team = t2_dict["school_name"]
+        spread_display = f"{t2_dict['school_name']} by ~{abs(net_spread_a)} pts"
+    else:
+        favored_team = "Even"
+        spread_display = "Even / Pick'em"
+
+    # 5. Win Probabilities (Logistic sigmoid sports power model)
+    win_prob_a = round(1.0 / (1.0 + 10.0 ** (-net_spread_a / 13.5)) * 100, 1)
+    win_prob_b = round(100.0 - win_prob_a, 1)
+
+    # 6. Projected Scoring & Over/Under
+    ppg1 = t1_dict.get("ppg") or 24.0
+    papg1 = t1_dict.get("papg") or 24.0
+    ppg2 = t2_dict.get("ppg") or 24.0
+    papg2 = t2_dict.get("papg") or 24.0
+
+    proj_a = max(3.0, round(0.5 * (ppg1 + papg2) + 0.5 * hfa + 0.25 * rating_diff, 0))
+    proj_b = max(3.0, round(0.5 * (ppg2 + papg1) - 0.5 * hfa - 0.25 * rating_diff, 0))
+    projected_total = int(proj_a + proj_b)
+
+    # 7. Historical Head-to-Head Encounters
     h2h_rows = conn.execute(
         """
         SELECT date, home_team, home_score, away_team, away_score, margin, winner
         FROM game_scores
         WHERE (LOWER(home_team) LIKE ? AND LOWER(away_team) LIKE ?)
-           OR (LOWER(home_team) LIKE ? AND LOWER(away_team) LIKE ?);
+           OR (LOWER(home_team) LIKE ? AND LOWER(away_team) LIKE ?)
+        ORDER BY date DESC;
         """,
-        (f"%{team1}%", f"%{team2}%", f"%{team2}%", f"%{team1}%"),
+        (f"%{team1.strip().lower()}%", f"%{team2.strip().lower()}%", f"%{team2.strip().lower()}%", f"%{team1.strip().lower()}%"),
     ).fetchall()
     h2h = [dict(r) for r in h2h_rows]
 
+    t1_wins = sum(1 for g in h2h if (g.get("winner") or "").lower() in t1_dict["school_name"].lower())
+    t2_wins = sum(1 for g in h2h if (g.get("winner") or "").lower() in t2_dict["school_name"].lower())
+    ties = len(h2h) - t1_wins - t2_wins
+    if len(h2h) > 0:
+        if t1_wins > t2_wins:
+            series_status = f"{t1_dict['school_name']} leads {t1_wins}-{t2_wins}" + (f"-{ties}" if ties else "")
+        elif t2_wins > t1_wins:
+            series_status = f"{t2_dict['school_name']} leads {t2_wins}-{t1_wins}" + (f"-{ties}" if ties else "")
+        else:
+            series_status = f"Series tied {t1_wins}-{t2_wins}" + (f"-{ties}" if ties else "")
+    else:
+        series_status = "No prior head-to-head games recorded in database"
+
+    # 8. Common Opponents Analysis
+    common_rows = conn.execute(
+        """
+        WITH team1_games AS (
+            SELECT CASE WHEN LOWER(home_team) LIKE ? THEN away_team ELSE home_team END as opp,
+                   date, home_score, away_score, winner,
+                   CASE WHEN LOWER(home_team) LIKE ? THEN home_score ELSE away_score END as pts_for,
+                   CASE WHEN LOWER(home_team) LIKE ? THEN away_score ELSE home_score END as pts_against
+            FROM game_scores
+            WHERE (LOWER(home_team) LIKE ? OR LOWER(away_team) LIKE ?)
+              AND home_score IS NOT NULL AND away_score IS NOT NULL
+        ),
+        team2_games AS (
+            SELECT CASE WHEN LOWER(home_team) LIKE ? THEN away_team ELSE home_team END as opp,
+                   date, home_score, away_score, winner,
+                   CASE WHEN LOWER(home_team) LIKE ? THEN home_score ELSE away_score END as pts_for,
+                   CASE WHEN LOWER(home_team) LIKE ? THEN away_score ELSE home_score END as pts_against
+            FROM game_scores
+            WHERE (LOWER(home_team) LIKE ? OR LOWER(away_team) LIKE ?)
+              AND home_score IS NOT NULL AND away_score IS NOT NULL
+        )
+        SELECT g1.opp,
+               g1.date as t1_date, g1.pts_for as t1_pts_for, g1.pts_against as t1_pts_against, g1.winner as t1_winner,
+               g2.date as t2_date, g2.pts_for as t2_pts_for, g2.pts_against as t2_pts_against, g2.winner as t2_winner
+        FROM team1_games g1
+        JOIN team2_games g2 ON LOWER(g1.opp) = LOWER(g2.opp)
+        ORDER BY g1.date DESC;
+        """,
+        (f"%{team1.strip().lower()}%", f"%{team1.strip().lower()}%", f"%{team1.strip().lower()}%", f"%{team1.strip().lower()}%", f"%{team1.strip().lower()}%",
+         f"%{team2.strip().lower()}%", f"%{team2.strip().lower()}%", f"%{team2.strip().lower()}%", f"%{team2.strip().lower()}%", f"%{team2.strip().lower()}%")
+    ).fetchall()
+    common_opponents = [dict(r) for r in common_rows]
+
     conn.close()
+
     return {
         "matchup": f"{t1_dict['school_name']} vs {t2_dict['school_name']}",
-        "implied_spread": spread,
+        "implied_spread": spread_display,
+        "favored_team": favored_team,
+        "net_spread": net_spread_a,
         "team_a": t1_dict,
         "team_b": t2_dict,
+        "projected_scores": {
+            "team_a_points": int(proj_a),
+            "team_b_points": int(proj_b),
+            "projected_total": projected_total,
+            "projected_winner": t1_dict["school_name"] if proj_a > proj_b else (t2_dict["school_name"] if proj_b > proj_a else "Tie")
+        },
+        "win_probabilities": {
+            "team_a_pct": win_prob_a,
+            "team_b_pct": win_prob_b
+        },
+        "model_breakdown": {
+            "venue": venue_norm,
+            "venue_description": venue_label,
+            "home_field_advantage_pts": hfa,
+            "rating_differential_pts": rating_diff,
+            "sos_quality_adjustment_pts": sos_adj,
+            "formula_explanation": (
+                f"Net Spread ({net_spread_a:+.1f} pts) = Rating Diff ({rating_diff:+.1f}) "
+                f"+ Venue HFA ({hfa:+.1f}) + SOS Calibration ({sos_adj:+.1f}). "
+                f"Win probability calculated via standardized logistic power curve."
+            )
+        },
+        "series_history": {
+            "summary": series_status,
+            "total_games": len(h2h),
+            "team_a_wins": t1_wins,
+            "team_b_wins": t2_wins,
+            "ties": ties,
+            "games": h2h
+        },
+        "common_opponents": common_opponents,
         "head_to_head_games": h2h,
     }
 
@@ -568,6 +694,25 @@ def clean_identifier(name: Optional[str]) -> str:
         return ""
     cleaned = re.sub(r"[^A-Za-z0-9]+", "_", name.strip()).strip("_").upper()
     return cleaned
+
+
+def safe_int(val, default=None):
+    if val is None or pd.isna(val):
+        return default
+    try:
+        s = str(val).strip()
+        if s.startswith("+"):
+            s = s[1:].strip()
+        return int(float(s))
+    except (ValueError, TypeError):
+        return default
+
+
+def safe_str(val, default=None):
+    if val is None or pd.isna(val):
+        return default
+    s = str(val).strip()
+    return s if s else default
 
 
 def generate_game_id(
@@ -624,8 +769,10 @@ async def upload_play_by_play(
 ):
     """
     Uploads a Hudl play-by-play CSV into SQLite.
+    Safely parses all numerical and string fields without crashing on shifted or dirty rows.
+    Preserves Offense, Defense, and Special Teams snaps with ODK classification.
     Automatically generates unique, indexable game_id and play_code if missing.
-    NOTE: 'is_success' is left UNDEFINED (NULL) per instructions until formula is specified.
+    NOTE: 'is_success', 'is_explosive_pass', and 'is_explosive_run' are left UNDEFINED (NULL).
     """
     if not file.filename.endswith(".csv"):
         raise HTTPException(status_code=400, detail="File must be a CSV file.")
@@ -634,7 +781,12 @@ async def upload_play_by_play(
     try:
         df = pd.read_csv(StringIO(content.decode("utf-8", errors="ignore")))
     except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Could not parse CSV: {e}")
+        raise HTTPException(status_code=400, detail=f"Could not parse CSV: {str(e)}")
+
+    # Drop completely empty rows
+    df = df.dropna(how="all")
+    if df.empty:
+        raise HTTPException(status_code=400, detail="Uploaded CSV file is empty.")
 
     col_map = {col: col.strip().upper() for col in df.columns}
     inv_map = {v: k for k, v in col_map.items()}
@@ -645,20 +797,18 @@ async def upload_play_by_play(
                 return df[inv_map[k]]
         return None
 
-    odk_series = get_val(["ODK", "O/D/K", "OFF/DEF"])
-    if odk_series is not None:
-        mask = odk_series.astype(str).str.strip().str.upper().isin(["O", "OFF", "OFFENSE"])
-        df = df[mask]
-
+    odk_series = get_val(["ODK", "EFFECTIVE_ODK", "O/D/K", "OFF/DEF", "PHASE"])
     down_series = get_val(["DN", "DOWN"])
     dist_series = get_val(["DIST", "DISTANCE", "YARDS TO GO", "TG"])
     gain_series = get_val(["GN/LS", "GAIN", "YARDS", "YDS", "GAIN/LOSS", "YARDS GAINED"])
-    type_series = get_val(["PLAY TYPE", "PLAY_TYPE", "TYPE", "RUN/PASS"])
+    type_series = get_val(["PLAY TYPE", "PLAY_TYPE", "PLAY_TYPE_LC", "TYPE", "RUN/PASS"])
     qtr_series = get_val(["QTR", "QUARTER"])
     ydl_series = get_val(["YARD LN", "YARDLINE", "YARD_LINE", "YD LN"])
-    desc_series = get_val(["RESULT", "PLAY", "PLAY DESCRIPTION", "DESCRIPTION", "COMMENTS"])
+    desc_series = get_val(["RESULT", "RESULT_LC", "PLAY", "PLAY DESCRIPTION", "DESCRIPTION", "COMMENTS"])
+    game_series = get_val(["GAME", "OPPONENT", "OPPONENT_NAME", "MATCHUP"])
+    season_series = get_val(["SEASON", "YEAR"])
 
-    # Auto-generate or extract indexable Game ID
+    # Base Game ID generator
     final_game_id = generate_game_id(df, team, opponent, game_id)
 
     # Detect existing play number column if available in CSV
@@ -673,42 +823,86 @@ async def upload_play_by_play(
 
     conn = get_db_connection()
     cursor = conn.cursor()
+
+    # Ensure odk column exists
+    try:
+        cursor.execute("ALTER TABLE play_by_play ADD COLUMN odk TEXT;")
+    except sqlite3.OperationalError:
+        pass
+
     inserted_count = 0
+    seen_play_codes = set()
+    first_play_code = None
 
     for idx, (_, row) in enumerate(df.iterrows()):
-        d = int(row[down_series.name]) if down_series is not None and pd.notna(row[down_series.name]) else None
-        dist = int(row[dist_series.name]) if dist_series is not None and pd.notna(row[dist_series.name]) else None
-        gain = int(row[gain_series.name]) if gain_series is not None and pd.notna(row[gain_series.name]) else None
-        ptype = str(row[type_series.name]).strip().lower() if type_series is not None and pd.notna(row[type_series.name]) else None
-        qtr = int(row[qtr_series.name]) if qtr_series is not None and pd.notna(row[qtr_series.name]) else None
-        ydl = int(row[ydl_series.name]) if ydl_series is not None and pd.notna(row[ydl_series.name]) else None
-        desc = str(row[desc_series.name]).strip() if desc_series is not None and pd.notna(row[desc_series.name]) else None
+        d = safe_int(row[down_series.name]) if down_series is not None else None
+        dist = safe_int(row[dist_series.name]) if dist_series is not None else None
+        gain = safe_int(row[gain_series.name]) if gain_series is not None else None
 
-        # Determine play number & indexable play code
-        p_num = None
-        if play_num_col is not None and pd.notna(row[play_num_col]):
-            try:
-                p_num = int(float(str(row[play_num_col]).strip()))
-            except (ValueError, TypeError):
-                p_num = idx + 1
+        raw_ptype = safe_str(row[type_series.name]) if type_series is not None else None
+        ptype = None
+        if raw_ptype:
+            pl = raw_ptype.lower()
+            if "run" in pl or "rush" in pl:
+                ptype = "run"
+            elif "pass" in pl or "complete" in pl or "incomplete" in pl or "interception" in pl:
+                ptype = "pass"
+            else:
+                ptype = pl
+
+        qtr = safe_int(row[qtr_series.name]) if qtr_series is not None else None
+        ydl = safe_int(row[ydl_series.name]) if ydl_series is not None else None
+        desc = safe_str(row[desc_series.name]) if desc_series is not None else None
+
+        odk = safe_str(row[odk_series.name]) if odk_series is not None else None
+        if odk:
+            odk = odk.upper()
+            if "OFF" in odk: odk = "O"
+            elif "DEF" in odk: odk = "D"
+            elif "K" in odk or "S" in odk: odk = "K"
+            elif odk not in ("O", "D", "K"): odk = odk[:1]
+
+        # Determine opponent and game_id per row if multiple games are in the CSV
+        row_opp = safe_str(row[game_series.name]) if game_series is not None else None
+        opp_to_use = row_opp or opponent or "OPPONENT"
+
+        row_season = safe_int(row[season_series.name]) if season_series is not None else None
+        if row_opp and row_season:
+            row_game_id = f"GAME_{clean_identifier(team)}_{row_season}_VS_{clean_identifier(row_opp)}"
+        elif row_opp:
+            row_game_id = f"GAME_{clean_identifier(team)}_VS_{clean_identifier(row_opp)}"
         else:
+            row_game_id = final_game_id
+
+        p_num = safe_int(row[play_num_col]) if play_num_col is not None else (idx + 1)
+        if p_num is None:
             p_num = idx + 1
 
-        play_code = f"{final_game_id}_P{p_num:03d}"
-        raw_json = json.dumps(row.dropna().to_dict())
+        base_code = f"{row_game_id}_P{p_num:03d}"
+        if base_code not in seen_play_codes:
+            play_code = base_code
+            seen_play_codes.add(base_code)
+        else:
+            play_code = f"{row_game_id}_P{p_num:03d}_{idx+1}"
+            seen_play_codes.add(play_code)
+
+        if first_play_code is None:
+            first_play_code = play_code
+
+        raw_json = json.dumps(row.dropna().to_dict(), default=str)
 
         cursor.execute(
             """
             INSERT INTO play_by_play (
                 game_id, team, opponent, quarter, down, distance, yardline,
                 play_type, yards_gained, is_success, raw_play_data, description,
-                play_number, play_code, is_explosive_pass, is_explosive_run
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, NULL)
+                play_number, play_code, is_explosive_pass, is_explosive_run, odk
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, NULL, ?)
             """,
             (
-                final_game_id,
+                row_game_id,
                 team,
-                opponent or "OPPONENT",
+                opp_to_use,
                 qtr,
                 d,
                 dist,
@@ -719,6 +913,7 @@ async def upload_play_by_play(
                 desc,
                 p_num,
                 play_code,
+                odk,
             ),
         )
         inserted_count += 1
@@ -732,7 +927,7 @@ async def upload_play_by_play(
         "team": team,
         "opponent": opponent,
         "plays_uploaded": inserted_count,
-        "sample_play_code": f"{final_game_id}_P001" if inserted_count > 0 else None,
+        "sample_play_code": first_play_code or (f"{final_game_id}_P001" if inserted_count > 0 else None),
         "metrics_status": {
             "success": "undefined",
             "explosive_pass": "undefined",
@@ -862,7 +1057,7 @@ def get_team_plays(team_name: str, game_id: Optional[str] = None, limit: int = 1
 # --- OPPONENT & SELF-SCOUTING TENDENCIES ENGINE ---
 @api_router.get("/scouting/teams")
 def get_scoutable_teams():
-    """Returns all teams and opponents that have uploaded game film in the database."""
+    """Returns all teams and opponents that have uploaded game film in the database, including scheduled opponents."""
     conn = get_db_connection()
     team_rows = conn.execute(
         """
@@ -879,6 +1074,19 @@ def get_scoutable_teams():
         WHERE opponent IS NOT NULL AND opponent != 'OPPONENT' AND opponent != ''
         GROUP BY opponent
         ORDER BY play_count DESC;
+        """
+    ).fetchall()
+
+    # Scheduled opponents for Flagler Palm Coast
+    sched_rows = conn.execute(
+        """
+        SELECT DISTINCT CASE 
+            WHEN LOWER(home_team) LIKE '%flagler%' THEN away_team 
+            ELSE home_team 
+        END as opp
+        FROM game_scores
+        WHERE (LOWER(home_team) LIKE '%flagler%' OR LOWER(away_team) LIKE '%flagler%')
+          AND home_team IS NOT NULL AND away_team IS NOT NULL;
         """
     ).fetchall()
     conn.close()
@@ -902,44 +1110,84 @@ def get_scoutable_teams():
         else:
             teams_dict[r["team"]]["play_count"] += r["play_count"]
 
+    for s in sched_rows:
+        opp_name = s["opp"]
+        if opp_name and opp_name not in teams_dict:
+            teams_dict[opp_name] = {
+                "team": opp_name,
+                "play_count": 0,
+                "game_count": 1,
+                "category": "2026 Scheduled Opponent",
+            }
+
     return {"total_teams": len(teams_dict), "teams": list(teams_dict.values())}
 
 
 @api_router.get("/scouting/report/{team_name}")
-def get_scouting_report(team_name: str, game_id: Optional[str] = None):
+def get_scouting_report(
+    team_name: str,
+    game_id: Optional[str] = None,
+    phase: Optional[str] = "all",
+    mode: Optional[str] = "opponent",
+):
     """
     Computes situational football tendencies (Down & Distance, Run/Pass ratio,
     Yards Per Play, Field Zone) from uploaded Hudl play-by-play film.
-    Supports both Opponent Scouting and Self-Scouting.
+    Supports both Opponent Scouting and Self-Scouting with Offense / Defense phase flipping.
     """
     conn = get_db_connection()
-    params = [f"%{team_name.strip().lower()}%"]
-    game_filter_sql = ""
+    clean_team = team_name.strip().lower()
+    phase = (phase or "all").strip().lower()
+    mode = (mode or "opponent").strip().lower()
+
+    params = []
+    where_clauses = []
+
+    # 1. Team & Phase Filtering
+    # If mode == "self" or user selected Flagler Palm Coast directly in self mode:
+    if mode == "self" or ("flagler" in clean_team and mode != "opponent"):
+        where_clauses.append("LOWER(team) LIKE ?")
+        params.append(f"%{clean_team}%")
+        if phase == "offense":
+            where_clauses.append("(odk IN ('O', 'OFF') OR odk IS NULL)")
+        elif phase == "defense":
+            where_clauses.append("odk IN ('D', 'DEF')")
+    else:
+        # mode == "opponent": We are scouting an opponent (e.g. Matanzas, Spruce Creek, Creekside)
+        # When scouting Opponent Offense:
+        # In FPC film, FPC is `team` and Opponent is `opponent`. FPC on Defense (odk = 'D') is Opponent Offense!
+        # If Opponent was tagged as `team`, then odk = 'O' is their offense.
+        if phase == "offense":
+            where_clauses.append(
+                "((LOWER(opponent) LIKE ? AND (odk IN ('D', 'DEF') OR odk IS NULL)) OR (LOWER(team) LIKE ? AND odk IN ('O', 'OFF')))"
+            )
+            params.extend([f"%{clean_team}%", f"%{clean_team}%"])
+        elif phase == "defense":
+            # Opponent Defense:
+            # In FPC film, FPC on Offense (odk = 'O') is Opponent Defense!
+            # If Opponent was tagged as `team`, then odk = 'D' is their defense.
+            where_clauses.append(
+                "((LOWER(opponent) LIKE ? AND odk IN ('O', 'OFF')) OR (LOWER(team) LIKE ? AND odk IN ('D', 'DEF')))"
+            )
+            params.extend([f"%{clean_team}%", f"%{clean_team}%"])
+        else: # phase == "all"
+            where_clauses.append("(LOWER(opponent) LIKE ? OR LOWER(team) LIKE ?)")
+            params.extend([f"%{clean_team}%", f"%{clean_team}%"])
+
     if game_id and game_id.strip() and game_id.upper() != "ALL":
-        game_filter_sql = "AND (game_id = ? OR LOWER(game_id) LIKE ?)"
+        where_clauses.append("(game_id = ? OR LOWER(game_id) LIKE ?)")
         params.extend([game_id.strip(), f"%{game_id.strip().lower()}%"])
 
+    where_sql = " AND ".join(where_clauses)
     query = f"""
         SELECT play_id, play_code, play_number, game_id, team, opponent, quarter, down, distance,
                yardline, play_type, yards_gained, is_success, is_explosive_pass, is_explosive_run,
-               description, created_at
+               description, odk, created_at
         FROM play_by_play
-        WHERE LOWER(team) LIKE ? {game_filter_sql}
+        WHERE {where_sql}
         ORDER BY play_number ASC, play_id ASC;
     """
     rows = conn.execute(query, tuple(params)).fetchall()
-
-    # If no plays found under team, check if opponent was tagged with this name
-    if not rows:
-        query_opp = f"""
-            SELECT play_id, play_code, play_number, game_id, team, opponent, quarter, down, distance,
-                   yardline, play_type, yards_gained, is_success, is_explosive_pass, is_explosive_run,
-                   description, created_at
-            FROM play_by_play
-            WHERE LOWER(opponent) LIKE ? {game_filter_sql}
-            ORDER BY play_number ASC, play_id ASC;
-        """
-        rows = conn.execute(query_opp, tuple(params)).fetchall()
 
     conn.close()
 

@@ -1,79 +1,69 @@
-# 🏈 How to Upload Game Play-by-Play (No Experience Needed!)
+# How to Upload Game Play-by-Play Data (No Technical Experience Needed)
 
-This guide is designed for **coaches, video coordinators, team parents, and analysts** to easily upload game data into the analytics database without needing any technical or coding knowledge.
-
----
-
-## 🚀 Quick Step-by-Step Instructions
-
-### Step 1: Open the App or Upload Link in Your Browser
-Click or copy one of the links below into Google Chrome, Safari, or Microsoft Edge:
-
-- **Full Interactive Analytics Dashboard**:  
-  👉 **[http://localhost:8000/dashboard](http://localhost:8000/dashboard)** *(Click the "📥 Film & Play-by-Play" tab)*
-- **Direct Single-Purpose Upload Page**:  
-  👉 **[http://localhost:8000/upload](http://localhost:8000/upload)**
-- **If you are on another laptop or phone on the same Wi-Fi/network**:  
-  👉 **[http://100.70.108.36:8000/dashboard](http://100.70.108.36:8000/dashboard)**
+This guide is designed for coaches, video coordinators, team staff, and analysts to upload Hudl play-by-play game film into the analytics platform.
 
 ---
 
-### Step 2: Enter the Secret Passkey 🔑
-To protect team scouting data from the public, enter the team passkey:
+## Step-by-Step Instructions
 
+### Step 1: Open the Dashboard or Upload Page
+Open Google Chrome, Safari, or Microsoft Edge and navigate to:
+- **Interactive Dashboard**: [http://localhost:8000/dashboard](http://localhost:8000/dashboard) (Click the **Film & Play-by-Play** tab)
+- **Direct Upload Page**: [http://localhost:8000/upload](http://localhost:8000/upload)
+
+---
+
+### Step 2: Enter the Team Passkey
+To protect private scouting data, enter the team passkey:
 ```text
 flagler-palm-coast-1974
 ```
-*(Your browser will remember this passkey automatically for future uploads).*
+Your browser will remember this passkey automatically for future sessions.
 
 ---
 
-### Step 3: Fill in Game Details & Choose Your File
-1. **Team Name**: Defaults to `Flagler Palm Coast`.
-2. **Opponent Name** *(Optional)*: Enter who FPC played (e.g. `Matanzas`, `Tocoi Creek`, `DeLand`).
-3. **Game ID** *(Optional)*: Leave blank or enter a custom tag (e.g. `2026_WK1_FPC_MAT`).
-   - ⚡ **Automatic Indexing**: If left blank, the system automatically detects dates or generates an indexable Game ID (e.g. `GAME_FLAGLER_PALM_COAST_VS_MATANZAS_20261015_A4B2`) and assigns structured play codes (e.g. `..._P001`, `..._P002`) to each snap!
-4. **Select CSV File**: Click **Choose File** (or **Browse**) and select your `.csv` file from your computer.
+### Step 3: Choose an Upcoming Game from the Schedule or Enter Details Manually
+- **Using the 2026 Schedule Queue (Easiest)**:
+  1. In the **Film & Play-by-Play** tab, look at the **Flagler Palm Coast 2026 Season Schedule & Upcoming Opponent Queue** table at the top.
+  2. Find the game you want to ingest film for (e.g. Creekside, Atlantic Coast, Orange Park).
+  3. Click **Upload Film**.
+  4. The form below is automatically pre-filled with the team name, opponent name, and formatted Game ID!
+- **Manual Ingestion**:
+  1. **Team Name**: Defaults to `Flagler Palm Coast`.
+  2. **Opponent Name** (Optional): Enter opponent (e.g. `Matanzas`, `Tocoi Creek`, `Creekside`).
+  3. **Game ID** (Optional): Enter a custom tag or leave blank for automatic generation.
 
 ---
 
-### Step 4: Click the Big Blue Button!
-Click **"Upload & Ingest Snaps"**.
-
-- The system will process every play in 1–2 seconds.
-- You will see a green **"Success!"** message with the **Game ID** and sample **Play Index Code**.
-- A direct link will appear to review the uploaded plays in the dashboard or API.
+### Step 4: Select CSV File & Ingest
+1. Click **Choose File** (or **Browse**) and select your Hudl `.csv` file.
+2. Click **Ingest Snaps Into Database**.
+3. In 1 to 2 seconds, the system processes and indexes every play.
+4. Both offensive snaps (`ODK = O`) and defensive snaps (`ODK = D`) are preserved and indexed with unique play codes (e.g. `GAME_FPC_VS_CREEKSIDE_P001`).
+5. A green confirmation banner displays the total plays uploaded and indexed Game ID.
 
 ---
 
-## 📥 How to Export the CSV from Hudl (If You Have Hudl Access)
+## How to Export the CSV from Hudl
 
-If your contact or coaching staff is exporting directly from Hudl:
-
-1. Log into **[Hudl.com](https://www.hudl.com)**.
+If exporting directly from Hudl:
+1. Log into [Hudl.com](https://www.hudl.com).
 2. Go to **Video** and select the game you want to export.
-3. In the breakdown data grid at the bottom, click the **three dots (...)** or **Export** button in the upper-right corner of the stat table.
-4. Select **Export to CSV** (or Excel, then save as `.csv`).
-5. Upload that file using the link in **Step 1** above!
+3. In the breakdown data grid, click the **Export** button (or three dots menu) in the upper-right corner of the breakdown table.
+4. Select **Export to CSV**.
+5. Upload that file into the platform using the steps above.
 
 ---
 
-## ❓ Frequently Asked Questions & Troubleshooting
+## Column Recognition
 
-### What if the page says "Cannot connect" or won't load?
-The API server must be running on the host machine. If you are starting it on your computer, ensure the terminal window has this command running:
-```bash
-python3 -m uvicorn app:app --host 0.0.0.0 --port 8000 --reload
-```
-
-### Does our CSV need specific column names?
-**No!** The system automatically recognizes variations of Hudl column names:
-- Down: `DN`, `Down`, `DOWN`
-- Distance: `DIST`, `Distance`, `Yards to Go`
-- Yards Gained: `GN/LS`, `Gain`, `GAIN`, `Yards`
-- Play Type: `PLAY TYPE`, `Type`, `Run/Pass`
-- Quarter: `QTR`, `Quarter`
-- Opponent & Scrimmage Filter: Automatically filters offensive snaps (`ODK == 'O'`).
-
-### What if I make a mistake or upload the wrong file?
-You can re-upload anytime, or ask the team administrator to reset specific game entries in `florida_6a.db`.
+The ingestion engine automatically recognizes all standard variations of Hudl column names:
+- **ODK / Phase**: `ODK`, `Effective_ODK`, `O/D/K`, `Phase`, `Off/Def`
+- **Down**: `DN`, `Down`, `DOWN`
+- **Distance**: `DIST`, `Distance`, `Yards to Go`, `TG`
+- **Yards Gained**: `GN/LS`, `Gain`, `GAIN`, `Yards`, `Yards Gained`
+- **Play Type**: `Play_type_LC`, `Play Type`, `Type`, `Run/Pass`
+- **Quarter**: `QTR`, `Quarter`
+- **Yard Line**: `YARD LN`, `Yardline`, `Yard_Line`, `YD LN`
+- **Play Number**: `PLAY #`, `Play Number`, `Clip #`, `Snap #`
+- **Game / Opponent**: Automatically detects multi-game CSVs and indexes plays per game.

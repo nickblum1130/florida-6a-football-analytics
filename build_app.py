@@ -23,7 +23,10 @@ def build():
     for folder in ["build", "dist"]:
         if os.path.exists(folder):
             print(f"Cleaning {folder}/...")
-            shutil.rmtree(folder)
+            if platform.system() != "Windows":
+                subprocess.call(["rm", "-rf", folder])
+            else:
+                shutil.rmtree(folder, ignore_errors=True)
 
     # Run PyInstaller with app.spec
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "app.spec"]

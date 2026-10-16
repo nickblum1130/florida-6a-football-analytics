@@ -32,15 +32,42 @@ def test_unauthorized():
 def test_rankings():
     r = client.get(f"/api/rankings?limit=5&passkey={API_PASSKEY}")
     assert r.status_code == 200
-    assert len(r.json()["rankings"]) == 5
-    print("[PASS] Rankings endpoint passed")
+    rankings = r.json()["rankings"]
+    assert len(rankings) == 5
+    assert "mascot_url" in rankings[0]
+    print("[PASS] Rankings endpoint with mascot_url passed")
 
 
 def test_matchup():
-    r = client.get(f"/api/matchup/Flagler/Tocoi?passkey={API_PASSKEY}")
-    assert r.status_code == 200
-    assert "implied_spread" in r.json()
-    print("[PASS] Matchup predictor passed")
+    # Test Home vs Away vs Neutral
+    r_home = client.get(f"/api/matchup/Flagler/Tocoi?venue=team_a_home&passkey={API_PASSKEY}")
+    assert r_home.status_code == 200
+    data_home = r_home.json()
+    assert "implied_spread" in data_home
+    assert "projected_scores" in data_home
+    assert "win_probabilities" in data_home
+    assert "model_breakdown" in data_home
+    assert "series_history" in data_home
+    assert data_home["model_breakdown"]["home_field_advantage_pts"] == 2.5
+    assert data_home["team_a"]["mascot_url"] is not None
+
+    r_away = client.get(f"/api/matchup/Flagler/Tocoi?venue=team_b_home&passkey={API_PASSKEY}")
+    assert r_away.status_code == 200
+    data_away = r_away.json()
+    assert data_away["model_breakdown"]["home_field_advantage_pts"] == -2.5
+
+    # Home spread minus Away spread should equal exactly 5.0 points of Home Field Advantage!
+    hfa_diff = round(data_home["net_spread"] - data_away["net_spread"], 1)
+    assert hfa_diff == 5.0, f"Expected 5.0 pts HFA differential, got {hfa_diff}"
+
+    # Test multi-year series history for Flagler vs Spruce Creek
+    r_sc = client.get(f"/api/matchup/Flagler/Spruce%20Creek?passkey={API_PASSKEY}")
+    assert r_sc.status_code == 200
+    data_sc = r_sc.json()
+    assert data_sc["series_history"]["total_games"] >= 4
+    assert "tied" in data_sc["series_history"]["summary"].lower() or "leads" in data_sc["series_history"]["summary"].lower()
+
+    print("[PASS] Calibrated Matchup predictor with venue HFA, win probability, and multi-year series history passed")
 
 
 def test_roster_search():
@@ -168,6 +195,48 @@ def test_hudl_csv_upload_test_dataset():
     print("[PASS] Real Hudl CSV dataset upload and scouting metrics verified")
 
 
+def test_scouting_phase_flip():
+    # Opponent Offense vs Opponent Defense for Matanzas
+    r_opp_off = client.get(f"/api/scouting/report/Matanzas?phase=offense&mode=opponent&passkey={API_PASSKEY}")
+    assert r_opp_off.status_code == 200
+    d_off = r_opp_off.json()
+    assert d_off["total_plays"] > 0
+    assert "run_pass_ratio" in d_off
+
+    r_opp_def = client.get(f"/api/scouting/report/Matanzas?phase=defense&mode=opponent&passkey={API_PASSKEY}")
+    assert r_opp_def.status_code == 200
+    d_def = r_opp_def.json()
+    assert d_def["total_plays"] > 0
+    assert "run_pass_ratio" in d_def
+
+    # Self Scout Offense vs Self Scout Defense for Flagler Palm Coast
+    r_self_off = client.get(f"/api/scouting/report/Flagler%20Palm%20Coast?phase=offense&mode=self&passkey={API_PASSKEY}")
+    assert r_self_off.status_code == 200
+    d_self_off = r_self_off.json()
+    assert d_self_off["total_plays"] > 0
+
+    r_self_def = client.get(f"/api/scouting/report/Flagler%20Palm%20Coast?phase=defense&mode=self&passkey={API_PASSKEY}")
+    assert r_self_def.status_code == 200
+    d_self_def = r_self_def.json()
+    assert d_self_def["total_plays"] > 0
+    print("[PASS] Scouting report phase flip (Offense/Defense for Opponent & Self) passed")
+
+
+def test_fpc_schedule_and_upcoming():
+    r = client.get(f"/api/team/Flagler%20Palm%20Coast/schedule?passkey={API_PASSKEY}")
+    assert r.status_code == 200
+    data = r.json()
+    assert "schedule" in data
+    assert len(data["schedule"]) >= 10
+
+    # Verify upcoming games exist in schedule
+    sched_text = " ".join([f"{g.get('home_team')} vs {g.get('away_team')}" for g in data["schedule"]])
+    assert "Creekside" in sched_text
+    assert "Atlantic Coast" in sched_text
+    assert "Orange Park" in sched_text
+    print("[PASS] Flagler Palm Coast schedule with upcoming 2026 opponents verified")
+
+
 if __name__ == "__main__":
     print(f"Running API Tests with Passkey: {API_PASSKEY} ...")
     test_root()
@@ -179,6 +248,8 @@ if __name__ == "__main__":
     test_dashboard()
     test_play_by_play_auto_indexing()
     test_scouting_report()
+    test_scouting_phase_flip()
+    test_fpc_schedule_and_upcoming()
     test_database_status_and_update()
     test_hudl_csv_upload_test_dataset()
     print("\nAll tests passed successfully! Clean, professional, and verified.")
