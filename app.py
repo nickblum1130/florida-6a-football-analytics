@@ -566,7 +566,7 @@ def root(request: Request, format: Optional[str] = None):
             "/api/team/{team_name}/roster": "Instant roster lookup for any 6A team (5,000+ players in DB)",
             "/api/team/{team_name}/schedule": "Team schedule, game-by-game results, and score margins",
             "/api/rosters/search": "Search players statewide by position, class year, height, weight, school",
-            "/api/play-by-play/upload": "POST: Upload Hudl play-by-play CSV (success metric left undefined)",
+            "/api/play-by-play/upload": "POST: Upload Hudl play-by-play CSV",
             "/api/play-by-play/{team_name}": "GET: Retrieve play-by-play logs for a specific team",
             "/upload": "Browser HTML upload interface for Hudl CSV files",
         },
@@ -1092,7 +1092,7 @@ def get_player_stat_map(conn: sqlite3.Connection, clean_team: str, roster_rows: 
 def calculate_player_grade(player: dict, pos_code: str, pos_group: str, stat_entry: dict, snaps: int) -> dict:
     """
     Computes a professional player rating (62-98) and letter grade (A, B, C, D)
-    evaluating position-specific season stats, completion %, success, explosive plays, physicals, snaps,
+    evaluating position-specific season stats, completion %, yards, physicals, snaps,
     and national combine athletic benchmark percentiles.
     """
     is_starter = player.get("is_starter", False) or player.get("depth_rank", 1) == 1
@@ -2144,7 +2144,6 @@ async def upload_play_by_play(
     Safely parses all numerical and string fields without crashing on shifted or dirty rows.
     Preserves Offense, Defense, and Special Teams snaps with ODK classification.
     Automatically generates unique, indexable game_id, play_code, and clean short_code (e.g. 001_001).
-    NOTE: 'is_success', 'is_explosive_pass', and 'is_explosive_run' are left UNDEFINED (NULL).
     """
     if not file.filename.endswith(".csv"):
         raise HTTPException(status_code=400, detail="File must be a CSV file.")
@@ -2293,9 +2292,9 @@ async def upload_play_by_play(
             """
             INSERT INTO play_by_play (
                 game_id, team, opponent, quarter, down, distance, yardline,
-                play_type, yards_gained, is_success, raw_play_data, description,
-                play_number, play_code, is_explosive_pass, is_explosive_run, odk, short_code
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, NULL, ?, ?)
+                play_type, yards_gained, raw_play_data, description,
+                play_number, play_code, odk, short_code
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 row_game_id,
@@ -2330,15 +2329,9 @@ async def upload_play_by_play(
         "plays_uploaded": inserted_count,
         "sample_play_code": first_play_code or (f"{final_game_id}_P001" if inserted_count > 0 else None),
         "sample_short_code": first_short_code or (f"{game_num:03d}_001" if inserted_count > 0 else None),
-        "metrics_status": {
-            "success": "undefined",
-            "explosive_pass": "undefined",
-            "explosive_run": "undefined",
-            "note": "Success, explosive pass, and explosive run definitions are left undefined until user defines custom yardage formulas.",
-        },
         "message": (
             f"Successfully indexed {inserted_count} plays with Game ID '{final_game_id}' (Game {game_num:03d}) "
-            f"and play code (e.g. '{game_num:03d}_001'). Success, explosive pass, and explosive run metrics left undefined (NULL)."
+            f"and play code (e.g. '{game_num:03d}_001')."
         ),
     }
 
@@ -2385,7 +2378,7 @@ def get_single_play(play_identifier: str):
     play_id = play_dict["play_id"]
     raw_row = conn.execute(
         """
-        SELECT raw_play_data, created_at, is_success, is_explosive_pass, is_explosive_run
+        SELECT raw_play_data, created_at
         FROM play_by_play
         WHERE play_id = ?;
         """,
@@ -2395,9 +2388,6 @@ def get_single_play(play_identifier: str):
 
     if raw_row:
         play_dict["created_at"] = raw_row["created_at"]
-        play_dict["is_success"] = raw_row["is_success"]
-        play_dict["is_explosive_pass"] = raw_row["is_explosive_pass"]
-        play_dict["is_explosive_run"] = raw_row["is_explosive_run"]
         if raw_row["raw_play_data"]:
             try:
                 play_dict["raw_play_data"] = json.loads(raw_row["raw_play_data"])
@@ -2434,8 +2424,7 @@ def get_team_plays(team_name: str, game_id: Optional[str] = None, limit: int = 1
         rows = conn.execute(
             """
             SELECT play_id, play_code, short_code, play_number, game_id, team, opponent, quarter, down, distance,
-                   yardline, play_type, yards_gained, is_success, is_explosive_pass, is_explosive_run,
-                   description, created_at
+                   yardline, play_type, yards_gained, description, created_at
             FROM play_by_play
             WHERE LOWER(team) LIKE ? AND (game_id = ? OR LOWER(game_id) LIKE ?)
             ORDER BY play_number ASC, play_id ASC
@@ -2447,8 +2436,7 @@ def get_team_plays(team_name: str, game_id: Optional[str] = None, limit: int = 1
         rows = conn.execute(
             """
             SELECT play_id, play_code, short_code, play_number, game_id, team, opponent, quarter, down, distance,
-                   yardline, play_type, yards_gained, is_success, is_explosive_pass, is_explosive_run,
-                   description, created_at
+                   yardline, play_type, yards_gained, description, created_at
             FROM play_by_play
             WHERE LOWER(team) LIKE ?
             ORDER BY play_number ASC, play_id ASC
@@ -2483,7 +2471,6 @@ def get_team_plays(team_name: str, game_id: Optional[str] = None, limit: int = 1
                 "runs": 0,
                 "passes": 0,
                 "total_gain": 0,
-                "stuff_count": 0,
                 "plays": []
             }
         g = game_dict[gid]
@@ -2494,8 +2481,6 @@ def get_team_plays(team_name: str, game_id: Optional[str] = None, limit: int = 1
         g["total_gain"] += gain
         if "run" in ptype or "rush" in ptype:
             g["runs"] += 1
-            if gain <= 0:
-                g["stuff_count"] += 1
         elif "pass" in ptype:
             g["passes"] += 1
 
@@ -2505,7 +2490,6 @@ def get_team_plays(team_name: str, game_id: Optional[str] = None, limit: int = 1
         run_pct = round((g["runs"] / tot) * 100, 1)
         pass_pct = round((g["passes"] / tot) * 100, 1)
         avg_gain = round(g["total_gain"] / tot, 1)
-        stuff_rate = round((g["stuff_count"] / (g["runs"] or 1)) * 100, 1)
         game_summaries.append({
             "game_id": gid,
             "opponent": g["opponent"],
@@ -2516,8 +2500,6 @@ def get_team_plays(team_name: str, game_id: Optional[str] = None, limit: int = 1
             "pass_pct": pass_pct,
             "total_gain": g["total_gain"],
             "avg_gain": avg_gain,
-            "stuff_rate_pct": stuff_rate,
-            "stuff_count": g["stuff_count"],
         })
 
     return {
@@ -2526,11 +2508,6 @@ def get_team_plays(team_name: str, game_id: Optional[str] = None, limit: int = 1
         "count": len(plays),
         "game_summaries": game_summaries,
         "plays": plays,
-        "metrics_status": {
-            "success": "undefined",
-            "explosive_pass": "undefined",
-            "explosive_run": "undefined",
-        },
     }
 
 
@@ -3402,9 +3379,9 @@ def seed_sample_plays(
             """
             INSERT INTO play_by_play (
                 game_id, team, opponent, quarter, down, distance, yardline,
-                play_type, yards_gained, is_success, raw_play_data, description,
-                play_number, play_code, is_explosive_pass, is_explosive_run, odk, short_code
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, NULL, ?, ?)
+                play_type, yards_gained, raw_play_data, description,
+                play_number, play_code, odk, short_code
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (target_game_id, team, opponent, qtr, d, dist, ydl, ptype, gain, raw_json, desc, p_num, play_code, odk, short_code),
         )
@@ -3560,8 +3537,7 @@ def get_scouting_report(
     where_sql = " AND ".join(where_clauses)
     query = f"""
         SELECT play_id, play_code, play_number, game_id, team, opponent, quarter, down, distance,
-               yardline, play_type, yards_gained, is_success, is_explosive_pass, is_explosive_run,
-               description, odk, created_at
+               yardline, play_type, yards_gained, description, odk, created_at
         FROM play_by_play
         WHERE {where_sql}
         ORDER BY play_number ASC, play_id ASC;
@@ -3580,11 +3556,6 @@ def get_scouting_report(
             "season": season or "2026",
             "available_seasons": ["2026", "2024", "2023", "2022", "2021", "2020", "2019", "all"],
             "total_plays": 0,
-            "metrics_status": {
-                "success": "undefined",
-                "explosive_pass": "undefined",
-                "explosive_run": "undefined",
-            },
             "message": f"No play-by-play film found for '{team_name}' in season {season or '2026'}. Upload a Hudl CSV in the Film tab to generate scouting analytics.",
             "plays": [],
             "depth_chart": depth_chart,
@@ -3677,10 +3648,6 @@ def get_scouting_report(
         "red_zone": zone_stats(80, 100, "Red Zone (Inside Opp 20)"),
     }
 
-    # Stuffs (runs <= 0 yds)
-    stuffs = [p for p in runs if p.get("yards_gained") is not None and p["yards_gained"] <= 0]
-    stuff_rate = round((len(stuffs) / len(runs)) * 100.0, 1) if runs else 0.0
-
     return {
         "team": team_name,
         "game_id": game_id or "ALL",
@@ -3701,18 +3668,10 @@ def get_scouting_report(
             "total_yards": sum(gains),
             "total_rush_yards": sum(rush_gains),
             "total_pass_yards": sum(pass_gains),
-            "stuff_count": len(stuffs),
-            "stuff_rate_pct": stuff_rate,
         },
         "downs_tendencies": downs_summary,
         "distance_tendencies": distance_summary,
         "zone_tendencies": zone_summary,
-        "metrics_status": {
-            "success": "undefined",
-            "explosive_pass": "undefined",
-            "explosive_run": "undefined",
-            "note": "Success, explosive pass, and explosive run definitions are left undefined until user specifies custom formulas.",
-        },
         "plays": plays,
         "depth_chart": depth_chart,
     }
@@ -4031,7 +3990,7 @@ def export_scouting_report(
     filename = f"Scouting_Report_{clean_team}_{phase.upper()}_{season_tag}_{file_timestamp}.html"
 
     rp = report.get("run_pass_ratio", {"run_count": 0, "pass_count": 0, "run_pct": 0.0, "pass_pct": 0.0})
-    ym = report.get("yards_metrics", {"avg_gain_per_play": 0.0, "avg_rush_gain": 0.0, "avg_pass_gain": 0.0, "stuff_rate_pct": 0.0, "stuff_count": 0})
+    ym = report.get("yards_metrics", {"avg_gain_per_play": 0.0, "avg_rush_gain": 0.0, "avg_pass_gain": 0.0})
     dt = report.get("downs_tendencies", {})
     dist = report.get("distance_tendencies", {})
     zt = report.get("zone_tendencies", {})
@@ -4101,8 +4060,6 @@ def export_scouting_report(
     else:
         for z in ["Backed Up (Own 1-20)", "Open Field (Own 21 - Opp 21)", "Red Zone (Inside Opp 20)"]:
             zone_rows_html += f"<tr><td><strong>{z}</strong></td><td>0</td><td>0.0%</td><td>0.0%</td><td>0.0 yds</td></tr>"
-
-    stuff_color = "#b91c1c" if ym.get('stuff_rate_pct', 0.0) > 25.0 else "#047857"
 
     if total_plays == 0:
         chart_section_html = """
@@ -4198,7 +4155,7 @@ def export_scouting_report(
         }}
         .kpi-grid {{
             display: grid;
-            grid-template-columns: repeat(4, 1fr);
+            grid-template-columns: repeat(3, 1fr);
             gap: 16px;
             margin-bottom: 28px;
         }}
@@ -4307,14 +4264,6 @@ def export_scouting_report(
             </div>
         </div>
 
-        <div class="metrics-banner">
-            <strong>Custom Metrics Status:</strong>
-            <span class="badge badge-neutral">Success: UNDEFINED (NULL)</span>
-            <span class="badge badge-neutral">Explosive Pass: UNDEFINED (NULL)</span>
-            <span class="badge badge-neutral">Explosive Run: UNDEFINED (NULL)</span>
-            <span style="color:#64748b; margin-left:auto; font-size:11px;">(Formulas unconfigured)</span>
-        </div>
-
         <div class="kpi-grid">
             <div class="kpi-card">
                 <div class="kpi-title">Evaluated Snaps</div>
@@ -4330,11 +4279,6 @@ def export_scouting_report(
                 <div class="kpi-title">Yards Per Play (YPP)</div>
                 <div class="kpi-val" style="color:#047857;">{ym['avg_gain_per_play']} <span style="font-size:13px;">yds</span></div>
                 <div class="kpi-sub">Rush: {ym['avg_rush_gain']} yds | Pass: {ym['avg_pass_gain']} yds</div>
-            </div>
-            <div class="kpi-card">
-                <div class="kpi-title">Run Stuff Rate (&lt;=0 Yds)</div>
-                <div class="kpi-val" style="color:{stuff_color};">{ym['stuff_rate_pct']}%</div>
-                <div class="kpi-sub">{ym['stuff_count']} run stops at or behind line</div>
             </div>
         </div>
 

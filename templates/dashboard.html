@@ -1254,15 +1254,6 @@
           Active View: Opponent Offense (evaluating opponent plays with the ball against our defense).
         </div>
 
-        <!-- Coach Metrics Definition Status Bar -->
-        <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:12px 16px; margin-bottom:20px;">
-          <div style="font-size:12px; font-weight:700; color:var(--text-main); text-transform:uppercase; letter-spacing:0.5px;">Custom Metrics Status:</div>
-          <span class="badge badge-neutral">Success: <strong>UNDEFINED (NULL)</strong></span>
-          <span class="badge badge-neutral">Explosive Pass: <strong>UNDEFINED (NULL)</strong></span>
-          <span class="badge badge-neutral">Explosive Run: <strong>UNDEFINED (NULL)</strong></span>
-          <span style="font-size:12px; color:var(--text-muted); margin-left:auto;">(Thresholds intentionally left undefined until specified by coaches)</span>
-        </div>
-
         <div id="scoutingReportView">
           <div class="empty-state"><div class="spinner"></div> Select a team to generate scouting report...</div>
         </div>
@@ -2707,7 +2698,7 @@
         if (currentScoutPhase === 'offense') {
           banner.innerHTML = `<strong>Flagler Palm Coast Self-Scout (Offense):</strong> Evaluating our team's play distribution, down-and-distance tendencies, and offensive efficiency.`;
         } else if (currentScoutPhase === 'defense') {
-          banner.innerHTML = `<strong>Flagler Palm Coast Self-Scout (Defense):</strong> Evaluating our defense's situational stops, run-stuff rates, and coverage execution.`;
+          banner.innerHTML = `<strong>Flagler Palm Coast Self-Scout (Defense):</strong> Evaluating our defense's situational stops, yardage conceded, and coverage execution.`;
         } else {
           banner.innerHTML = `<strong>Flagler Palm Coast Self-Scout (All Snaps):</strong> Comprehensive program evaluation across all film snaps.`;
         }
@@ -3220,12 +3211,6 @@
             </div>
           </div>
 
-          <div class="grid-min-zero" style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:16px;">
-            <div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Run Stuff Rate (&lt;=0 Yds)</div>
-            <div style="font-size:26px; font-weight:800; color:${ym.stuff_rate_pct > 25 ? 'var(--accent-red)' : 'var(--accent-green)'};">
-              ${ym.stuff_rate_pct}%
-            </div>
-            <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">${ym.stuff_count} run plays stopped at/behind line</div>
           </div>
         </div>
 
@@ -3344,9 +3329,6 @@
                   <th>Field Pos</th>
                   <th>Type</th>
                   <th>Gain</th>
-                  <th>Success</th>
-                  <th>Explosive Pass</th>
-                  <th>Explosive Run</th>
                   <th>Description</th>
                 </tr>
               </thead>
@@ -3379,7 +3361,7 @@
       if (!tbody) return;
 
       if (plays.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="9" class="empty-state">No plays match the selected filters.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" class="empty-state">No plays match the selected filters.</td></tr>`;
         return;
       }
 
@@ -3390,9 +3372,6 @@
           <td>${p.yardline != null ? p.yardline : "-"}</td>
           <td><span class="badge ${p.play_type === 'run' ? 'badge-gold' : 'badge-blue'}">${p.play_type ? p.play_type.toUpperCase() : "-"}</span></td>
           <td><strong style="color:${(p.yards_gained || 0) >= 0 ? 'var(--accent-green)' : 'var(--accent-red)'};">${p.yards_gained != null ? (p.yards_gained > 0 ? '+' : '') + p.yards_gained : "-"}</strong></td>
-          <td><span class="badge badge-neutral" style="font-size:10px;">Undefined (NULL)</span></td>
-          <td><span class="badge badge-neutral" style="font-size:10px;">Undefined (NULL)</span></td>
-          <td><span class="badge badge-neutral" style="font-size:10px;">Undefined (NULL)</span></td>
           <td class="play-desc-cell" style="font-size:12px; color:var(--text-muted);">${escapeHtml(p.description || "-")}</td>
         </tr>
       `).join("");
@@ -3704,13 +3683,11 @@
                 </div>
               </div>
 
-              <!-- Metric Badges Row -->
+              <!-- Action & Play Count Row -->
               <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:11px; color:var(--text-muted); margin-top:10px; padding-top:8px; border-top:1px dashed var(--border);">
-                <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
-                  <span>Run Stuff Rate: <strong>${g.stuff_rate_pct}%</strong> (${g.stuff_count} stopped)</span>
-                  <span>Success: <span class="badge badge-neutral" style="font-size:9.5px;">Undefined (NULL)</span></span>
-                  <span>Explosive Run: <span class="badge badge-neutral" style="font-size:9.5px;">Undefined (NULL)</span></span>
-                  <span>Explosive Pass: <span class="badge badge-neutral" style="font-size:9.5px;">Undefined (NULL)</span></span>
+                <div style="font-size:12px; font-weight:600; color:var(--text-main);">
+                  <span>Total Plays: <strong>${g.total_plays}</strong> &bull; Avg Gain: <strong>${g.avg_gain} yds</strong></span>
+                </div>
                 <div style="display:flex; gap:6px; align-items:center;">
                   <button class="btn btn-secondary" style="padding:2px 8px; font-size:11px;" onclick="toggleGamePlays('game_plays_${idx}')">Toggle Plays (${gamePlays.length})</button>
                   <button class="btn btn-gold" style="padding:2px 8px; font-size:11px;" onclick="goToParticipation('${escapeHtml(g.game_id)}')">Tag Participation &amp; Snaps &rarr;</button>

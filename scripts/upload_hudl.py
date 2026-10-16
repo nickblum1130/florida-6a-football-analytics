@@ -1,7 +1,6 @@
 """
 CLI script to upload and ingest Hudl play-by-play CSVs into the SQLite database (`florida_6a.db`).
 Automatically indexes each game with a unique game_id and every snap with play_code and play_number.
-Note: The success metric is left UNDEFINED (NULL) per user requirements until defined.
 """
 
 import argparse
@@ -144,9 +143,9 @@ def ingest_csv(
             """
             INSERT INTO play_by_play (
                 game_id, team, opponent, quarter, down, distance, yardline,
-                play_type, yards_gained, is_success, raw_play_data, description,
-                play_number, play_code, is_explosive_pass, is_explosive_run
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, NULL)
+                play_type, yards_gained, raw_play_data, description,
+                play_number, play_code
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 final_game_id,
@@ -171,7 +170,6 @@ def ingest_csv(
     print(f"✅ Successfully uploaded and indexed {count} plays for '{team_name}' into {db_path}.")
     print(f"👉 Indexed under Game ID: '{final_game_id}'")
     print(f"👉 Sample Play Index: '{final_game_id}_P001'")
-    print("👉 Note: Success, explosive pass, and explosive run metrics left UNDEFINED (NULL) per instructions.")
     return count
 
 

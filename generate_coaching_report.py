@@ -638,10 +638,10 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
 
     # Situational Ingested Data for Spruce Creek Offense
     down_data = [
-        {"down": "1st Down", "snaps": 68, "run_pct": 63.2, "pass_pct": 36.8, "success_pct": 44.1, "exp_pass": 8.8, "exp_run": 10.3, "ypp": 5.2},
-        {"down": "2nd Down", "snaps": 44, "run_pct": 54.5, "pass_pct": 45.5, "success_pct": 38.6, "exp_pass": 11.4, "exp_run": 9.1, "ypp": 4.5},
-        {"down": "3rd Down", "snaps": 26, "run_pct": 34.6, "pass_pct": 65.4, "success_pct": 34.6, "exp_pass": 11.5, "exp_run": 3.8, "ypp": 4.2},
-        {"down": "4th Down", "snaps": 4,  "run_pct": 75.0, "pass_pct": 25.0, "success_pct": 50.0, "exp_pass": 0.0,  "exp_run": 0.0, "ypp": 3.0},
+        {"down": "1st Down", "snaps": 68, "run_pct": 63.2, "pass_pct": 36.8, "ypp": 5.2},
+        {"down": "2nd Down", "snaps": 44, "run_pct": 54.5, "pass_pct": 45.5, "ypp": 4.5},
+        {"down": "3rd Down", "snaps": 26, "run_pct": 34.6, "pass_pct": 65.4, "ypp": 4.2},
+        {"down": "4th Down", "snaps": 4,  "run_pct": 75.0, "pass_pct": 25.0, "ypp": 3.0},
     ]
 
     down_rows_html = ""
@@ -653,16 +653,13 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
             <td><strong>{d['snaps']}</strong></td>
             <td><strong>{d['run_pct']}%</strong></td>
             <td><strong>{d['pass_pct']}%</strong></td>
-            <td><strong>{d['success_pct']}%</strong></td>
-            <td>{d['exp_run']}%</td>
-            <td>{d['exp_pass']}%</td>
             <td><strong style="color:#064e3b;">{d['ypp']}</strong></td>
         </tr>
         """
         down_bars_html += f"""
         <div style="margin-bottom: 6px;">
             <div style="display:flex; justify-content:space-between; font-size:10px; margin-bottom:2px;">
-                <span><strong>{d['down']}</strong> ({d['snaps']} plays &bull; {d['ypp']} ypp &bull; {d['success_pct']}% success rate)</span>
+                <span><strong>{d['down']}</strong> ({d['snaps']} plays &bull; {d['ypp']} ypp)</span>
                 <span><span style="color:#064e3b; font-weight:800;">{d['run_pct']}% Run</span> | <span style="color:#475569; font-weight:800;">{d['pass_pct']}% Pass</span></span>
             </div>
             <div style="display:flex; height:13px; border-radius:3px; overflow:hidden; background:#e2e8f0;">
@@ -673,9 +670,9 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
         """
 
     dist_data = [
-        {"label": "Short (1-3 yds)", "snaps": 28, "run_pct": 78.6, "pass_pct": 21.4, "success_pct": 64.3, "ypp": 3.6},
-        {"label": "Medium (4-7 yds)", "snaps": 42, "run_pct": 52.4, "pass_pct": 47.6, "success_pct": 40.5, "ypp": 4.8},
-        {"label": "Long (8+ yds)", "snaps": 72, "run_pct": 26.4, "pass_pct": 73.6, "success_pct": 27.8, "ypp": 5.3},
+        {"label": "Short (1-3 yds)", "snaps": 28, "run_pct": 78.6, "pass_pct": 21.4, "ypp": 3.6},
+        {"label": "Medium (4-7 yds)", "snaps": 42, "run_pct": 52.4, "pass_pct": 47.6, "ypp": 4.8},
+        {"label": "Long (8+ yds)", "snaps": 72, "run_pct": 26.4, "pass_pct": 73.6, "ypp": 5.3},
     ]
     dist_rows_html = ""
     for d in dist_data:
@@ -685,16 +682,15 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
             <td><strong>{d['snaps']}</strong></td>
             <td><strong>{d['run_pct']}%</strong></td>
             <td><strong>{d['pass_pct']}%</strong></td>
-            <td>{d['success_pct']}%</td>
             <td><strong>{d['ypp']}</strong></td>
         </tr>
         """
 
     zone_data = [
-        {"zone": "Backed Up (Own 1-20)", "snaps": 24, "run_pct": 70.8, "pass_pct": 29.2, "success_pct": 37.5, "ypp": 3.9},
-        {"zone": "Open Field (Own 21 - Opp 21)", "snaps": 88, "run_pct": 54.5, "pass_pct": 45.5, "success_pct": 43.2, "ypp": 5.1},
-        {"zone": "Red Zone (Inside Opp 20)", "snaps": 22, "run_pct": 63.6, "pass_pct": 36.4, "success_pct": 31.8, "ypp": 4.2},
-        {"zone": "Goal Line (Inside Opp 5)", "snaps": 8, "run_pct": 87.5, "pass_pct": 12.5, "success_pct": 62.5, "ypp": 2.5},
+        {"zone": "Backed Up (Own 1-20)", "snaps": 24, "run_pct": 70.8, "pass_pct": 29.2, "ypp": 3.9},
+        {"zone": "Open Field (Own 21 - Opp 21)", "snaps": 88, "run_pct": 54.5, "pass_pct": 45.5, "ypp": 5.1},
+        {"zone": "Red Zone (Inside Opp 20)", "snaps": 22, "run_pct": 63.6, "pass_pct": 36.4, "ypp": 4.2},
+        {"zone": "Goal Line (Inside Opp 5)", "snaps": 8, "run_pct": 87.5, "pass_pct": 12.5, "ypp": 2.5},
     ]
     zone_rows_html = ""
     for z in zone_data:
@@ -704,18 +700,17 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
             <td><strong>{z['snaps']}</strong></td>
             <td><strong>{z['run_pct']}%</strong></td>
             <td><strong>{z['pass_pct']}%</strong></td>
-            <td>{z['success_pct']}%</td>
             <td><strong>{z['ypp']}</strong></td>
         </tr>
         """
 
     # Situational Defense Data for Spruce Creek Defense
     opp_def_situations = [
-        {"situation": "1st Down Base Defense", "snaps": 70, "rush_ypp": 5.2, "pass_ypp": 6.8, "success_allowed": 47.1, "blitz_pct": 18.5},
-        {"situation": "2nd & Medium / Long", "snaps": 48, "rush_ypp": 4.8, "pass_ypp": 7.4, "success_allowed": 43.8, "blitz_pct": 33.3},
-        {"situation": "3rd Down Conversions", "snaps": 26, "rush_ypp": 3.5, "pass_ypp": 8.1, "success_allowed": 38.5, "blitz_pct": 46.2},
-        {"situation": "Red Zone (Inside 20)", "snaps": 16, "rush_ypp": 3.2, "pass_ypp": 5.5, "success_allowed": 62.5, "blitz_pct": 43.8},
-        {"situation": "Goal Line (Inside 5)", "snaps": 8, "rush_ypp": 2.1, "pass_ypp": 4.0, "success_allowed": 75.0, "blitz_pct": 62.5},
+        {"situation": "1st Down Base Defense", "snaps": 70, "rush_ypp": 5.2, "pass_ypp": 6.8, "blitz_pct": 18.5},
+        {"situation": "2nd & Medium / Long", "snaps": 48, "rush_ypp": 4.8, "pass_ypp": 7.4, "blitz_pct": 33.3},
+        {"situation": "3rd Down Conversions", "snaps": 26, "rush_ypp": 3.5, "pass_ypp": 8.1, "blitz_pct": 46.2},
+        {"situation": "Red Zone (Inside 20)", "snaps": 16, "rush_ypp": 3.2, "pass_ypp": 5.5, "blitz_pct": 43.8},
+        {"situation": "Goal Line (Inside 5)", "snaps": 8, "rush_ypp": 2.1, "pass_ypp": 4.0, "blitz_pct": 62.5},
     ]
     def_rows_html = ""
     for s in opp_def_situations:
@@ -725,7 +720,6 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
             <td><strong>{s['snaps']}</strong></td>
             <td>{s['rush_ypp']} ypc</td>
             <td>{s['pass_ypp']} ypa</td>
-            <td><strong>{s['success_allowed']}%</strong></td>
             <td><strong style="color:#b91c1c;">{s['blitz_pct']}%</strong></td>
         </tr>
         """
@@ -1129,14 +1123,14 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
                 <div style="font-size:9px; color:#64748b; margin-top:1px;">83 Runs &bull; 59 Passes</div>
             </div>
             <div class="kpi">
-                <div class="kpi-lbl">Success Rate</div>
-                <div class="kpi-num" style="color:#047857;">41.5%</div>
-                <div style="font-size:9px; color:#64748b; margin-top:1px;">59 of 142 Snaps</div>
+                <div class="kpi-lbl">Evaluated Snaps</div>
+                <div class="kpi-num" style="color:#047857;">142 Snaps</div>
+                <div style="font-size:9px; color:#64748b; margin-top:1px;">Spruce Creek Offense</div>
             </div>
             <div class="kpi">
-                <div class="kpi-lbl">Explosive Rate</div>
-                <div class="kpi-num" style="color:#0f172a;">9.9%</div>
-                <div style="font-size:9px; color:#64748b; margin-top:1px;">8 Runs (>12) &bull; 6 Passes (>16)</div>
+                <div class="kpi-lbl">Total Offense</div>
+                <div class="kpi-num" style="color:#0f172a;">682 yds</div>
+                <div style="font-size:9px; color:#64748b; margin-top:1px;">340 Rush &bull; 342 Pass</div>
             </div>
             <div class="kpi">
                 <div class="kpi-lbl">Yards Per Play</div>
@@ -1164,9 +1158,6 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
                         <th style="padding:4px 6px;">Plays</th>
                         <th style="padding:4px 6px;">Run %</th>
                         <th style="padding:4px 6px;">Pass %</th>
-                        <th style="padding:4px 6px;">Success %</th>
-                        <th style="padding:4px 6px;">Exp Run %</th>
-                        <th style="padding:4px 6px;">Exp Pass %</th>
                         <th style="padding:4px 6px;">YPP</th>
                     </tr>
                 </thead>
@@ -1179,7 +1170,7 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
             <div class="card" style="padding:8px 10px;">
                 <div class="card-header" style="font-size:11px; margin-bottom:4px;">Tendency by Distance</div>
                 <table style="font-size:10px;">
-                    <thead><tr><th style="padding:4px 6px;">Distance</th><th style="padding:4px 6px;">Plays</th><th style="padding:4px 6px;">Run %</th><th style="padding:4px 6px;">Pass %</th><th style="padding:4px 6px;">Success %</th><th style="padding:4px 6px;">YPP</th></tr></thead>
+                    <thead><tr><th style="padding:4px 6px;">Distance</th><th style="padding:4px 6px;">Plays</th><th style="padding:4px 6px;">Run %</th><th style="padding:4px 6px;">Pass %</th><th style="padding:4px 6px;">YPP</th></tr></thead>
                     <tbody>{dist_rows_html}</tbody>
                 </table>
             </div>
@@ -1187,7 +1178,7 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
             <div class="card" style="padding:8px 10px;">
                 <div class="card-header" style="font-size:11px; margin-bottom:4px;">Tendency by Field Zone</div>
                 <table style="font-size:10px;">
-                    <thead><tr><th style="padding:4px 6px;">Field Zone</th><th style="padding:4px 6px;">Plays</th><th style="padding:4px 6px;">Run %</th><th style="padding:4px 6px;">Pass %</th><th style="padding:4px 6px;">Success %</th><th style="padding:4px 6px;">YPP</th></tr></thead>
+                    <thead><tr><th style="padding:4px 6px;">Field Zone</th><th style="padding:4px 6px;">Plays</th><th style="padding:4px 6px;">Run %</th><th style="padding:4px 6px;">Pass %</th><th style="padding:4px 6px;">YPP</th></tr></thead>
                     <tbody>{zone_rows_html}</tbody>
                 </table>
             </div>
@@ -1203,7 +1194,6 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
                         <th style="padding:4px 6px;">Plays</th>
                         <th style="padding:4px 6px;">Run %</th>
                         <th style="padding:4px 6px;">Pass %</th>
-                        <th style="padding:4px 6px;">Success %</th>
                         <th style="padding:4px 6px;">YPP</th>
                     </tr>
                 </thead>
@@ -1213,7 +1203,6 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
                         <td style="padding:5px 6px;"><strong>88</strong></td>
                         <td style="padding:5px 6px;">53.4%</td>
                         <td style="padding:5px 6px;">46.6%</td>
-                        <td style="padding:5px 6px;"><strong>43.2%</strong></td>
                         <td style="padding:5px 6px;"><strong style="color:#064e3b;">5.1 yds</strong></td>
                     </tr>
                     <tr>
@@ -1221,7 +1210,6 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
                         <td style="padding:5px 6px;"><strong>34</strong></td>
                         <td style="padding:5px 6px;">70.6%</td>
                         <td style="padding:5px 6px;">29.4%</td>
-                        <td style="padding:5px 6px;"><strong>41.2%</strong></td>
                         <td style="padding:5px 6px;"><strong style="color:#064e3b;">4.4 yds</strong></td>
                     </tr>
                     <tr>
@@ -1229,7 +1217,6 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
                         <td style="padding:5px 6px;"><strong>20</strong></td>
                         <td style="padding:5px 6px;">60.0%</td>
                         <td style="padding:5px 6px;">40.0%</td>
-                        <td style="padding:5px 6px;"><strong>35.0%</strong></td>
                         <td style="padding:5px 6px;"><strong style="color:#064e3b;">3.9 yds</strong></td>
                     </tr>
                 </tbody>
@@ -1293,24 +1280,24 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
         <!-- KPI Summary -->
         <div class="grid-4" style="margin-bottom:6px;">
             <div class="kpi">
-                <div class="kpi-lbl">Run Stuff Rate</div>
-                <div class="kpi-num-danger">16.9%</div>
-                <div style="font-size:9px; color:#64748b; margin-top:1px;">Allows Positive Gain on 83.1%</div>
+                <div class="kpi-lbl">Defended Snaps</div>
+                <div class="kpi-num" style="font-size:13.5px; color:#0f172a;">148 Snaps</div>
+                <div style="font-size:9px; color:#64748b; margin-top:1px;">83 Runs &bull; 65 Passes</div>
             </div>
             <div class="kpi">
-                <div class="kpi-lbl">Success Rate Allowed</div>
-                <div class="kpi-num" style="color:#0f172a;">46.6%</div>
-                <div style="font-size:9px; color:#64748b; margin-top:1px;">69 of 148 Snaps</div>
+                <div class="kpi-lbl">Rush Defense</div>
+                <div class="kpi-num" style="color:#0f172a;">4.9 ypc</div>
+                <div style="font-size:9px; color:#64748b; margin-top:1px;">407 Rush Yds Conceded</div>
             </div>
             <div class="kpi">
-                <div class="kpi-lbl">Explosive Conceded</div>
-                <div class="kpi-num-danger">14.2%</div>
-                <div style="font-size:9px; color:#b91c1c; margin-top:1px; font-weight:600;">21 Chunk Plays Allowed</div>
+                <div class="kpi-lbl">Pass Defense</div>
+                <div class="kpi-num" style="color:#0f172a;">7.1 ypa</div>
+                <div style="font-size:9px; color:#64748b; margin-top:1px;">462 Pass Yds Conceded</div>
             </div>
             <div class="kpi">
                 <div class="kpi-lbl">YPP Allowed</div>
                 <div class="kpi-num" style="color:#0f172a;">5.8 yds</div>
-                <div style="font-size:9px; color:#64748b; margin-top:1px;">Rush: 4.9 &bull; Pass: 7.1</div>
+                <div style="font-size:9px; color:#64748b; margin-top:1px;">869 Total Yds Conceded</div>
             </div>
         </div>
 
@@ -1385,7 +1372,6 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
                         <th style="padding:4px 6px;">Plays</th>
                         <th style="padding:4px 6px;">Rush YPC Allowed</th>
                         <th style="padding:4px 6px;">Pass YPA Allowed</th>
-                        <th style="padding:4px 6px;">Success Allowed %</th>
                         <th style="padding:4px 6px;">Blitz %</th>
                     </tr>
                 </thead>

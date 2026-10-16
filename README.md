@@ -70,8 +70,6 @@ Analyze down-and-distance tendencies, run-to-pass splits, and field zone behavio
   - **Offense Snaps**: When scouting an opponent, evaluates the opponent's play-calling with the ball. When self-scouting, evaluates FPC offensive execution.
   - **Defense Snaps**: Automatically inverts film so coaches can evaluate how an opponent defends against the offense, or evaluate FPC defensive stops.
   - **All Snaps**: Evaluates all film combined.
-- **Custom Metrics Status**:
-  - Success, Explosive Pass, and Explosive Run metrics remain designated as **UNDEFINED (NULL)** in accordance with coaching staff specifications.
 - **Export Coaching Report (HTML / Printable PDF)**:
   - Click **Export Coaching Report (HTML)** to download a self-contained, standalone HTML report.
   - Includes KPI cards, down tendencies, distance tendencies, field zone tendencies, and full snap logs.

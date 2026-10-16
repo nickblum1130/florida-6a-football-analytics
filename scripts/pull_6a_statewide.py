@@ -4,7 +4,7 @@ Florida Class 6A High School Football Data Pipeline & Analytics Engine
 1. Scrapes all 81 teams in Florida Class 6A from MaxPreps (Next.js data payload).
 2. Scrapes statewide stat leaderboards (Passing, Rushing, Receiving, Tackles, Sacks, etc.).
 3. Stores all data in a local SQLite database (`florida_6a.db`).
-4. Provides a Play-by-Play & Success Rate calculation engine for any team (e.g. Flagler Palm Coast).
+4. Provides a Play-by-Play logging engine for any team (e.g. Flagler Palm Coast).
 """
 
 import json
@@ -119,7 +119,7 @@ def init_db(conn: sqlite3.Connection):
     );
     """)
 
-    # 3. Play-by-Play Table (for game & team success rate analytics)
+    # 3. Play-by-Play Table (for raw down-by-down play logs)
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS play_by_play (
         play_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -132,8 +132,6 @@ def init_db(conn: sqlite3.Connection):
         yardline INTEGER,
         play_type TEXT NOT NULL, -- 'run', 'pass', 'penalty', 'field_goal', etc.
         yards_gained INTEGER NOT NULL,
-        is_success BOOLEAN NOT NULL,
-        is_explosive BOOLEAN NOT NULL,
         is_first_down BOOLEAN NOT NULL,
         is_touchdown BOOLEAN NOT NULL,
         is_turnover BOOLEAN NOT NULL DEFAULT 0,
@@ -158,25 +156,6 @@ def init_db(conn: sqlite3.Connection):
         streak
     FROM teams
     ORDER BY overall_pct DESC, point_differential DESC;
-    """)
-
-    cursor.execute("""
-    CREATE VIEW IF NOT EXISTS v_team_success_analytics AS
-    SELECT
-        team,
-        COUNT(*) AS total_plays,
-        SUM(CASE WHEN is_success THEN 1 ELSE 0 END) AS successful_plays,
-        ROUND(AVG(is_success) * 100.0, 1) AS overall_success_rate_pct,
-        ROUND(AVG(CASE WHEN play_type = 'run' THEN is_success ELSE NULL END) * 100.0, 1) AS run_success_rate_pct,
-        ROUND(AVG(CASE WHEN play_type = 'pass' THEN is_success ELSE NULL END) * 100.0, 1) AS pass_success_rate_pct,
-        ROUND(AVG(CASE WHEN down = 1 THEN is_success ELSE NULL END) * 100.0, 1) AS first_down_success_pct,
-        ROUND(AVG(CASE WHEN down = 2 THEN is_success ELSE NULL END) * 100.0, 1) AS second_down_success_pct,
-        ROUND(AVG(CASE WHEN down = 3 THEN is_success ELSE NULL END) * 100.0, 1) AS third_down_success_pct,
-        ROUND(AVG(CASE WHEN down = 4 THEN is_success ELSE NULL END) * 100.0, 1) AS fourth_down_success_pct,
-        ROUND(AVG(is_explosive) * 100.0, 1) AS explosive_play_rate_pct,
-        ROUND(AVG(CASE WHEN play_type = 'run' AND yards_gained <= 0 THEN 1.0 ELSE 0.0 END) * 100.0, 1) AS stuff_rate_pct
-    FROM play_by_play
-    GROUP BY team;
     """)
 
     conn.commit()
@@ -336,31 +315,6 @@ def pull_leaderboards(conn: sqlite3.Connection):
     conn.commit()
 
 
-def compute_is_success(down: int, distance: int, gain: int) -> bool:
-    """
-    Standard Football Analytics Success Rate definition:
-    - 1st Down: gain >= 50% of needed distance
-    - 2nd Down: gain >= 70% of needed distance
-    - 3rd / 4th Down: gain >= 100% of needed distance (1st Down or TD)
-    """
-    if down == 1:
-        return gain >= (distance * 0.5)
-    elif down == 2:
-        return gain >= (distance * 0.7)
-    elif down in (3, 4):
-        return gain >= distance
-    return False
-
-
-def compute_is_explosive(play_type: str, gain: int) -> bool:
-    """12+ yard rush or 15+ yard pass is classified as explosive."""
-    if play_type == "run":
-        return gain >= 12
-    elif play_type == "pass":
-        return gain >= 15
-    return False
-
-
 def log_play(
     conn: sqlite3.Connection,
     game_id: str,
@@ -376,19 +330,17 @@ def log_play(
     is_touchdown: bool = False,
     description: str = "",
 ):
-    """Logs a single down-by-down play and automatically computes success rate metrics."""
+    """Logs a single down-by-down play with basic yardage stats."""
     cursor = conn.cursor()
-    is_success = compute_is_success(down, distance, gain)
-    is_explosive = compute_is_explosive(play_type, gain)
     is_first_down = gain >= distance or is_touchdown
 
     cursor.execute(
         """
     INSERT INTO play_by_play (
         game_id, team, opponent, quarter, down, distance, yardline,
-        play_type, yards_gained, is_success, is_explosive,
+        play_type, yards_gained,
         is_first_down, is_touchdown, is_turnover, description
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """,
         (
             game_id,
@@ -400,8 +352,6 @@ def log_play(
             yardline,
             play_type.lower(),
             gain,
-            is_success,
-            is_explosive,
             is_first_down,
             is_touchdown,
             is_turnover,
@@ -414,7 +364,7 @@ def log_play(
 def seed_sample_fpc_play_by_play(conn: sqlite3.Connection):
     """
     Seeds a representative play-by-play sample for Flagler Palm Coast (vs Matanzas)
-    to demonstrate the analytical success rate engine.
+    with basic play logs and yardage.
     """
     cursor = conn.cursor()
     cursor.execute("SELECT COUNT(*) FROM play_by_play WHERE team = 'Flagler Palm Coast'")
@@ -424,23 +374,23 @@ def seed_sample_fpc_play_by_play(conn: sqlite3.Connection):
     print("Seeding sample game play-by-play for Flagler Palm Coast...")
     sample_drive = [
         # Quarter 1 Drive
-        (1, 1, 10, 25, "run", 6, False, False, "Inside zone rush right"), # Success (6 >= 5)
-        (1, 2, 4, 31, "run", 2, False, False, "Power run left"),         # Failure (2 < 2.8)
-        (1, 3, 2, 33, "pass", 8, False, False, "Quick slant pass"),       # Success (1st Down)
-        (1, 1, 10, 41, "pass", 18, False, False, "Post route complete"),  # Success (Explosive!)
-        (1, 1, 10, 41, "run", 1, False, False, "Tackle for short gain"),  # Failure (1 < 5)
-        (1, 2, 9, 40, "pass", 11, False, False, "Out route sideline"),   # Success (1st Down)
-        (1, 1, 10, 29, "run", 15, False, False, "Jet sweep outside"),     # Success (Explosive!)
-        (1, 1, 10, 14, "run", 14, False, True, "Touchdown run up middle"),# Success (TD)
+        (1, 1, 10, 25, "run", 6, False, False, "Inside zone rush right"),
+        (1, 2, 4, 31, "run", 2, False, False, "Power run left"),
+        (1, 3, 2, 33, "pass", 8, False, False, "Quick slant pass"),
+        (1, 1, 10, 41, "pass", 18, False, False, "Post route complete"),
+        (1, 1, 10, 41, "run", 1, False, False, "Tackle for short gain"),
+        (1, 2, 9, 40, "pass", 11, False, False, "Out route sideline"),
+        (1, 1, 10, 29, "run", 15, False, False, "Jet sweep outside"),
+        (1, 1, 10, 14, "run", 14, False, True, "Touchdown run up middle"),
         # Quarter 2 Drive
-        (2, 1, 10, 20, "run", 3, False, False, "Off-tackle rush"),        # Failure (3 < 5)
-        (2, 2, 7, 23, "pass", 0, False, False, "Incomplete pass"),        # Failure
-        (2, 3, 7, 23, "pass", 4, False, False, "Checkdown pass"),         # Failure (4 < 7)
+        (2, 1, 10, 20, "run", 3, False, False, "Off-tackle rush"),
+        (2, 2, 7, 23, "pass", 0, False, False, "Incomplete pass"),
+        (2, 3, 7, 23, "pass", 4, False, False, "Checkdown pass"),
         (2, 4, 3, 27, "pass", 0, False, False, "Punt"),
         # Quarter 2 Touchdown Drive
-        (2, 1, 10, 50, "pass", 22, False, False, "Deep seam pass"),       # Success (Explosive!)
-        (2, 1, 10, 28, "run", 8, False, False, "Read option keeper"),     # Success (8 >= 5)
-        (2, 2, 2, 20, "run", 20, False, True, "Touchdown sprint"),        # Success (Explosive TD)
+        (2, 1, 10, 50, "pass", 22, False, False, "Deep seam pass"),
+        (2, 1, 10, 28, "run", 8, False, False, "Read option keeper"),
+        (2, 2, 2, 20, "run", 20, False, True, "Touchdown sprint"),
     ]
 
     for q, d, dist, ydl, p_type, gn, to, td, desc in sample_drive:
@@ -479,11 +429,6 @@ def main():
     print("\n--- TOP 10 FLORIDA CLASS 6A POWER RANKINGS ---")
     df_rankings = pd.read_sql_query("SELECT * FROM v_6a_power_rankings LIMIT 10;", conn)
     print(df_rankings.to_string(index=False))
-
-    # 5. Display Play-by-Play Success Analytics
-    print("\n--- TEAM PLAY-BY-PLAY SUCCESS ANALYTICS ---")
-    df_success = pd.read_sql_query("SELECT * FROM v_team_success_analytics;", conn)
-    print(df_success.to_string(index=False))
 
     conn.close()
     print(f"\nPipeline complete! Database '{DB_PATH}' is ready for analysis and API queries.")

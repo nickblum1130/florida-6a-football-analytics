@@ -153,20 +153,17 @@ def test_scouting_report():
     r = client.get(f"/api/scouting/report/Flagler?passkey={API_PASSKEY}")
     assert r.status_code == 200
     data = r.json()
-    assert "metrics_status" in data
-    assert data["metrics_status"]["success"] == "undefined"
-    assert data["metrics_status"]["explosive_pass"] == "undefined"
-    assert data["metrics_status"]["explosive_run"] == "undefined"
     assert "run_pass_ratio" in data
     assert "downs_tendencies" in data
     assert "distance_tendencies" in data
     assert "zone_tendencies" in data
+    assert "yards_metrics" in data
 
     # Test scouting teams list
     r_teams = client.get(f"/api/scouting/teams?passkey={API_PASSKEY}")
     assert r_teams.status_code == 200
     assert "teams" in r_teams.json()
-    print("[PASS] Opponent and self-scouting report with undefined metrics passed")
+    print("[PASS] Opponent and self-scouting report with basic stats passed")
 
 
 def test_database_status_and_update():
@@ -213,15 +210,13 @@ def test_hudl_csv_upload_test_dataset():
     assert r_scout.status_code == 200
     scout_data = r_scout.json()
     assert scout_data["total_plays"] == 15
-    assert scout_data["metrics_status"]["success"] == "undefined"
-    assert scout_data["metrics_status"]["explosive_pass"] == "undefined"
-    assert scout_data["metrics_status"]["explosive_run"] == "undefined"
+    assert "yards_metrics" in scout_data
 
     with sqlite3.connect(DB_PATH) as conn:
         conn.execute("DELETE FROM play_by_play WHERE game_id = '2026_WK2_FPC_TC';")
         conn.commit()
 
-    print("[PASS] Real Hudl CSV dataset upload and scouting metrics verified")
+    print("[PASS] Real Hudl CSV dataset upload and basic scouting stats verified")
 
 
 def test_scouting_phase_flip():
@@ -627,7 +622,7 @@ def test_athletic_combine_profiles_and_benchmarks():
     assert dontez is not None
     assert dontez["forty_yard_dash"] == 4.52
     assert dontez["athletic_percentile"] is not None
-    assert dontez["athletic_percentile"] > 85.0  # Elite 40yd dash & explosive traits
+    assert dontez["athletic_percentile"] > 85.0  # Elite 40yd dash athletic percentile
 
     # 2. Test upload new athletic combine CSV
     sample_combine_csv = """Player Name,Jersey,Position,Class,40 Yard Dash,Pro Agility,Vertical Jump,Broad Jump,Bench Reps,Height,Weight

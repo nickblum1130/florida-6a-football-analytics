@@ -12,7 +12,7 @@ The local database (`florida_6a.db`) comes pre-populated and ready to query:
 - **425 Head-to-Head Game Results**: Full regular season game scores with winner, loser, raw margins, and capped margins (21-point blowout cap).
 - **1,413 Leaderboard Athletes Across All 17 Stat Categories**: Passing, Rushing, Receiving, Scoring, Touchdowns, Total Offense, Tackles, Sacks, Interceptions, Field Goals, PATs, Punting, Kickoffs, and Returns.
 - **5,024 High School Football Rosters**: Player names, jersey numbers, positions, height, weight, and graduation classes for every 6A program.
-- **Play-by-Play Ingestion Engine**: Ready to ingest Hudl CSV exports via HTTP POST or CLI (success metric left undefined until specified).
+- **Play-by-Play Ingestion Engine**: Ready to ingest Hudl CSV exports via HTTP POST or CLI.
 
 ---
 
@@ -292,7 +292,6 @@ curl -X GET "http://127.0.0.1:8000/api/team/Flagler%20Palm%20Coast/schedule"
 `POST /api/play-by-play/upload`
 
 Uploads an exported Hudl CSV file into the database.
-> **Note**: The `is_success` metric is left **undefined (`NULL`)** in the database until you define your preferred formula.
 
 - **Request Format**: `multipart/form-data`
 - **Fields**:
@@ -387,7 +386,7 @@ You can refresh or rerun any component of the data pipeline via terminal:
 | **Statewide Pipeline** | `python3 pull_6a_statewide.py` | Scrapes all 81 teams, records, and primary leaderboards into SQLite |
 | **Ratings & Raw Scores** | `python3 pull_raw_scores_and_ratings.py` | Scrapes 425 raw game scores and official MaxPreps ratings/SOS |
 | **Database Enrichment** | `python3 enrich_database.py` | Scrapes all 17 leaderboards and all 5,000+ player rosters |
-| **Hudl CSV Ingester** | `python3 upload_hudl.py <file.csv>` | Ingests play-by-play CSV with undefined success metric |
+| **Hudl CSV Ingester** | `python3 upload_hudl.py <file.csv>` | Ingests play-by-play CSV with game and play indices |
 
 ---
 
@@ -399,7 +398,7 @@ SQLite database with indices for sub-millisecond API responses:
 - `game_scores`: 425 regular season games with home/away teams, scores, raw margin, and capped margin at 21 points.
 - `player_leaderboards`: 1,413 ranked players across 17 statistical categories.
 - `rosters`: 5,024 varsity players with jersey number, position, height, weight, class year, and athlete URL.
-- `play_by_play`: Ingested down-and-distance snaps with `is_success = NULL` (undefined) and raw row JSON.
+- `play_by_play`: Ingested down-and-distance snaps with raw row JSON.
 - `play_participation`: Individual player participation logged for each down/snap, linking `play_id` to player name, jersey number, position, and team.
 - `v_6a_power_rankings`: View ranking all 81 teams by win % and point differential.
 - `v_team_matchup_overview`: View formatted for head-to-head team scouting comparisons.
