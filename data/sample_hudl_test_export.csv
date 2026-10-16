@@ -1,0 +1,16 @@
+PLAY #,ODK,QTR,DN,DIST,YARD LN,PLAY TYPE,RESULT,GN/LS,OFF FORM,DEF FRONT,HASH,COMMENTS
+1,O,1,1,10,-25,Run,Complete,4,Gun Trips Right,4-3,M,Inside zone handoff to #22
+2,O,1,2,6,-29,Pass,Complete,15,Gun Trips Right,Cover 3,R,Quick out to #7 for first down
+3,O,1,1,10,-44,Run,Complete,-2,Gun Doubles,4-3,R,Stretch sweep left tackled behind line
+4,O,1,2,12,-42,Pass,Incomplete,0,Gun Empty,Cover 2,M,Deep sideline pass incomplete
+5,O,1,3,12,-42,Pass,Complete,18,Gun Trips Left,Cover 1,L,Post route to #11 across the middle
+6,O,1,1,10,+40,Run,Complete,8,Pistol I,5-2,L,Power lead right behind pulling guard
+7,O,1,2,2,+32,Run,Complete,3,Pistol I,Goal Line,M,Dive up the center for first down
+8,O,1,1,10,+29,Pass,Complete,29,Gun Spread,Cover 0,M,Corner end zone touchdown pass to #84
+9,O,2,1,10,-30,Run,Complete,6,Gun Doubles,4-3,L,Zone read keeper around right edge
+10,O,2,2,4,-36,Run,Complete,1,Gun Doubles,4-3,M,Inside handoff stuffed at the line
+11,O,2,3,3,-37,Pass,Complete,7,Gun Trips Right,Cover 3,R,Slant route complete for first down
+12,O,2,1,10,-44,Run,Complete,14,Pistol Trips,4-2,R,Off tackle counter for explosive run
+13,O,2,1,10,+42,Pass,Complete,22,Gun Empty,Cover 2,L,Deep wheel route up the sideline
+14,O,2,1,10,+20,Run,Complete,2,Gun I,4-3,M,Inside blast through the A gap
+15,O,2,2,8,+18,Pass,Complete,18,Gun Doubles,Cover 1,R,Fade route into end zone for touchdown

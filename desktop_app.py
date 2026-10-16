@@ -56,7 +56,7 @@ def main():
     server_url = f"http://127.0.0.1:{port}/dashboard"
 
     print("=" * 64)
-    print("🏈 FLORIDA CLASS 6A FOOTBALL ANALYTICS & SCOUTING PLATFORM")
+    print("FLORIDA CLASS 6A FOOTBALL ANALYTICS & SCOUTING PLATFORM")
     print("=" * 64)
     print(f"Local Server:    {server_url}")
     print(f"Interactive API: http://127.0.0.1:{port}/docs")
@@ -86,7 +86,7 @@ def main():
     if use_webview:
         try:
             import webview
-            print("🚀 Launching native desktop window...")
+            print("Launching native desktop window...")
             webview.create_window(
                 title="Florida Class 6A Football Analytics",
                 url=server_url,
@@ -103,7 +103,7 @@ def main():
             print(f"Native desktop window unavailable ({e}). Falling back to browser...")
 
     # Fallback to system browser
-    print(f"🌐 Opening dashboard in browser: {server_url}")
+    print(f"Opening dashboard in browser: {server_url}")
     webbrowser.open(server_url)
     print("Press Ctrl+C to shut down the application.")
 

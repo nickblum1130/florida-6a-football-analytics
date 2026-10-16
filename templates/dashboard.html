@@ -6,18 +6,19 @@
   <title>Florida Class 6A Football Analytics & Scouting Platform</title>
   <style>
     :root {
-      --bg-dark: #0a0f1d;
-      --bg-card: #121a2f;
-      --bg-card-hover: #18233e;
-      --border: #1e2d4d;
-      --border-light: #2d3f66;
-      --text-main: #f1f5f9;
-      --text-muted: #94a3b8;
-      --accent-blue: #38bdf8;
-      --accent-gold: #fbbf24;
-      --accent-green: #34d399;
-      --accent-red: #f87171;
-      --accent-purple: #a78bfa;
+      --bg-dark: #f8fafc;
+      --bg-card: #ffffff;
+      --bg-card-hover: #f1f5f9;
+      --border: #e2e8f0;
+      --border-light: #cbd5e1;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --accent-blue: #1d4ed8;
+      --accent-navy: #1e3a8a;
+      --accent-gold: #b45309;
+      --accent-green: #047857;
+      --accent-red: #b91c1c;
+      --accent-purple: #6d28d9;
       --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     }
 
@@ -35,7 +36,7 @@
     header {
       background: var(--bg-card);
       border-bottom: 1px solid var(--border);
-      padding: 12px 24px;
+      padding: 14px 28px;
       position: sticky;
       top: 0;
       z-index: 100;
@@ -44,6 +45,7 @@
       justify-content: space-between;
       align-items: center;
       gap: 16px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
     }
 
     .brand {
@@ -53,26 +55,29 @@
     }
 
     .brand-icon {
-      font-size: 26px;
-      background: rgba(56, 189, 248, 0.1);
-      border: 1px solid rgba(56, 189, 248, 0.3);
-      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 800;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: var(--accent-blue);
+      border-radius: 6px;
       padding: 6px 10px;
+      letter-spacing: 0.5px;
     }
 
     .brand-title {
       font-size: 18px;
       font-weight: 700;
-      letter-spacing: -0.5px;
-      color: #fff;
+      letter-spacing: -0.3px;
+      color: var(--text-main);
     }
 
     .brand-subtitle {
-      font-size: 12px;
+      font-size: 11px;
       color: var(--accent-blue);
       text-transform: uppercase;
-      letter-spacing: 0.5px;
-      font-weight: 600;
+      letter-spacing: 0.6px;
+      font-weight: 700;
     }
 
     .top-controls {
@@ -82,15 +87,16 @@
     }
 
     .stat-pill {
-      background: rgba(148, 163, 184, 0.1);
+      background: #f1f5f9;
       border: 1px solid var(--border);
       border-radius: 20px;
-      padding: 5px 12px;
+      padding: 6px 14px;
       font-size: 12px;
+      font-weight: 600;
       color: var(--text-muted);
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
     }
 
     .stat-pill .indicator {
@@ -98,23 +104,30 @@
       height: 8px;
       border-radius: 50%;
       background: var(--accent-green);
-      box-shadow: 0 0 8px var(--accent-green);
+      display: inline-block;
     }
 
     .passkey-box {
       display: flex;
       align-items: center;
-      background: #090e19;
-      border: 1px solid var(--border);
+      background: #f8fafc;
+      border: 1px solid var(--border-light);
       border-radius: 6px;
       padding: 4px 8px;
       gap: 6px;
     }
 
+    .passkey-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+
     .passkey-box input {
       background: transparent;
       border: none;
-      color: #fff;
+      color: var(--text-main);
       font-size: 13px;
       outline: none;
       width: 140px;
@@ -123,27 +136,28 @@
     .passkey-box button {
       background: var(--border-light);
       border: none;
-      color: #fff;
-      padding: 4px 8px;
+      color: var(--text-main);
+      padding: 5px 10px;
       border-radius: 4px;
       font-size: 11px;
       cursor: pointer;
-      font-weight: 600;
+      font-weight: 700;
+      transition: background 0.15s;
     }
 
     .passkey-box button:hover {
       background: var(--accent-blue);
-      color: #000;
+      color: #fff;
     }
 
     /* Tabs Bar */
     .tabs-bar {
-      background: #0f1628;
+      background: #ffffff;
       border-bottom: 1px solid var(--border);
       display: flex;
-      padding: 0 24px;
+      padding: 0 28px;
       overflow-x: auto;
-      gap: 8px;
+      gap: 4px;
     }
 
     .tab-btn {
@@ -151,31 +165,33 @@
       border: none;
       color: var(--text-muted);
       padding: 14px 18px;
-      font-size: 14px;
+      font-size: 13px;
       font-weight: 600;
       cursor: pointer;
       display: flex;
       align-items: center;
       gap: 8px;
       border-bottom: 3px solid transparent;
-      transition: all 0.2s ease;
+      transition: all 0.15s ease;
       white-space: nowrap;
     }
 
     .tab-btn:hover {
-      color: #fff;
-      background: rgba(255, 255, 255, 0.02);
+      color: var(--text-main);
+      background: #f8fafc;
     }
 
     .tab-btn.active {
       color: var(--accent-blue);
       border-bottom-color: var(--accent-blue);
+      background: #ffffff;
+      font-weight: 700;
     }
 
     /* Main Container */
     main {
       flex: 1;
-      padding: 24px;
+      padding: 24px 28px;
       max-width: 1440px;
       width: 100%;
       margin: 0 auto;
@@ -183,7 +199,7 @@
 
     .tab-content {
       display: none;
-      animation: fadeIn 0.25s ease;
+      animation: fadeIn 0.2s ease;
     }
 
     .tab-content.active {
@@ -191,7 +207,7 @@
     }
 
     @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(4px); }
+      from { opacity: 0; transform: translateY(3px); }
       to { opacity: 1; transform: translateY(0); }
     }
 
@@ -199,10 +215,10 @@
     .card {
       background: var(--bg-card);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 20px;
+      border-radius: 10px;
+      padding: 22px;
       margin-bottom: 20px;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.03);
     }
 
     .card-header {
@@ -215,9 +231,9 @@
     }
 
     .card-title {
-      font-size: 17px;
+      font-size: 16px;
       font-weight: 700;
-      color: #fff;
+      color: var(--text-main);
       display: flex;
       align-items: center;
       gap: 8px;
@@ -227,60 +243,72 @@
       font-size: 13px;
       color: var(--text-muted);
       margin-top: 4px;
+      line-height: 1.4;
     }
 
     /* Controls & Inputs */
     .controls-row {
       display: flex;
-      gap: 12px;
+      gap: 10px;
       align-items: center;
       flex-wrap: wrap;
     }
 
     .search-input, .select-input {
-      background: #090e19;
-      border: 1px solid var(--border);
+      background: #ffffff;
+      border: 1px solid var(--border-light);
       border-radius: 6px;
-      color: #fff;
-      padding: 9px 14px;
-      font-size: 14px;
+      color: var(--text-main);
+      padding: 8px 12px;
+      font-size: 13px;
       outline: none;
-      transition: border-color 0.2s;
+      transition: border-color 0.15s, box-shadow 0.15s;
     }
 
     .search-input:focus, .select-input:focus {
       border-color: var(--accent-blue);
+      box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.12);
     }
 
-    .search-input { min-width: 260px; }
+    .search-input { min-width: 240px; }
 
     .btn {
-      background: #2563eb;
+      background: var(--accent-navy);
       color: #fff;
       border: none;
       border-radius: 6px;
-      padding: 9px 18px;
-      font-size: 14px;
+      padding: 8px 16px;
+      font-size: 13px;
       font-weight: 600;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      transition: all 0.2s;
+      transition: background 0.15s;
     }
 
-    .btn:hover { background: #1d4ed8; }
-    .btn-secondary { background: var(--border-light); }
-    .btn-secondary:hover { background: #3b507d; }
-    .btn-gold { background: #d97706; color: #fff; }
-    .btn-gold:hover { background: #b45309; }
+    .btn:hover { background: var(--accent-blue); }
+    .btn-secondary {
+      background: #f1f5f9;
+      color: #334155;
+      border: 1px solid var(--border-light);
+    }
+    .btn-secondary:hover {
+      background: #e2e8f0;
+      color: #0f172a;
+    }
+    .btn-gold {
+      background: var(--accent-gold);
+      color: #fff;
+    }
+    .btn-gold:hover { background: #92400e; }
 
     /* Tables */
     .table-container {
       overflow-x: auto;
       border-radius: 8px;
       border: 1px solid var(--border);
-      background: #090e19;
+      background: #ffffff;
     }
 
     table {
@@ -291,10 +319,10 @@
     }
 
     th {
-      background: #0e1628;
-      color: var(--text-muted);
-      font-weight: 600;
-      padding: 12px 14px;
+      background: #f8fafc;
+      color: #475569;
+      font-weight: 700;
+      padding: 10px 14px;
       border-bottom: 1px solid var(--border);
       text-transform: uppercase;
       font-size: 11px;
@@ -303,39 +331,39 @@
     }
 
     td {
-      padding: 12px 14px;
-      border-bottom: 1px solid rgba(30, 45, 77, 0.6);
+      padding: 11px 14px;
+      border-bottom: 1px solid #f1f5f9;
       color: var(--text-main);
       white-space: nowrap;
     }
 
     tr:hover td {
-      background: rgba(56, 189, 248, 0.04);
+      background: #f8fafc;
     }
 
     .rank-badge {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 26px;
-      height: 26px;
+      width: 24px;
+      height: 24px;
       border-radius: 50%;
       font-weight: 700;
-      font-size: 12px;
-      background: var(--border);
-      color: #fff;
+      font-size: 11px;
+      background: #e2e8f0;
+      color: #334155;
     }
 
-    .rank-1 { background: #eab308; color: #000; box-shadow: 0 0 10px rgba(234, 179, 8, 0.4); }
-    .rank-2 { background: #94a3b8; color: #000; }
-    .rank-3 { background: #b45309; color: #fff; }
+    .rank-1 { background: #fef08a; color: #854d0e; font-weight: 800; border: 1px solid #fde047; }
+    .rank-2 { background: #e2e8f0; color: #334155; font-weight: 800; }
+    .rank-3 { background: #fed7aa; color: #9a3412; font-weight: 800; }
 
     .team-name-cell {
       font-weight: 600;
-      color: #fff;
+      color: var(--accent-navy);
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       cursor: pointer;
     }
 
@@ -350,12 +378,14 @@
       border-radius: 4px;
       font-size: 11px;
       font-weight: 600;
+      line-height: 1.3;
     }
 
-    .badge-win { background: rgba(52, 211, 153, 0.15); color: var(--accent-green); border: 1px solid rgba(52, 211, 153, 0.3); }
-    .badge-loss { background: rgba(248, 113, 113, 0.15); color: var(--accent-red); border: 1px solid rgba(248, 113, 113, 0.3); }
-    .badge-blue { background: rgba(56, 189, 248, 0.15); color: var(--accent-blue); border: 1px solid rgba(56, 189, 248, 0.3); }
-    .badge-gold { background: rgba(251, 191, 36, 0.15); color: var(--accent-gold); border: 1px solid rgba(251, 191, 36, 0.3); }
+    .badge-win { background: #ecfdf5; color: var(--accent-green); border: 1px solid #a7f3d0; }
+    .badge-loss { background: #fef2f2; color: var(--accent-red); border: 1px solid #fecaca; }
+    .badge-blue { background: #eff6ff; color: var(--accent-blue); border: 1px solid #bfdbfe; }
+    .badge-gold { background: #fffbeb; color: var(--accent-gold); border: 1px solid #fde68a; }
+    .badge-neutral { background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; }
 
     /* Matchup Predictor Section */
     .matchup-grid {
@@ -371,47 +401,47 @@
     }
 
     .team-card {
-      background: #090e19;
+      background: #f8fafc;
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 20px;
+      border-radius: 8px;
+      padding: 18px;
       text-align: center;
     }
 
     .vs-circle {
-      width: 50px;
-      height: 50px;
+      width: 44px;
+      height: 44px;
       border-radius: 50%;
-      background: var(--bg-card);
-      border: 2px solid var(--accent-gold);
-      color: var(--accent-gold);
+      background: #ffffff;
+      border: 2px solid var(--border-light);
+      color: var(--text-muted);
       display: flex;
       align-items: center;
       justify-content: center;
       font-weight: 800;
-      font-size: 16px;
+      font-size: 13px;
       margin: 0 auto;
     }
 
     .spread-banner {
-      background: linear-gradient(135deg, rgba(37, 99, 235, 0.2), rgba(16, 185, 129, 0.2));
-      border: 1px solid var(--accent-blue);
-      border-radius: 12px;
-      padding: 20px;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      padding: 18px;
       text-align: center;
       margin-bottom: 24px;
     }
 
     .spread-headline {
-      font-size: 26px;
+      font-size: 22px;
       font-weight: 800;
-      color: #fff;
+      color: var(--accent-navy);
     }
 
     .spread-sub {
       color: var(--accent-green);
-      font-size: 15px;
-      margin-top: 6px;
+      font-size: 14px;
+      margin-top: 4px;
       font-weight: 600;
     }
 
@@ -422,40 +452,41 @@
     /* Roster & Schedule subtabs */
     .subtabs {
       display: flex;
-      gap: 10px;
+      gap: 8px;
       margin-bottom: 16px;
       border-bottom: 1px solid var(--border);
-      padding-bottom: 10px;
+      padding-bottom: 8px;
     }
 
     .subtab-btn {
-      background: transparent;
+      background: #f1f5f9;
       border: 1px solid var(--border);
       color: var(--text-muted);
       padding: 6px 14px;
       border-radius: 6px;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 600;
       cursor: pointer;
+      transition: all 0.15s;
     }
 
     .subtab-btn.active {
       background: var(--accent-blue);
       border-color: var(--accent-blue);
-      color: #000;
+      color: #ffffff;
     }
 
     /* Loading Spinner & Toast */
     .spinner {
-      border: 3px solid rgba(255, 255, 255, 0.1);
-      width: 24px;
-      height: 24px;
+      border: 2px solid #cbd5e1;
+      width: 18px;
+      height: 18px;
       border-radius: 50%;
       border-left-color: var(--accent-blue);
-      animation: spin 0.8s linear infinite;
+      animation: spin 0.7s linear infinite;
       display: inline-block;
       vertical-align: middle;
-      margin-right: 8px;
+      margin-right: 6px;
     }
 
     @keyframes spin {
@@ -464,9 +495,51 @@
     }
 
     .empty-state {
-      padding: 40px;
+      padding: 36px;
       text-align: center;
       color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    /* Database Update Grid Cards */
+    .data-sync-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+      margin-top: 16px;
+    }
+
+    .sync-card {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .sync-card-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .sync-card-desc {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    .sync-card-status {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent-navy);
+      background: #ffffff;
+      padding: 4px 8px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
     }
   </style>
 </head>
@@ -475,7 +548,7 @@
   <!-- Top App Header -->
   <header>
     <div class="brand">
-      <div class="brand-icon">🏈</div>
+      <div class="brand-icon">CLASS 6A</div>
       <div>
         <div class="brand-title">Florida Class 6A Football Analytics</div>
         <div class="brand-subtitle">High School Scouting & Analytics Engine</div>
@@ -485,29 +558,30 @@
     <div class="top-controls">
       <div class="stat-pill">
         <span class="indicator"></span>
-        <span>81 Teams • 425 Games • 5K Rosters</span>
+        <span id="headerStatPill">81 Teams Tracked | Statewide Class 6A</span>
       </div>
 
       <div class="passkey-box" title="API Passkey for accessing protected endpoints">
-        <span style="font-size:12px; color:#cbd5e1;">🔑</span>
-        <input type="password" id="appPasskey" placeholder="API Passkey">
+        <span class="passkey-label">Passkey</span>
+        <input type="password" id="appPasskey" placeholder="API Passkey" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
         <button id="saveKeyBtn" onclick="savePasskey()">Save</button>
       </div>
 
       <a href="/docs" target="_blank" class="btn btn-secondary" style="padding:6px 12px; font-size:12px; text-decoration:none;">
-        API Docs ↗
+        API Docs
       </a>
     </div>
   </header>
 
   <!-- Navigation Tabs -->
   <div class="tabs-bar">
-    <button class="tab-btn active" onclick="switchTab('rankings')">🏆 Power Rankings & Standings</button>
-    <button class="tab-btn" onclick="switchTab('matchup')">⚔️ Matchup Predictor</button>
-    <button class="tab-btn" onclick="switchTab('teams')">📋 Team Explorer & Rosters</button>
-    <button class="tab-btn" onclick="switchTab('leaders')">🌟 State Leaderboards</button>
-    <button class="tab-btn" onclick="switchTab('scouting')">🔍 Opponent & Self-Scouting</button>
-    <button class="tab-btn" onclick="switchTab('upload')">📥 Film & Play-by-Play</button>
+    <button class="tab-btn active" onclick="switchTab('rankings')">Standings & Rankings</button>
+    <button class="tab-btn" onclick="switchTab('matchup')">Matchup Predictor</button>
+    <button class="tab-btn" onclick="switchTab('teams')">Team Explorer & Rosters</button>
+    <button class="tab-btn" onclick="switchTab('leaders')">State Leaderboards</button>
+    <button class="tab-btn" onclick="switchTab('scouting')">Opponent & Self-Scouting</button>
+    <button class="tab-btn" onclick="switchTab('upload')">Film & Play-by-Play</button>
+    <button class="tab-btn" onclick="switchTab('data')">Database Management</button>
   </div>
 
   <main>
@@ -516,12 +590,12 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <div class="card-title">🏆 Florida Class 6A Official Computer Rankings & Standings</div>
+            <div class="card-title">Florida Class 6A Official Computer Rankings & Standings</div>
             <div class="card-desc">Official MaxPreps computer ratings, Strength of Schedule (SOS), scoring metrics, and records for all 81 programs.</div>
           </div>
           <div class="controls-row">
-            <input type="text" id="rankingsSearch" class="search-input" placeholder="Search team name..." oninput="filterRankings()">
-            <button class="btn btn-secondary" onclick="loadRankings()">🔄 Refresh</button>
+            <input type="text" id="rankingsSearch" class="search-input" placeholder="Search team name..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" oninput="filterRankings()">
+            <button class="btn btn-secondary" onclick="loadRankings()">Refresh</button>
           </div>
         </div>
 
@@ -561,25 +635,25 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <div class="card-title">⚔️ Head-to-Head Matchup Simulation & Implied Spread</div>
+            <div class="card-title">Head-to-Head Matchup Simulation & Implied Spread</div>
             <div class="card-desc">Select any two Florida 6A programs to simulate a matchup, compare team stats, and project point differentials.</div>
           </div>
         </div>
 
         <div class="matchup-grid">
           <div class="team-card">
-            <label style="display:block; font-size:12px; font-weight:600; color:var(--text-muted); margin-bottom:8px;">HOME / FAVORITE TEAM</label>
-            <select id="matchupTeamA" class="select-input" style="width:100%; font-size:16px;" onchange="runMatchup()"></select>
+            <label style="display:block; font-size:11px; font-weight:700; color:var(--text-muted); margin-bottom:8px; text-transform:uppercase;">Home / Favorite Team</label>
+            <select id="matchupTeamA" class="select-input" style="width:100%; font-size:14px;" onchange="runMatchup()"></select>
           </div>
 
           <div style="text-align:center;">
             <div class="vs-circle">VS</div>
-            <button class="btn btn-secondary" style="margin-top:10px; padding:6px 12px; font-size:12px;" onclick="swapMatchupTeams()">⇄ Swap</button>
+            <button class="btn btn-secondary" style="margin-top:10px; padding:5px 12px; font-size:12px;" onclick="swapMatchupTeams()">Swap Teams</button>
           </div>
 
           <div class="team-card">
-            <label style="display:block; font-size:12px; font-weight:600; color:var(--text-muted); margin-bottom:8px;">AWAY / UNDERDOG TEAM</label>
-            <select id="matchupTeamB" class="select-input" style="width:100%; font-size:16px;" onchange="runMatchup()"></select>
+            <label style="display:block; font-size:11px; font-weight:700; color:var(--text-muted); margin-bottom:8px; text-transform:uppercase;">Away / Underdog Team</label>
+            <select id="matchupTeamB" class="select-input" style="width:100%; font-size:14px;" onchange="runMatchup()"></select>
           </div>
         </div>
 
@@ -594,8 +668,8 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <div class="card-title">📋 Florida 6A Program Explorer</div>
-            <div class="card-desc">Instant access to 5,024 player rosters, schedules, and scores.</div>
+            <div class="card-title">Florida 6A Program Explorer</div>
+            <div class="card-desc">Direct access to 5,024 player rosters, schedules, and scores.</div>
           </div>
           <div class="controls-row">
             <select id="teamSelector" class="select-input" style="min-width:240px;" onchange="loadTeamData()"></select>
@@ -607,14 +681,14 @@
         </div>
 
         <div class="subtabs">
-          <button id="subtabRosterBtn" class="subtab-btn active" onclick="switchTeamSubtab('roster')">👥 Player Roster (5,000+ DB)</button>
-          <button id="subtabScheduleBtn" class="subtab-btn" onclick="switchTeamSubtab('schedule')">📅 2026 Game Schedule & Results</button>
+          <button id="subtabRosterBtn" class="subtab-btn active" onclick="switchTeamSubtab('roster')">Player Roster (5,000+ DB)</button>
+          <button id="subtabScheduleBtn" class="subtab-btn" onclick="switchTeamSubtab('schedule')">2026 Game Schedule & Results</button>
         </div>
 
         <div id="teamRosterView">
           <div style="display:flex; justify-content:space-between; margin-bottom:12px; flex-wrap:wrap; gap:10px;">
-            <input type="text" id="rosterSearch" class="search-input" placeholder="Filter roster by player name or jersey..." oninput="filterRoster()">
-            <div style="display:flex; gap:6px;" id="posFilters">
+            <input type="text" id="rosterSearch" class="search-input" placeholder="Filter roster by player name or jersey..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" oninput="filterRoster()">
+            <div style="display:flex; gap:6px; flex-wrap:wrap;" id="posFilters">
               <!-- Position filter buttons -->
             </div>
           </div>
@@ -666,7 +740,7 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <div class="card-title">🌟 Florida Class 6A Statewide Stat Leaders</div>
+            <div class="card-title">Florida Class 6A Statewide Stat Leaders</div>
             <div class="card-desc">Rankings across all 17 official categories (Passing, Rushing, Receiving, Tackles, Sacks, INTs).</div>
           </div>
           <div class="controls-row">
@@ -695,7 +769,7 @@
                 <option value="Total Returns">Total Return Yards</option>
               </optgroup>
             </select>
-            <button class="btn btn-secondary" onclick="loadLeaderboard()">🔄 Refresh</button>
+            <button class="btn btn-secondary" onclick="loadLeaderboard()">Refresh</button>
           </div>
         </div>
 
@@ -725,29 +799,29 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <div class="card-title">🔍 Football Film Scouting & Tendencies Engine</div>
+            <div class="card-title">Football Film Scouting & Tendencies Engine</div>
             <div class="card-desc">Evaluate opponent tendencies and run self-scouts using ingested Hudl play-by-play film data.</div>
           </div>
           <div class="controls-row">
-            <div style="display:flex; background:#090e19; border:1px solid var(--border); border-radius:6px; padding:2px;">
-              <button id="scoutModeOpponent" class="subtab-btn active" onclick="setScoutMode('opponent')">🎯 Opponent Scout</button>
-              <button id="scoutModeSelf" class="subtab-btn" onclick="setScoutMode('self')">🛡️ Self-Scout (Our Team)</button>
+            <div style="display:flex; background:#f1f5f9; border:1px solid var(--border); border-radius:6px; padding:2px;">
+              <button id="scoutModeOpponent" class="subtab-btn active" onclick="setScoutMode('opponent')">Opponent Scout</button>
+              <button id="scoutModeSelf" class="subtab-btn" onclick="setScoutMode('self')">Self-Scout (Our Team)</button>
             </div>
             <select id="scoutTeamSelect" class="select-input" onchange="onScoutTeamChanged()"></select>
             <select id="scoutGameSelect" class="select-input" onchange="loadScoutingReport()">
               <option value="ALL">All Ingested Games</option>
             </select>
-            <button class="btn btn-secondary" onclick="loadScoutingReport()">🔄 Analyze</button>
+            <button class="btn btn-secondary" onclick="loadScoutingReport()">Analyze</button>
           </div>
         </div>
 
         <!-- Coach Metrics Definition Status Bar -->
-        <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; background:#090e19; border:1px solid var(--border); border-radius:8px; padding:12px 16px; margin-bottom:20px;">
-          <div style="font-size:12px; font-weight:700; color:#fff; text-transform:uppercase; letter-spacing:0.5px;">Custom Metrics Status:</div>
-          <span class="badge" style="background:rgba(148, 163, 184, 0.15); color:#94a3b8; border:1px solid var(--border);">⚡ Success: <strong>UNDEFINED (NULL)</strong></span>
-          <span class="badge" style="background:rgba(148, 163, 184, 0.15); color:#94a3b8; border:1px solid var(--border);">🚀 Explosive Pass: <strong>UNDEFINED (NULL)</strong></span>
-          <span class="badge" style="background:rgba(148, 163, 184, 0.15); color:#94a3b8; border:1px solid var(--border);">🏃 Explosive Run: <strong>UNDEFINED (NULL)</strong></span>
-          <span style="font-size:11px; color:var(--text-muted); margin-left:auto;">(Thresholds intentionally left undefined until specified by coaches)</span>
+        <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:12px 16px; margin-bottom:20px;">
+          <div style="font-size:12px; font-weight:700; color:var(--text-main); text-transform:uppercase; letter-spacing:0.5px;">Custom Metrics Status:</div>
+          <span class="badge badge-neutral">Success: <strong>UNDEFINED (NULL)</strong></span>
+          <span class="badge badge-neutral">Explosive Pass: <strong>UNDEFINED (NULL)</strong></span>
+          <span class="badge badge-neutral">Explosive Run: <strong>UNDEFINED (NULL)</strong></span>
+          <span style="font-size:12px; color:var(--text-muted); margin-left:auto;">(Thresholds intentionally left undefined until specified by coaches)</span>
         </div>
 
         <div id="scoutingReportView">
@@ -761,47 +835,47 @@
       <div style="display:grid; grid-template-columns: 1fr 1.4fr; gap:20px;">
         <!-- Upload Card -->
         <div class="card">
-          <div class="card-title">📥 Upload Hudl Play-by-Play CSV</div>
+          <div class="card-title">Upload Hudl Play-by-Play CSV</div>
           <div class="card-desc">Ingest game film exports directly into the database.</div>
 
           <form id="filmUploadForm" style="margin-top:20px;" enctype="multipart/form-data">
             <div style="margin-bottom:14px;">
-              <label style="display:block; font-size:12px; font-weight:600; color:var(--text-muted); margin-bottom:6px;">TEAM NAME</label>
-              <input type="text" id="uploadTeam" class="search-input" style="width:100%;" value="Flagler Palm Coast" required>
+              <label style="display:block; font-size:12px; font-weight:700; color:var(--text-muted); margin-bottom:6px; text-transform:uppercase;">Team Name</label>
+              <input type="text" id="uploadTeam" class="search-input" style="width:100%;" value="Flagler Palm Coast" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" required>
             </div>
 
             <div style="margin-bottom:14px;">
-              <label style="display:block; font-size:12px; font-weight:600; color:var(--text-muted); margin-bottom:6px;">OPPONENT (OPTIONAL)</label>
-              <input type="text" id="uploadOpponent" class="search-input" style="width:100%;" placeholder="e.g. Tocoi Creek, Matanzas">
+              <label style="display:block; font-size:12px; font-weight:700; color:var(--text-muted); margin-bottom:6px; text-transform:uppercase;">Opponent Name (Optional)</label>
+              <input type="text" id="uploadOpponent" class="search-input" style="width:100%;" placeholder="e.g. Tocoi Creek, Matanzas" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
             </div>
 
             <div style="margin-bottom:14px;">
-              <label style="display:block; font-size:12px; font-weight:600; color:var(--text-muted); margin-bottom:6px;">GAME ID / TAG (OPTIONAL)</label>
-              <input type="text" id="uploadGameId" class="search-input" style="width:100%;" placeholder="e.g. 2026_WK4_FPC_TC">
+              <label style="display:block; font-size:12px; font-weight:700; color:var(--text-muted); margin-bottom:6px; text-transform:uppercase;">Game ID / Tag (Optional)</label>
+              <input type="text" id="uploadGameId" class="search-input" style="width:100%;" placeholder="e.g. 2026_WK4_FPC_TC" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
             </div>
 
             <div style="margin-bottom:18px;">
-              <label style="display:block; font-size:12px; font-weight:600; color:var(--text-muted); margin-bottom:6px;">SELECT CSV EXPORT</label>
+              <label style="display:block; font-size:12px; font-weight:700; color:var(--text-muted); margin-bottom:6px; text-transform:uppercase;">Select CSV Export (Hudl Format)</label>
               <input type="file" id="uploadFile" accept=".csv" class="search-input" style="width:100%; padding:8px;" required>
             </div>
 
-            <button type="submit" class="btn" id="uploadSubmitBtn" style="width:100%; justify-content:center;">
-              🚀 Ingest Snaps Into Database
+            <button type="submit" class="btn" id="uploadSubmitBtn" style="width:100%; justify-content:center; padding:12px;">
+              Ingest Snaps Into Database
             </button>
           </form>
 
-          <div id="uploadFeedback" style="margin-top:16px; display:none; padding:12px; border-radius:6px; font-size:13px;"></div>
+          <div id="uploadFeedback" style="margin-top:16px; display:none; padding:14px; border-radius:6px; font-size:13px; line-height:1.5;"></div>
         </div>
 
         <!-- Ingested Plays Viewer Card -->
         <div class="card">
           <div class="card-header">
             <div>
-              <div class="card-title">🏈 Ingested Snap Visualizer</div>
+              <div class="card-title">Ingested Snap Visualizer</div>
               <div class="card-desc">Browse plays stored for any program.</div>
             </div>
             <div class="controls-row">
-              <input type="text" id="playsTeamQuery" class="search-input" style="min-width:180px;" value="Flagler Palm Coast">
+              <input type="text" id="playsTeamQuery" class="search-input" style="min-width:180px;" value="Flagler Palm Coast" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
               <button class="btn btn-secondary" onclick="loadPlays()">Load Plays</button>
             </div>
           </div>
@@ -828,6 +902,121 @@
         </div>
       </div>
     </div>
+
+    <!-- TAB 7: DATABASE MANAGEMENT -->
+    <div id="tab-data" class="tab-content">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Database Management & Synchronization</div>
+            <div class="card-desc">Pull specific data categories or initiate a full statewide re-pull to refresh Florida Class 6A records.</div>
+          </div>
+          <div class="controls-row">
+            <button class="btn btn-secondary" onclick="loadDatabaseStatus()">Refresh Status</button>
+          </div>
+        </div>
+
+        <!-- Database Metrics Overview -->
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:14px; margin-bottom:24px;">
+          <div style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:16px;">
+            <div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Class 6A Programs</div>
+            <div style="font-size:24px; font-weight:800; color:var(--accent-navy); margin-top:4px;" id="dataTeamsCount">--</div>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Standings & records</div>
+          </div>
+
+          <div style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:16px;">
+            <div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Computer Ratings</div>
+            <div style="font-size:24px; font-weight:800; color:var(--accent-gold); margin-top:4px;" id="dataRatingsCount">--</div>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Ratings & SOS</div>
+          </div>
+
+          <div style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:16px;">
+            <div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Game Scores Logged</div>
+            <div style="font-size:24px; font-weight:800; color:var(--accent-blue); margin-top:4px;" id="dataScoresCount">--</div>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Head-to-head margins</div>
+          </div>
+
+          <div style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:16px;">
+            <div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Stat Leaders</div>
+            <div style="font-size:24px; font-weight:800; color:var(--accent-green); margin-top:4px;" id="dataLeaderboardsCount">--</div>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">17 Leaderboard groups</div>
+          </div>
+
+          <div style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:16px;">
+            <div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Roster Records</div>
+            <div style="font-size:24px; font-weight:800; color:var(--accent-purple); margin-top:4px;" id="dataRostersCount">--</div>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Class 6A athletes</div>
+          </div>
+
+          <div style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:16px;">
+            <div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Ingested Snaps</div>
+            <div style="font-size:24px; font-weight:800; color:var(--text-main); margin-top:4px;" id="dataPlaysCount">--</div>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Play-by-play film log</div>
+          </div>
+        </div>
+
+        <!-- Update Task Status Banner -->
+        <div id="dataUpdateBanner" style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; padding:16px; margin-bottom:24px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+          <div>
+            <div style="font-size:13px; font-weight:700; color:var(--accent-navy);" id="dataUpdateTitle">Database Status: Ready</div>
+            <div style="font-size:12px; color:#475569; margin-top:2px;" id="dataUpdateMsg">All components up to date.</div>
+          </div>
+          <div style="font-size:12px; color:var(--text-muted);" id="dataLastUpdatedTime">Last Checked: Just now</div>
+        </div>
+
+        <!-- Sync Actions Grid -->
+        <div style="font-size:14px; font-weight:700; color:var(--text-main); margin-bottom:12px;">Data Category Update Actions</div>
+        <div class="data-sync-grid">
+          <div class="sync-card">
+            <div>
+              <div class="sync-card-title">Teams & Standings</div>
+              <div class="sync-card-desc">Pulls all 81 Florida Class 6A high school teams, district standings, win/loss records, point differentials, and streaks.</div>
+            </div>
+            <button class="btn btn-secondary" onclick="triggerUpdate('teams')">Update Teams & Standings</button>
+          </div>
+
+          <div class="sync-card">
+            <div>
+              <div class="sync-card-title">Computer Ratings & SOS</div>
+              <div class="sync-card-desc">Refreshes official MaxPreps computer ratings, Strength of Schedule coefficients, and statewide rankings.</div>
+            </div>
+            <button class="btn btn-secondary" onclick="triggerUpdate('ratings')">Update Ratings & SOS</button>
+          </div>
+
+          <div class="sync-card">
+            <div>
+              <div class="sync-card-title">Game Scores & Schedules</div>
+              <div class="sync-card-desc">Scrapes head-to-head game results, scores, home/away splits, and scoring margins across all Class 6A schedules.</div>
+            </div>
+            <button class="btn btn-secondary" onclick="triggerUpdate('scores')">Update Game Scores</button>
+          </div>
+
+          <div class="sync-card">
+            <div>
+              <div class="sync-card-title">Stat Leaderboards</div>
+              <div class="sync-card-desc">Pulls all 17 statewide stat categories including Passing, Rushing, Receiving, Tackles, Sacks, Field Goals, and Returns.</div>
+            </div>
+            <button class="btn btn-secondary" onclick="triggerUpdate('leaderboards')">Update Stat Leaders</button>
+          </div>
+
+          <div class="sync-card">
+            <div>
+              <div class="sync-card-title">Player Rosters</div>
+              <div class="sync-card-desc">Refreshes 5,000+ Class 6A high school player rosters with names, jersey numbers, positions, heights, weights, and class years.</div>
+            </div>
+            <button class="btn btn-secondary" onclick="triggerUpdate('rosters')">Update Rosters</button>
+          </div>
+
+          <div class="sync-card" style="background:#eff6ff; border-color:#bfdbfe;">
+            <div>
+              <div class="sync-card-title" style="color:var(--accent-navy);">Full Statewide Synchronization</div>
+              <div class="sync-card-desc">Executes a complete sequential re-pull of all 81 teams, computer ratings, game scores, leaderboards, and rosters.</div>
+            </div>
+            <button class="btn" onclick="triggerUpdate('all')">Full Re-Pull (All Data)</button>
+          </div>
+        </div>
+      </div>
+    </div>
   </main>
 
   <script>
@@ -843,8 +1032,7 @@
       const val = document.getElementById("appPasskey").value.trim();
       currentPasskey = val || DEFAULT_PASSKEY;
       localStorage.setItem("fpc_passkey", currentPasskey);
-      alert("API Passkey updated successfully!");
-      // Reload current tab data
+      alert("API Passkey updated successfully.");
       loadRankings();
     }
 
@@ -876,6 +1064,9 @@
       }
       if (tabId === "scouting") {
         loadScoutingTeams();
+      }
+      if (tabId === "data") {
+        loadDatabaseStatus();
       }
     }
 
@@ -924,7 +1115,7 @@
             <td><span class="rank-badge ${rankClass}">${t.official_rank || "-"}</span></td>
             <td>
               <div class="team-name-cell" onclick="jumpToTeam('${escapeHtml(t.school_name)}')">
-                🏈 ${escapeHtml(t.school_name)}
+                ${escapeHtml(t.school_name)}
               </div>
             </td>
             <td><strong>${t.record || "-"}</strong></td>
@@ -938,7 +1129,7 @@
             <td><strong style="color:var(--accent-gold);">${t.scoring_defense != null ? t.scoring_defense.toFixed(1) : "-"}</strong></td>
             <td>${streakBadge}</td>
             <td>
-              <button class="btn btn-secondary" style="padding:4px 8px; font-size:11px;" onclick="jumpToMatchup('${escapeHtml(t.school_name)}')">⚔️ Predict</button>
+              <button class="btn btn-secondary" style="padding:4px 8px; font-size:11px;" onclick="jumpToMatchup('${escapeHtml(t.school_name)}')">Predict</button>
             </td>
           </tr>
         `;
@@ -1007,7 +1198,7 @@
       if (h2h.length > 0) {
         h2hHtml = `
           <div style="margin-top:20px;">
-            <div style="font-weight:700; font-size:14px; margin-bottom:10px; color:var(--accent-gold);">📜 Historical Head-to-Head Regular Season Games</div>
+            <div style="font-weight:700; font-size:13px; margin-bottom:10px; color:var(--accent-gold); text-transform:uppercase;">Historical Regular Season Games</div>
             <div class="table-container">
               <table>
                 <thead>
@@ -1036,7 +1227,7 @@
 
       resDiv.innerHTML = `
         <div class="spread-banner">
-          <div class="spread-headline">🏈 Projected Spread: ${data.implied_spread}</div>
+          <div class="spread-headline">Projected Spread: ${data.implied_spread}</div>
           <div class="spread-sub">${escapeHtml(data.matchup)}</div>
         </div>
 
@@ -1116,13 +1307,13 @@
       const match = allRankings.find(t => t.school_name.toLowerCase() === team.toLowerCase());
       if (match) {
         profileCard.innerHTML = `
-          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap:12px; background:#090e19; border:1px solid var(--border); border-radius:10px; padding:16px;">
-            <div><div style="font-size:11px; color:var(--text-muted);">6A RANK</div><div style="font-size:22px; font-weight:800; color:var(--accent-blue);">#${match.official_rank}</div></div>
-            <div><div style="font-size:11px; color:var(--text-muted);">RECORD</div><div style="font-size:22px; font-weight:800; color:#fff;">${match.record}</div></div>
-            <div><div style="font-size:11px; color:var(--text-muted);">RATING</div><div style="font-size:22px; font-weight:800; color:var(--accent-gold);">${match.maxpreps_rating != null ? match.maxpreps_rating.toFixed(1) : "-"}</div></div>
-            <div><div style="font-size:11px; color:var(--text-muted);">OFFENSE</div><div style="font-size:22px; font-weight:800; color:var(--accent-green);">${match.scoring_offense} <span style="font-size:12px;">PPG</span></div></div>
-            <div><div style="font-size:11px; color:var(--text-muted);">DEFENSE</div><div style="font-size:22px; font-weight:800; color:var(--accent-red);">${match.scoring_defense} <span style="font-size:12px;">PAPG</span></div></div>
-            <div><div style="font-size:11px; color:var(--text-muted);">STREAK</div><div style="font-size:22px; font-weight:800; color:#fff;">${match.streak || "-"}</div></div>
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap:12px; background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:16px;">
+            <div><div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">6A Rank</div><div style="font-size:22px; font-weight:800; color:var(--accent-navy);">#${match.official_rank}</div></div>
+            <div><div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Record</div><div style="font-size:22px; font-weight:800; color:var(--text-main);">${match.record}</div></div>
+            <div><div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Rating</div><div style="font-size:22px; font-weight:800; color:var(--accent-gold);">${match.maxpreps_rating != null ? match.maxpreps_rating.toFixed(1) : "-"}</div></div>
+            <div><div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Offense</div><div style="font-size:22px; font-weight:800; color:var(--accent-green);">${match.scoring_offense} <span style="font-size:12px;">PPG</span></div></div>
+            <div><div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Defense</div><div style="font-size:22px; font-weight:800; color:var(--accent-red);">${match.scoring_defense} <span style="font-size:12px;">PAPG</span></div></div>
+            <div><div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Streak</div><div style="font-size:22px; font-weight:800; color:var(--text-main);">${match.streak || "-"}</div></div>
           </div>
         `;
       }
@@ -1163,7 +1354,7 @@
           <td>${p.height_str || "-"}</td>
           <td>${p.weight_lbs ? p.weight_lbs + " lbs" : "-"}</td>
           <td>${p.class_year || "-"}</td>
-          <td>${p.athlete_url ? `<a href="${p.athlete_url}" target="_blank" style="color:var(--accent-blue); text-decoration:none;">Profile ↗</a>` : "-"}</td>
+          <td>${p.athlete_url ? `<a href="${p.athlete_url}" target="_blank" style="color:var(--accent-blue); text-decoration:none; font-weight:600;">Profile</a>` : "-"}</td>
         </tr>
       `).join("");
     }
@@ -1226,7 +1417,7 @@
             <tr>
               <td>${g.date || "-"}</td>
               <td><strong>vs ${escapeHtml(opponent || "Unknown")}</strong></td>
-              <td>${isHome ? "Home 🏠" : "Away ✈️"}</td>
+              <td>${isHome ? "Home" : "Away"}</td>
               <td>${outcomeBadge}</td>
               <td><strong>${score}</strong></td>
               <td>${g.margin != null ? "+" + g.margin : "-"}</td>
@@ -1288,7 +1479,7 @@
             detailsText = Object.entries(p.stat_details)
               .filter(([k]) => k !== p.stat_header)
               .map(([k, v]) => `<span style="color:var(--text-muted); font-size:11px;">${k}:</span> <strong style="font-size:12px;">${v}</strong>`)
-              .join(" • ");
+              .join(" | ");
           }
 
           let rankBadge = `<span class="rank-badge">${p.rank || idx + 1}</span>`;
@@ -1302,9 +1493,9 @@
               <td><strong>${escapeHtml(p.player_name)}</strong></td>
               <td>${escapeHtml(p.school_name)}</td>
               <td><span class="badge badge-gold">${p.position || "-"}</span></td>
-              <td><strong style="color:var(--accent-green); font-size:15px;">${p.primary_stat}</strong></td>
+              <td><strong style="color:var(--accent-green); font-size:14px;">${p.primary_stat}</strong></td>
               <td>${detailsText}</td>
-              <td>${p.athlete_url ? `<a href="${p.athlete_url}" target="_blank" style="color:var(--accent-blue); text-decoration:none;">Profile ↗</a>` : "-"}</td>
+              <td>${p.athlete_url ? `<a href="${p.athlete_url}" target="_blank" style="color:var(--accent-blue); text-decoration:none; font-weight:600;">Profile</a>` : "-"}</td>
             </tr>
           `;
         }).join("");
@@ -1313,87 +1504,7 @@
       }
     }
 
-    // --- TAB 5: FILM & PLAY-BY-PLAY ---
-    const uploadForm = document.getElementById("filmUploadForm");
-    const uploadFeedback = document.getElementById("uploadFeedback");
-    const uploadBtn = document.getElementById("uploadSubmitBtn");
-
-    uploadForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      uploadBtn.disabled = true;
-      uploadBtn.innerHTML = `<div class="spinner"></div> Ingesting Snaps...`;
-      uploadFeedback.style.display = "none";
-
-      const formData = new FormData(uploadForm);
-      try {
-        const res = await fetch("/api/play-by-play/upload", {
-          method: "POST",
-          headers: { "X-API-Key": currentPasskey },
-          body: formData
-        });
-        const data = await res.json();
-        if (res.ok) {
-          uploadFeedback.style.display = "block";
-          uploadFeedback.style.background = "rgba(52, 211, 153, 0.15)";
-          uploadFeedback.style.border = "1px solid var(--accent-green)";
-          uploadFeedback.style.color = "var(--accent-green)";
-          uploadFeedback.innerHTML = `
-            ✅ <strong>Ingested & Indexed ${data.plays_uploaded} plays</strong> for <strong>${escapeHtml(data.team)}</strong>!<br>
-            🏷️ <strong>Game ID:</strong> <code>${escapeHtml(data.game_id || '')}</code><br>
-            🔢 <strong>Sample Play Code:</strong> <code>${escapeHtml(data.sample_play_code || '')}</code>
-          `;
-          document.getElementById("uploadFile").value = "";
-          document.getElementById("playsTeamQuery").value = data.team;
-          loadPlays();
-        } else {
-          throw new Error(data.detail || "Upload failed");
-        }
-      } catch (err) {
-        uploadFeedback.style.display = "block";
-        uploadFeedback.style.background = "rgba(248, 113, 113, 0.15)";
-        uploadFeedback.style.border = "1px solid var(--accent-red)";
-        uploadFeedback.style.color = "var(--accent-red)";
-        uploadFeedback.innerText = "❌ Error: " + err.message;
-      } finally {
-        uploadBtn.disabled = false;
-        uploadBtn.innerHTML = `🚀 Ingest Snaps Into Database`;
-      }
-    });
-
-    async function loadPlays() {
-      const team = document.getElementById("playsTeamQuery").value.trim();
-      const tbody = document.getElementById("playsTableBody");
-      tbody.innerHTML = `<tr><td colspan="8" class="empty-state"><div class="spinner"></div> Fetching plays...</td></tr>`;
-
-      try {
-        const res = await fetch(`/api/play-by-play/${encodeURIComponent(team)}?limit=100&passkey=${encodeURIComponent(currentPasskey)}`, {
-          headers: getAuthHeaders()
-        });
-        const data = await res.json();
-        const plays = data.plays || [];
-        if (plays.length === 0) {
-          tbody.innerHTML = `<tr><td colspan="8" class="empty-state">No plays ingested yet for "${escapeHtml(team)}". Upload a Hudl CSV on the left to see plays here!</td></tr>`;
-          return;
-        }
-
-        tbody.innerHTML = plays.map(p => `
-          <tr>
-            <td><span class="badge badge-blue"><code>${escapeHtml(p.play_code || '#' + (p.play_id || ''))}</code></span></td>
-            <td style="font-size:11px; color:var(--text-muted);"><code>${escapeHtml(p.game_id || '')}</code></td>
-            <td>Q${p.quarter || "-"}</td>
-            <td><strong>${p.down != null ? p.down + ' & ' + (p.distance != null ? p.distance : '') : "-"}</strong></td>
-            <td>${p.yardline != null ? p.yardline : "-"}</td>
-            <td><span class="badge badge-gold">${p.play_type || "-"}</span></td>
-            <td><strong style="color:${(p.yards_gained || 0) >= 0 ? 'var(--accent-green)' : 'var(--accent-red)'};">${p.yards_gained != null ? (p.yards_gained > 0 ? '+' : '') + p.yards_gained : "-"}</strong></td>
-            <td style="font-size:12px; color:#cbd5e1;">${escapeHtml(p.description || "-")}</td>
-          </tr>
-        `).join("");
-      } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="8" class="empty-state" style="color:var(--accent-red);">${err.message}</td></tr>`;
-      }
-    }
-
-    // --- TAB 5: SCOUTING & TENDENCIES JAVASCRIPT ---
+    // --- TAB 5: SCOUTING & TENDENCIES ---
     let currentScoutMode = 'opponent';
     let scoutPlaysList = [];
 
@@ -1470,7 +1581,7 @@
       const container = document.getElementById("scoutingReportView");
 
       if (!team) return;
-      container.innerHTML = `<div class="empty-state"><div class="spinner"></div> Generating tendency & scouting analysis for ${escapeHtml(team)}...</div>`;
+      container.innerHTML = `<div class="empty-state"><div class="spinner"></div> Generating tendency and scouting analysis for ${escapeHtml(team)}...</div>`;
 
       try {
         const res = await fetch(`/api/scouting/report/${encodeURIComponent(team)}?game_id=${encodeURIComponent(gameId)}&passkey=${encodeURIComponent(currentPasskey)}`, {
@@ -1488,12 +1599,11 @@
       if (data.total_plays === 0) {
         container.innerHTML = `
           <div class="empty-state">
-            <div style="font-size:36px; margin-bottom:12px;">🎬</div>
-            <div style="font-size:16px; font-weight:700; color:#fff; margin-bottom:6px;">No Play-by-Play Film Ingested Yet for "${escapeHtml(data.team)}"</div>
-            <p style="color:var(--text-muted); font-size:13px; max-width:480px; margin:0 auto 18px;">
-              To scout this team's down-and-distance tendencies, run-to-pass ratios, and yards-per-play metrics, upload their Hudl play-by-play CSV in the Film tab!
+            <div style="font-size:16px; font-weight:700; color:var(--text-main); margin-bottom:6px;">No Play-by-Play Film Ingested Yet for "${escapeHtml(data.team)}"</div>
+            <p style="color:var(--text-muted); font-size:13px; max-width:480px; margin:0 auto 18px; line-height:1.5;">
+              To scout this team's down-and-distance tendencies, run-to-pass ratios, and yards-per-play metrics, upload their Hudl play-by-play CSV in the Film tab.
             </p>
-            <button class="btn" onclick="switchTab('upload')">📥 Go to Film Upload Tab</button>
+            <button class="btn" onclick="switchTab('upload')">Go to Film Upload Tab</button>
           </div>
         `;
         return;
@@ -1509,18 +1619,18 @@
       container.innerHTML = `
         <!-- Top Metrics Cards -->
         <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:14px; margin-bottom:20px;">
-          <div style="background:#090e19; border:1px solid var(--border); border-radius:10px; padding:16px;">
-            <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase;">Evaluated Snaps</div>
-            <div style="font-size:26px; font-weight:800; color:#fff;">${data.total_plays} <span style="font-size:12px; color:var(--accent-blue);">plays</span></div>
+          <div style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:16px;">
+            <div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Evaluated Snaps</div>
+            <div style="font-size:26px; font-weight:800; color:var(--accent-navy);">${data.total_plays} <span style="font-size:12px; color:var(--accent-blue);">plays</span></div>
             <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">Game: ${escapeHtml(data.game_id)}</div>
           </div>
 
-          <div style="background:#090e19; border:1px solid var(--border); border-radius:10px; padding:16px;">
-            <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase;">Run / Pass Tendency</div>
-            <div style="font-size:20px; font-weight:800; color:var(--accent-gold); margin-bottom:6px;">
+          <div style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:16px;">
+            <div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Run / Pass Tendency</div>
+            <div style="font-size:18px; font-weight:800; color:var(--accent-gold); margin-bottom:6px;">
               ${rp.run_pct}% Run <span style="color:var(--text-muted); font-size:13px;">/</span> ${rp.pass_pct}% Pass
             </div>
-            <div style="height:8px; background:rgba(56, 189, 248, 0.2); border-radius:4px; overflow:hidden; display:flex;">
+            <div style="height:8px; background:#e2e8f0; border-radius:4px; overflow:hidden; display:flex;">
               <div style="width:${rp.run_pct}%; background:var(--accent-gold);"></div>
               <div style="width:${rp.pass_pct}%; background:var(--accent-blue);"></div>
             </div>
@@ -1530,16 +1640,16 @@
             </div>
           </div>
 
-          <div style="background:#090e19; border:1px solid var(--border); border-radius:10px; padding:16px;">
-            <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase;">Yards Per Play (YPP)</div>
+          <div style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:16px;">
+            <div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Yards Per Play (YPP)</div>
             <div style="font-size:26px; font-weight:800; color:var(--accent-green);">${ym.avg_gain_per_play} <span style="font-size:12px;">yds</span></div>
             <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">
-              Rush: <strong>${ym.avg_rush_gain}</strong> yds &bull; Pass: <strong>${ym.avg_pass_gain}</strong> yds
+              Rush: <strong>${ym.avg_rush_gain}</strong> yds | Pass: <strong>${ym.avg_pass_gain}</strong> yds
             </div>
           </div>
 
-          <div style="background:#090e19; border:1px solid var(--border); border-radius:10px; padding:16px;">
-            <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase;">Run Stuff Rate (<=0 Yds)</div>
+          <div style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:16px;">
+            <div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Run Stuff Rate (&lt;=0 Yds)</div>
             <div style="font-size:26px; font-weight:800; color:${ym.stuff_rate_pct > 25 ? 'var(--accent-red)' : 'var(--accent-green)'};">
               ${ym.stuff_rate_pct}%
             </div>
@@ -1550,8 +1660,8 @@
         <!-- Tendencies Grids -->
         <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap:18px; margin-bottom:24px;">
           <!-- Down Breakdown -->
-          <div style="background:#090e19; border:1px solid var(--border); border-radius:10px; padding:16px;">
-            <div style="font-size:14px; font-weight:700; color:#fff; margin-bottom:12px;">📊 Tendency by Down</div>
+          <div style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:16px;">
+            <div style="font-size:13px; font-weight:700; color:var(--text-main); margin-bottom:12px; text-transform:uppercase;">Tendency by Down</div>
             <table style="width:100%; font-size:12px;">
               <thead>
                 <tr><th>Down</th><th>Plays</th><th>Run %</th><th>Pass %</th><th>Avg Gain</th></tr>
@@ -1563,8 +1673,8 @@
                     <tr>
                       <td><strong>${d}${d===1?'st':d===2?'nd':d===3?'rd':'th'} Down</strong></td>
                       <td>${s.total_plays}</td>
-                      <td><span style="color:var(--accent-gold); font-weight:600;">${s.run_pct}%</span></td>
-                      <td><span style="color:var(--accent-blue); font-weight:600;">${s.pass_pct}%</span></td>
+                      <td><span style="color:var(--accent-gold); font-weight:700;">${s.run_pct}%</span></td>
+                      <td><span style="color:var(--accent-blue); font-weight:700;">${s.pass_pct}%</span></td>
                       <td><strong>${s.avg_gain} yds</strong></td>
                     </tr>
                   `;
@@ -1574,8 +1684,8 @@
           </div>
 
           <!-- Distance Breakdown -->
-          <div style="background:#090e19; border:1px solid var(--border); border-radius:10px; padding:16px;">
-            <div style="font-size:14px; font-weight:700; color:#fff; margin-bottom:12px;">🎯 Tendency by Distance</div>
+          <div style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:16px;">
+            <div style="font-size:13px; font-weight:700; color:var(--text-main); margin-bottom:12px; text-transform:uppercase;">Tendency by Distance</div>
             <table style="width:100%; font-size:12px;">
               <thead>
                 <tr><th>Situation</th><th>Plays</th><th>Run %</th><th>Pass %</th><th>Avg Gain</th></tr>
@@ -1585,8 +1695,8 @@
                   <tr>
                     <td><strong>${escapeHtml(s.label)}</strong></td>
                     <td>${s.total_plays}</td>
-                    <td><span style="color:var(--accent-gold); font-weight:600;">${s.run_pct}%</span></td>
-                    <td><span style="color:var(--accent-blue); font-weight:600;">${s.pass_pct}%</span></td>
+                    <td><span style="color:var(--accent-gold); font-weight:700;">${s.run_pct}%</span></td>
+                    <td><span style="color:var(--accent-blue); font-weight:700;">${s.pass_pct}%</span></td>
                     <td><strong>${s.avg_gain} yds</strong></td>
                   </tr>
                 `).join("")}
@@ -1595,8 +1705,8 @@
           </div>
 
           <!-- Field Zone Breakdown -->
-          <div style="background:#090e19; border:1px solid var(--border); border-radius:10px; padding:16px;">
-            <div style="font-size:14px; font-weight:700; color:#fff; margin-bottom:12px;">📍 Tendency by Field Zone</div>
+          <div style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:16px;">
+            <div style="font-size:13px; font-weight:700; color:var(--text-main); margin-bottom:12px; text-transform:uppercase;">Tendency by Field Zone</div>
             <table style="width:100%; font-size:12px;">
               <thead>
                 <tr><th>Zone</th><th>Plays</th><th>Run %</th><th>Pass %</th><th>Avg Gain</th></tr>
@@ -1606,8 +1716,8 @@
                   <tr>
                     <td><strong>${escapeHtml(s.zone)}</strong></td>
                     <td>${s.total_plays}</td>
-                    <td><span style="color:var(--accent-gold); font-weight:600;">${s.run_pct}%</span></td>
-                    <td><span style="color:var(--accent-blue); font-weight:600;">${s.pass_pct}%</span></td>
+                    <td><span style="color:var(--accent-gold); font-weight:700;">${s.run_pct}%</span></td>
+                    <td><span style="color:var(--accent-blue); font-weight:700;">${s.pass_pct}%</span></td>
                     <td><strong>${s.avg_gain} yds</strong></td>
                   </tr>
                 `).join("")}
@@ -1617,10 +1727,10 @@
         </div>
 
         <!-- Snap-by-Snap Film Log Explorer -->
-        <div style="background:#090e19; border:1px solid var(--border); border-radius:10px; padding:16px;">
+        <div style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:16px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:10px;">
             <div>
-              <div style="font-size:15px; font-weight:700; color:#fff;">🎬 Situational Film Snaps</div>
+              <div style="font-size:14px; font-weight:700; color:var(--text-main);">Situational Film Snaps</div>
               <div style="font-size:12px; color:var(--text-muted);">Inspect individual play logs and situational metrics.</div>
             </div>
 
@@ -1640,7 +1750,7 @@
                 <option value="pass">Passes Only</option>
               </select>
 
-              <input type="text" id="scoutSearchDesc" class="search-input" style="min-width:180px; padding:6px 10px; font-size:12px;" placeholder="Search description..." oninput="applyScoutFilters()">
+              <input type="text" id="scoutSearchDesc" class="search-input" style="min-width:180px; padding:6px 10px; font-size:12px;" placeholder="Search description..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" oninput="applyScoutFilters()">
             </div>
           </div>
 
@@ -1699,12 +1809,164 @@
           <td>${p.yardline != null ? p.yardline : "-"}</td>
           <td><span class="badge ${p.play_type === 'run' ? 'badge-gold' : 'badge-blue'}">${p.play_type ? p.play_type.toUpperCase() : "-"}</span></td>
           <td><strong style="color:${(p.yards_gained || 0) >= 0 ? 'var(--accent-green)' : 'var(--accent-red)'};">${p.yards_gained != null ? (p.yards_gained > 0 ? '+' : '') + p.yards_gained : "-"}</strong></td>
-          <td><span class="badge" style="background:rgba(148,163,184,0.1); color:#94a3b8; font-size:10px;">Undefined (NULL)</span></td>
-          <td><span class="badge" style="background:rgba(148,163,184,0.1); color:#94a3b8; font-size:10px;">Undefined (NULL)</span></td>
-          <td><span class="badge" style="background:rgba(148,163,184,0.1); color:#94a3b8; font-size:10px;">Undefined (NULL)</span></td>
-          <td style="font-size:12px; color:#cbd5e1;">${escapeHtml(p.description || "-")}</td>
+          <td><span class="badge badge-neutral" style="font-size:10px;">Undefined (NULL)</span></td>
+          <td><span class="badge badge-neutral" style="font-size:10px;">Undefined (NULL)</span></td>
+          <td><span class="badge badge-neutral" style="font-size:10px;">Undefined (NULL)</span></td>
+          <td style="font-size:12px; color:var(--text-muted);">${escapeHtml(p.description || "-")}</td>
         </tr>
       `).join("");
+    }
+
+    // --- TAB 6: FILM & PLAY-BY-PLAY ---
+    const uploadForm = document.getElementById("filmUploadForm");
+    const uploadFeedback = document.getElementById("uploadFeedback");
+    const uploadBtn = document.getElementById("uploadSubmitBtn");
+
+    uploadForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      uploadBtn.disabled = true;
+      uploadBtn.innerHTML = `<div class="spinner"></div> Ingesting Snaps...`;
+      uploadFeedback.style.display = "none";
+
+      const formData = new FormData(uploadForm);
+      try {
+        const res = await fetch("/api/play-by-play/upload", {
+          method: "POST",
+          headers: { "X-API-Key": currentPasskey },
+          body: formData
+        });
+        const data = await res.json();
+        if (res.ok) {
+          uploadFeedback.style.display = "block";
+          uploadFeedback.style.background = "#ecfdf5";
+          uploadFeedback.style.border = "1px solid #10b981";
+          uploadFeedback.style.color = "#065f46";
+          uploadFeedback.innerHTML = `
+            <strong>Success:</strong> Ingested and indexed <strong>${data.plays_uploaded}</strong> plays for <strong>${escapeHtml(data.team)}</strong>.<br>
+            <strong>Game ID:</strong> <code>${escapeHtml(data.game_id || '')}</code><br>
+            <strong>Sample Play Code:</strong> <code>${escapeHtml(data.sample_play_code || '')}</code>
+          `;
+          document.getElementById("uploadFile").value = "";
+          document.getElementById("playsTeamQuery").value = data.team;
+          loadPlays();
+        } else {
+          throw new Error(data.detail || "Upload failed");
+        }
+      } catch (err) {
+        uploadFeedback.style.display = "block";
+        uploadFeedback.style.background = "#fef2f2";
+        uploadFeedback.style.border = "1px solid #ef4444";
+        uploadFeedback.style.color = "#991b1b";
+        uploadFeedback.innerText = "Error: " + err.message;
+      } finally {
+        uploadBtn.disabled = false;
+        uploadBtn.innerHTML = `Ingest Snaps Into Database`;
+      }
+    });
+
+    async function loadPlays() {
+      const team = document.getElementById("playsTeamQuery").value.trim();
+      const tbody = document.getElementById("playsTableBody");
+      tbody.innerHTML = `<tr><td colspan="8" class="empty-state"><div class="spinner"></div> Fetching plays...</td></tr>`;
+
+      try {
+        const res = await fetch(`/api/play-by-play/${encodeURIComponent(team)}?limit=100&passkey=${encodeURIComponent(currentPasskey)}`, {
+          headers: getAuthHeaders()
+        });
+        const data = await res.json();
+        const plays = data.plays || [];
+        if (plays.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="8" class="empty-state">No plays ingested yet for "${escapeHtml(team)}". Upload a Hudl CSV on the left to see plays here.</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = plays.map(p => `
+          <tr>
+            <td><span class="badge badge-blue"><code>${escapeHtml(p.play_code || '#' + (p.play_id || ''))}</code></span></td>
+            <td style="font-size:11px; color:var(--text-muted);"><code>${escapeHtml(p.game_id || '')}</code></td>
+            <td>Q${p.quarter || "-"}</td>
+            <td><strong>${p.down != null ? p.down + ' & ' + (p.distance != null ? p.distance : '') : "-"}</strong></td>
+            <td>${p.yardline != null ? p.yardline : "-"}</td>
+            <td><span class="badge badge-gold">${p.play_type || "-"}</span></td>
+            <td><strong style="color:${(p.yards_gained || 0) >= 0 ? 'var(--accent-green)' : 'var(--accent-red)'};">${p.yards_gained != null ? (p.yards_gained > 0 ? '+' : '') + p.yards_gained : "-"}</strong></td>
+            <td style="font-size:12px; color:var(--text-muted);">${escapeHtml(p.description || "-")}</td>
+          </tr>
+        `).join("");
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="8" class="empty-state" style="color:var(--accent-red);">${err.message}</td></tr>`;
+      }
+    }
+
+    // --- TAB 7: DATABASE MANAGEMENT ---
+    let dbStatusPollTimer = null;
+
+    async function loadDatabaseStatus() {
+      try {
+        const res = await fetch(`/api/data/status?passkey=${encodeURIComponent(currentPasskey)}`, {
+          headers: getAuthHeaders()
+        });
+        if (!res.ok) throw new Error("Could not fetch database status");
+        const data = await res.json();
+
+        const counts = data.counts || {};
+        document.getElementById("dataTeamsCount").innerText = (counts.teams || 0).toLocaleString();
+        document.getElementById("dataRatingsCount").innerText = (counts.ratings || 0).toLocaleString();
+        document.getElementById("dataScoresCount").innerText = (counts.scores || 0).toLocaleString();
+        document.getElementById("dataLeaderboardsCount").innerText = (counts.leaderboards || 0).toLocaleString();
+        document.getElementById("dataRostersCount").innerText = (counts.rosters || 0).toLocaleString();
+        document.getElementById("dataPlaysCount").innerText = (counts.plays || 0).toLocaleString();
+
+        const st = data.update_state || {};
+        const titleEl = document.getElementById("dataUpdateTitle");
+        const msgEl = document.getElementById("dataUpdateMsg");
+        const banner = document.getElementById("dataUpdateBanner");
+        const lastEl = document.getElementById("dataLastUpdatedTime");
+
+        if (st.is_running) {
+          banner.style.background = "#fffbeb";
+          banner.style.borderColor = "#fde68a";
+          titleEl.innerHTML = `<div class="spinner"></div> Updating: ${st.current_target || 'database'}...`;
+          titleEl.style.color = "#b45309";
+          msgEl.innerText = st.progress_message || "Working...";
+          // Poll every 2 seconds while running
+          if (!dbStatusPollTimer) {
+            dbStatusPollTimer = setTimeout(() => {
+              dbStatusPollTimer = null;
+              loadDatabaseStatus();
+            }, 2000);
+          }
+        } else {
+          banner.style.background = st.error ? "#fef2f2" : "#eff6ff";
+          banner.style.borderColor = st.error ? "#fecaca" : "#bfdbfe";
+          titleEl.innerText = st.error ? "Update Error" : "Database Status: Ready";
+          titleEl.style.color = st.error ? "#b91c1c" : "var(--accent-navy)";
+          msgEl.innerText = st.error ? st.error : (st.progress_message || "All components up to date.");
+          if (st.last_updated) {
+            lastEl.innerText = "Last Updated: " + st.last_updated;
+          }
+        }
+      } catch (err) {
+        console.error("Database status check failed", err);
+      }
+    }
+
+    async function triggerUpdate(target) {
+      if (target === 'all' && !confirm("Initiate a full statewide synchronization? This will refresh teams, ratings, scores, leaderboards, and rosters.")) {
+        return;
+      }
+      try {
+        const res = await fetch(`/api/data/update/${encodeURIComponent(target)}?passkey=${encodeURIComponent(currentPasskey)}`, {
+          method: "POST",
+          headers: getAuthHeaders()
+        });
+        const data = await res.json();
+        if (data.status === "busy") {
+          alert(data.message);
+        }
+        loadDatabaseStatus();
+      } catch (err) {
+        alert("Failed to start database update: " + err.message);
+      }
     }
 
     function escapeHtml(str) {
@@ -1715,6 +1977,7 @@
     // Initial boot
     window.addEventListener("DOMContentLoaded", () => {
       loadRankings();
+      loadDatabaseStatus();
     });
   </script>
 </body>

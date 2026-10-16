@@ -6,6 +6,7 @@ import re
 import shutil
 import sqlite3
 import sys
+import threading
 from typing import Optional
 import uuid
 from bs4 import BeautifulSoup
@@ -111,7 +112,7 @@ app = FastAPI(
         "Private API for Florida Class 6A high school football analytics: "
         "81 teams, 425 game scores, 17 statewide stat leaderboards, "
         "5,000+ player rosters, head-to-head matchup predictor, and play-by-play ingestion.\n\n"
-        "🔒 **Authentication Required**: Click the green **Authorize** button and enter the passkey."
+        "Authentication Required: Click the Authorize button and enter the passkey."
     ),
     version="3.1.0",
 )
@@ -1084,6 +1085,146 @@ def get_scouting_report(team_name: str, game_id: Optional[str] = None):
     }
 
 
+# --- DATABASE MANAGEMENT & SYNCHRONIZATION STATE ---
+db_update_lock = threading.Lock()
+db_update_state = {
+    "is_running": False,
+    "current_target": None,
+    "progress_message": "Database is ready.",
+    "last_updated": None,
+    "last_result": None,
+    "error": None,
+}
+
+
+def run_database_update(target: str):
+    global db_update_state
+    try:
+        conn = sqlite3.connect(DB_PATH, timeout=60)
+        results = {}
+
+        if target in ("teams", "all"):
+            with db_update_lock:
+                db_update_state["progress_message"] = "Fetching statewide teams and standings..."
+            from scripts.pull_6a_statewide import pull_teams
+            results["teams"] = pull_teams(conn)
+
+        if target in ("ratings", "all"):
+            with db_update_lock:
+                db_update_state["progress_message"] = "Fetching official computer ratings and Strength of Schedule..."
+            from scripts.pull_raw_scores_and_ratings import pull_official_ratings
+            pull_official_ratings(conn)
+            results["ratings"] = "Updated"
+
+        if target in ("scores", "all"):
+            with db_update_lock:
+                db_update_state["progress_message"] = "Fetching raw game scores and margins across Class 6A..."
+            from scripts.pull_raw_scores_and_ratings import pull_all_raw_scores
+            pull_all_raw_scores(conn)
+            results["scores"] = "Updated"
+
+        if target in ("leaderboards", "all"):
+            with db_update_lock:
+                db_update_state["progress_message"] = "Fetching 17 statewide stat leaderboards..."
+            from scripts.enrich_database import pull_all_leaderboards
+            pull_all_leaderboards(conn)
+            results["leaderboards"] = "Updated"
+
+        if target in ("rosters", "all"):
+            with db_update_lock:
+                db_update_state["progress_message"] = "Fetching Class 6A player rosters (5,000+ athletes)..."
+            from scripts.enrich_database import pull_all_rosters
+            pull_all_rosters(conn)
+            results["rosters"] = "Updated"
+
+        conn.close()
+        now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        with db_update_lock:
+            db_update_state["is_running"] = False
+            db_update_state["progress_message"] = f"Completed update for '{target}'."
+            db_update_state["last_updated"] = now_str
+            db_update_state["last_result"] = results
+            db_update_state["error"] = None
+    except Exception as exc:
+        with db_update_lock:
+            db_update_state["is_running"] = False
+            db_update_state["progress_message"] = f"Update failed: {str(exc)}"
+            db_update_state["error"] = str(exc)
+
+
+@api_router.get("/data/status")
+def get_database_status():
+    """Returns database summary counts and background synchronization state."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    def get_count(table: str, where_clause: str = "") -> int:
+        try:
+            sql = f"SELECT count(*) FROM {table} {where_clause};"
+            cursor.execute(sql)
+            return cursor.fetchone()[0]
+        except Exception:
+            return 0
+
+    counts = {
+        "teams": get_count("teams"),
+        "ratings": get_count("teams", "WHERE maxpreps_rating IS NOT NULL"),
+        "scores": get_count("game_scores"),
+        "leaderboards": get_count("player_leaderboards"),
+        "rosters": get_count("rosters"),
+        "plays": get_count("play_by_play"),
+    }
+    conn.close()
+
+    with db_update_lock:
+        state_copy = dict(db_update_state)
+
+    return {
+        "counts": counts,
+        "update_state": state_copy,
+    }
+
+
+@api_router.post("/data/update/{target}")
+def trigger_database_update(target: str):
+    """
+    Triggers an asynchronous database update for the specified component.
+    Accepted targets: 'teams', 'ratings', 'scores', 'leaderboards', 'rosters', 'all'.
+    """
+    valid_targets = {"teams", "ratings", "scores", "leaderboards", "rosters", "all"}
+    target = target.lower().strip()
+    if target not in valid_targets:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid target '{target}'. Must be one of: {', '.join(sorted(valid_targets))}",
+        )
+
+    with db_update_lock:
+        if db_update_state["is_running"]:
+            return {
+                "status": "busy",
+                "message": f"An update job is already in progress ({db_update_state['current_target']}). Please wait for it to complete.",
+                "current_target": db_update_state["current_target"],
+            }
+        db_update_state["is_running"] = True
+        db_update_state["current_target"] = target
+        db_update_state["progress_message"] = f"Initializing update for '{target}'..."
+        db_update_state["error"] = None
+
+    worker_thread = threading.Thread(
+        target=run_database_update,
+        args=(target,),
+        daemon=True,
+    )
+    worker_thread.start()
+
+    return {
+        "status": "started",
+        "target": target,
+        "message": f"Database update for '{target}' started in the background.",
+    }
+
+
 # Include protected API router
 app.include_router(api_router)
 
@@ -1099,42 +1240,43 @@ def upload_page():
       <meta charset="UTF-8">
       <title>Upload Play-by-Play CSV | Florida 6A Analytics</title>
       <style>
-        body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 40px 20px; display: flex; justify-content: center; }}
-        .card {{ background: #1e293b; border-radius: 12px; padding: 32px; max-width: 540px; width: 100%; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.5); border: 1px solid #334155; }}
-        h1 {{ margin-top: 0; font-size: 22px; color: #38bdf8; }}
-        p {{ color: #94a3b8; font-size: 14px; line-height: 1.5; }}
+        body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 40px 20px; display: flex; justify-content: center; }}
+        .card {{ background: #ffffff; border-radius: 12px; padding: 32px; max-width: 560px; width: 100%; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.06), 0 2px 4px -2px rgba(0,0,0,0.04); border: 1px solid #e2e8f0; }}
+        h1 {{ margin-top: 0; font-size: 22px; color: #0f172a; font-weight: 700; }}
+        p {{ color: #64748b; font-size: 14px; line-height: 1.5; }}
         .form-group {{ margin-bottom: 20px; }}
-        label {{ display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #cbd5e1; }}
-        input[type="text"], input[type="password"], input[type="file"] {{ width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #fff; font-size: 14px; }}
-        .btn {{ background: #2563eb; color: white; border: none; border-radius: 6px; padding: 12px 20px; font-size: 15px; font-weight: 600; cursor: pointer; width: 100%; transition: background 0.2s; }}
+        label {{ display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #334155; }}
+        input[type="text"], input[type="password"], input[type="file"] {{ width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 6px; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a; font-size: 14px; outline: none; transition: border-color 0.2s; }}
+        input[type="text"]:focus, input[type="password"]:focus {{ border-color: #1d4ed8; }}
+        .btn {{ background: #1e3a8a; color: white; border: none; border-radius: 6px; padding: 12px 20px; font-size: 15px; font-weight: 600; cursor: pointer; width: 100%; transition: background 0.2s; }}
         .btn:hover {{ background: #1d4ed8; }}
-        .badge {{ display: inline-block; background: #334155; padding: 4px 8px; border-radius: 4px; font-size: 12px; color: #94a3b8; margin-top: 10px; }}
-        #result {{ margin-top: 20px; padding: 12px; border-radius: 6px; display: none; font-size: 14px; }}
-        .success {{ background: #064e3b; color: #6ee7b7; border: 1px solid #059669; }}
-        .error {{ background: #7f1d1d; color: #fca5a5; border: 1px solid #dc2626; }}
+        .badge {{ display: inline-block; background: #f1f5f9; padding: 6px 10px; border-radius: 6px; font-size: 12px; color: #475569; margin-top: 10px; border: 1px solid #e2e8f0; }}
+        #result {{ margin-top: 20px; padding: 14px; border-radius: 6px; display: none; font-size: 14px; }}
+        .success {{ background: #ecfdf5; color: #065f46; border: 1px solid #10b981; }}
+        .error {{ background: #fef2f2; color: #991b1b; border: 1px solid #ef4444; }}
       </style>
     </head>
     <body>
       <div class="card">
-        <h1>🔒 Private Play-by-Play Upload</h1>
+        <h1>Private Play-by-Play Upload</h1>
         <p>Drop an exported <strong>Hudl Assist / Hudl Sideline</strong> CSV file below. Enter your team passkey to authenticate.</p>
-        <div class="badge">Success metric left undefined (NULL) until your formula is set.</div>
+        <div class="badge">Success, explosive pass, and explosive run metrics left undefined (NULL) until coach formulas are set.</div>
         <form id="uploadForm" style="margin-top: 20px;" enctype="multipart/form-data">
           <div class="form-group">
-            <label for="passkey">API Passkey 🔑</label>
-            <input type="password" id="passkey" placeholder="Enter passkey to authorize" required>
+            <label for="passkey">API Passkey</label>
+            <input type="password" id="passkey" placeholder="Enter passkey to authorize" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" required>
           </div>
           <div class="form-group">
             <label for="team">Team Name</label>
-            <input type="text" id="team" name="team" value="Flagler Palm Coast" required>
+            <input type="text" id="team" name="team" value="Flagler Palm Coast" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" required>
           </div>
           <div class="form-group">
             <label for="opponent">Opponent Name (Optional)</label>
-            <input type="text" id="opponent" name="opponent" placeholder="e.g. Matanzas, Tocoi Creek">
+            <input type="text" id="opponent" name="opponent" placeholder="e.g. Matanzas, Tocoi Creek" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
           </div>
           <div class="form-group">
             <label for="game_id">Game ID (Optional)</label>
-            <input type="text" id="game_id" name="game_id" placeholder="e.g. 2026_WK1_FPC_MAT">
+            <input type="text" id="game_id" name="game_id" placeholder="e.g. 2026_WK1_FPC_MAT" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
           </div>
           <div class="form-group">
             <label for="file">Select CSV File</label>
@@ -1172,7 +1314,7 @@ def upload_page():
             const data = await resp.json();
             if (resp.ok) {{
               resDiv.className = 'success';
-              resDiv.innerHTML = `<strong>Success!</strong> Ingested & indexed <strong>${{data.plays_uploaded}}</strong> plays for ${{data.team}}.<br>🏷️ <strong>Game ID:</strong> <code>${{data.game_id}}</code><br>🔢 <strong>Sample Play Code:</strong> <code>${{data.sample_play_code || ''}}</code><br><br><a href="/api/play-by-play/${{encodeURIComponent(data.team)}}?passkey=${{encodeURIComponent(passkey)}}" target="_blank" style="color:#6ee7b7; text-decoration:underline;">View Ingested Plays API</a> &bull; <a href="/dashboard" style="color:#38bdf8; text-decoration:underline; margin-left:8px;">Open Dashboard</a>`;
+              resDiv.innerHTML = `<strong>Success!</strong> Ingested & indexed <strong>${{data.plays_uploaded}}</strong> plays for ${{data.team}}.<br><strong>Game ID:</strong> <code>${{data.game_id}}</code><br><strong>Sample Play Code:</strong> <code>${{data.sample_play_code || ''}}</code><br><br><a href="/api/play-by-play/${{encodeURIComponent(data.team)}}?passkey=${{encodeURIComponent(passkey)}}" target="_blank" style="color:#047857; font-weight:600; text-decoration:underline;">View Ingested Plays API</a> &bull; <a href="/dashboard" style="color:#1d4ed8; font-weight:600; text-decoration:underline; margin-left:8px;">Open Dashboard</a>`;
               resDiv.style.display = 'block';
               document.getElementById('file').value = '';
             }} else {{
