@@ -34,7 +34,7 @@ if os.path.exists(".env"):
                 os.environ[k.strip()] = v.strip().strip('"').strip("'")
 
 DB_PATH = "florida_6a.db"
-API_PASSKEY = os.environ.get("API_PASSKEY", "fpc-6a-secret-passkey-2026")
+API_PASSKEY = os.environ.get("API_PASSKEY", "flagler-palm-coast-1974")
 
 # Security schemes for Swagger UI and request validation
 api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)

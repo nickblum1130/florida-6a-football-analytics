@@ -20,7 +20,7 @@ Click or copy one of the links below into Google Chrome, Safari, or Microsoft Ed
 To protect team scouting data from the public, enter the team passkey:
 
 ```text
-fpc-6a-secret-passkey-2026
+flagler-palm-coast-1974
 ```
 *(Your browser will remember this passkey automatically for future uploads).*
 

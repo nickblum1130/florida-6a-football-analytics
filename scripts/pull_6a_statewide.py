@@ -16,9 +16,10 @@ from bs4 import BeautifulSoup
 import urllib3
 import pandas as pd
 
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+import os
 
-DB_PATH = "florida_6a.db"
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DB_PATH = os.path.join(BASE_DIR, "florida_6a.db")
 BASE_6A_URL = "https://www.maxpreps.com/fl/football/26-27/class/class-6a/?statedivisionid=a29bd3e7-c609-4863-832e-5d9907097811"
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
