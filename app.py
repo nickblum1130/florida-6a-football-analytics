@@ -25,6 +25,14 @@ import urllib3
 # Disable macOS SSL warnings
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
+# Load configuration from .env if present
+if os.path.exists(".env"):
+    with open(".env") as f:
+        for line in f:
+            if line.strip() and not line.startswith("#") and "=" in line:
+                k, v = line.strip().split("=", 1)
+                os.environ[k.strip()] = v.strip().strip('"').strip("'")
+
 DB_PATH = "florida_6a.db"
 API_PASSKEY = os.environ.get("API_PASSKEY", "fpc-6a-secret-passkey-2026")
 
