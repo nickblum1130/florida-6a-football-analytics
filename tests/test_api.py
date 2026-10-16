@@ -228,10 +228,15 @@ def test_scouting_phase_flip():
 
 
 def test_fpc_schedule_and_upcoming():
-    r = client.get(f"/api/team/Flagler%20Palm%20Coast/schedule?passkey={API_PASSKEY}")
+    # 2026 Season (Current Season Default)
+    r = client.get(f"/api/team/Flagler%20Palm%20Coast/schedule?season=2026&passkey={API_PASSKEY}")
     assert r.status_code == 200
     data = r.json()
     assert "schedule" in data
+    assert data["season"] == "2026"
+    assert "available_seasons" in data
+    assert "2026" in data["available_seasons"]
+    assert "2024" in data["available_seasons"]
     assert len(data["schedule"]) >= 10
 
     # Verify upcoming games exist in schedule
@@ -239,11 +244,20 @@ def test_fpc_schedule_and_upcoming():
     assert "Creekside" in sched_text
     assert "Atlantic Coast" in sched_text
     assert "Orange Park" in sched_text
-    print("[PASS] Flagler Palm Coast schedule with upcoming 2026 opponents verified")
+
+    # Historical Season (e.g. 2024)
+    r_2024 = client.get(f"/api/team/Flagler%20Palm%20Coast/schedule?season=2024&passkey={API_PASSKEY}")
+    assert r_2024.status_code == 200
+    d_2024 = r_2024.json()
+    assert d_2024["season"] == "2024"
+    assert len(d_2024["schedule"]) > 0
+
+    print("[PASS] Flagler Palm Coast schedule with current 2026 and historical seasons verified")
 
 
 def test_export_scouting_report():
-    r = client.get(f"/api/scouting/export-report?team_name=Matanzas&phase=offense&mode=opponent&passkey={API_PASSKEY}")
+    # 1. Export with film
+    r = client.get(f"/api/scouting/export-report?team_name=Matanzas&season=2026&phase=offense&mode=opponent&passkey={API_PASSKEY}")
     assert r.status_code == 200
     assert "text/html" in r.headers["content-type"]
     assert "Content-Disposition" in r.headers
@@ -261,7 +275,14 @@ def test_export_scouting_report():
 
     # Verify that raw play-by-play data is omitted as per user instructions
     assert "Evaluated Situational Snaps" not in html_text
-    print("[PASS] Export coaching report HTML endpoint with tables/charts and no raw play data verified")
+
+    # 2. Export with 0 film (Pre-Game Planning Briefing Template)
+    r_zero = client.get(f"/api/scouting/export-report?team_name=Spruce%20Creek&season=2026&phase=defense&mode=opponent&passkey={API_PASSKEY}")
+    assert r_zero.status_code == 200
+    assert "text/html" in r_zero.headers["content-type"]
+    assert "Pending Film Ingestion" in r_zero.text
+    assert "game-planning briefing template" in r_zero.text
+    print("[PASS] Export coaching report HTML endpoint with multi-season and zero-snap templates verified")
 
 
 def setup_test_plays():
@@ -273,11 +294,11 @@ def setup_test_plays():
 5,O,1,3,12,-42,Pass,Complete,18,Gun Trips Left,Cover 1,L,Post route across the middle
 """
     files1 = {"file": ("test_export.csv", csv_content, "text/csv")}
-    data1 = {"team": "Flagler Palm Coast", "opponent": "Matanzas", "game_id": "TEST_GAME_FPC_MAT"}
+    data1 = {"team": "Flagler Palm Coast", "opponent": "Matanzas", "game_id": "2026_WK1_FPC_MAT"}
     client.post(f"/api/play-by-play/upload?passkey={API_PASSKEY}", files=files1, data=data1)
 
     files2 = {"file": ("test_export.csv", csv_content, "text/csv")}
-    data2 = {"team": "Matanzas", "opponent": "Flagler Palm Coast", "game_id": "TEST_GAME_MAT_FPC"}
+    data2 = {"team": "Matanzas", "opponent": "Flagler Palm Coast", "game_id": "2026_WK1_MAT_FPC"}
     client.post(f"/api/play-by-play/upload?passkey={API_PASSKEY}", files=files2, data=data2)
 
 

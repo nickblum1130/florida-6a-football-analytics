@@ -866,8 +866,18 @@
               <button id="scoutPhaseAll" class="subtab-btn" onclick="setScoutPhase('all')">All Snaps</button>
             </div>
             <select id="scoutTeamSelect" class="select-input" onchange="onScoutTeamChanged()"></select>
+            <select id="scoutSeasonSelect" class="select-input" onchange="onScoutSeasonChanged()">
+              <option value="2026" selected>2026 Season (Current)</option>
+              <option value="2024">2024 Season</option>
+              <option value="2023">2023 Season</option>
+              <option value="2022">2022 Season</option>
+              <option value="2021">2021 Season</option>
+              <option value="2020">2020 Season</option>
+              <option value="2019">2019 Season</option>
+              <option value="all">All Seasons</option>
+            </select>
             <select id="scoutGameSelect" class="select-input" onchange="loadScoutingReport()">
-              <option value="ALL">All Ingested Games</option>
+              <option value="ALL">All Season Games</option>
             </select>
             <button class="btn btn-secondary" onclick="loadScoutingReport()">Analyze</button>
             <button class="btn btn-gold" id="btnExportScoutHtml" onclick="exportScoutingHtml()">Export Coaching Report (HTML)</button>
@@ -896,14 +906,25 @@
 
     <!-- TAB 6: FILM & PLAY-BY-PLAY -->
     <div id="tab-upload" class="tab-content">
-      <!-- Flagler Palm Coast 2026 Schedule & Opponent Queue Card -->
+      <!-- Flagler Palm Coast Schedule & Opponent Queue Card -->
       <div class="card" style="margin-bottom:20px;">
         <div class="card-header">
           <div>
-            <div class="card-title">Flagler Palm Coast 2026 Season Schedule & Upcoming Opponent Queue</div>
-            <div class="card-desc">Track schedule results and ingest film for upcoming opponents (Creekside, Atlantic Coast, Orange Park).</div>
+            <div class="card-title">Flagler Palm Coast Season Schedule & Film Upload Queue</div>
+            <div class="card-desc">Track current 2026 season schedule and previous seasons' results with 1-click film upload queue.</div>
           </div>
           <div class="controls-row">
+            <label style="font-size:12px; font-weight:700; color:var(--text-muted); margin-right:4px;">SEASON:</label>
+            <select id="filmSeasonSelect" class="select-input" style="width:auto; font-weight:700;" onchange="loadFpcSchedule()">
+              <option value="2026" selected>2026 Season (Current)</option>
+              <option value="2024">2024 Season</option>
+              <option value="2023">2023 Season</option>
+              <option value="2022">2022 Season</option>
+              <option value="2021">2021 Season</option>
+              <option value="2020">2020 Season</option>
+              <option value="2019">2019 Season</option>
+              <option value="all">All Historical Seasons</option>
+            </select>
             <button class="btn btn-secondary" onclick="loadFpcSchedule()">Refresh Schedule</button>
           </div>
         </div>
@@ -1842,37 +1863,96 @@
       }
     }
 
-    async function onScoutTeamChanged() {
-      const team = document.getElementById("scoutTeamSelect").value;
-      const gameSelect = document.getElementById("scoutGameSelect");
-      gameSelect.innerHTML = `<option value="ALL">All Ingested Games</option>`;
+    let currentScoutTeamSchedule = [];
 
-      try {
-        const res = await fetch(`/api/play-by-play/games/list?team=${encodeURIComponent(team)}&passkey=${encodeURIComponent(currentPasskey)}`, {
-          headers: getAuthHeaders()
-        });
-        const data = await res.json();
-        const games = data.games || [];
-        games.forEach(g => {
-          gameSelect.innerHTML += `<option value="${escapeHtml(g.game_id)}">${escapeHtml(g.game_id)} (${g.play_count} plays)</option>`;
-        });
-      } catch (err) {
-        console.error("Failed to fetch games list", err);
-      }
-
+    async function onScoutSeasonChanged() {
+      await updateScoutGamesAndSchedule();
       loadScoutingReport();
     }
 
-    async function loadScoutingReport() {
-      const team = document.getElementById("scoutTeamSelect").value;
-      const gameId = document.getElementById("scoutGameSelect").value;
-      const container = document.getElementById("scoutingReportView");
+    async function onScoutTeamChanged() {
+      await updateScoutGamesAndSchedule();
+      loadScoutingReport();
+    }
 
-      if (!team) return;
-      container.innerHTML = `<div class="empty-state"><div class="spinner"></div> Generating tendency and scouting analysis for ${escapeHtml(team)}...</div>`;
+    async function updateScoutGamesAndSchedule() {
+      const teamSelect = document.getElementById("scoutTeamSelect");
+      const team = teamSelect ? teamSelect.value : (currentScoutTeam || "Flagler Palm Coast");
+      const seasonSelect = document.getElementById("scoutSeasonSelect");
+      const season = seasonSelect ? seasonSelect.value : "2026";
+      const gameSelect = document.getElementById("scoutGameSelect");
+      gameSelect.innerHTML = `<option value="ALL">All ${season === 'all' ? 'Historical' : season} Games</option>`;
 
       try {
-        const res = await fetch(`/api/scouting/report/${encodeURIComponent(team)}?game_id=${encodeURIComponent(gameId)}&phase=${encodeURIComponent(currentScoutPhase)}&mode=${encodeURIComponent(currentScoutMode)}&passkey=${encodeURIComponent(currentPasskey)}`, {
+        const res = await fetch(`/api/team/${encodeURIComponent(team)}/schedule?season=${encodeURIComponent(season)}&passkey=${encodeURIComponent(currentPasskey)}`, {
+          headers: getAuthHeaders()
+        });
+        const data = await res.json();
+        currentScoutTeamSchedule = data.schedule || [];
+
+        // Also fetch any ingested film games
+        const pRes = await fetch(`/api/play-by-play/games/list?team=${encodeURIComponent(team)}&passkey=${encodeURIComponent(currentPasskey)}`, {
+          headers: getAuthHeaders()
+        });
+        const pData = await pRes.json();
+        const pGames = pData.games || [];
+
+        pGames.forEach(g => {
+          if (season === 'all' || (g.game_id && g.game_id.includes(season))) {
+            gameSelect.innerHTML += `<option value="${escapeHtml(g.game_id)}">Film: ${escapeHtml(g.game_id)} (${g.play_count} plays)</option>`;
+          }
+        });
+
+        currentScoutTeamSchedule.forEach((g, idx) => {
+          const opp = (g.home_team || '').toLowerCase().includes(team.toLowerCase()) ? g.away_team : g.home_team;
+          const cleanOpp = (opp || '').replace(/[^a-zA-Z0-9]/g, '');
+          const gId = g.game_id || `${season}_WK${idx+1}_${cleanOpp}`;
+          gameSelect.innerHTML += `<option value="${escapeHtml(gId)}">${escapeHtml(g.date || '')} vs ${escapeHtml(opp || 'Opponent')}</option>`;
+        });
+      } catch (err) {
+        console.error("Failed to fetch schedule for scouting", err);
+      }
+    }
+
+    function setScoutGame(gameId) {
+      const gameSelect = document.getElementById("scoutGameSelect");
+      if (gameSelect) {
+        let found = false;
+        for (let i = 0; i < gameSelect.options.length; i++) {
+          if (gameSelect.options[i].value === gameId) {
+            gameSelect.selectedIndex = i;
+            found = true;
+            break;
+          }
+        }
+        if (!found) {
+          const opt = document.createElement("option");
+          opt.value = gameId;
+          opt.text = gameId;
+          opt.selected = true;
+          gameSelect.appendChild(opt);
+        }
+        loadScoutingReport();
+      }
+    }
+
+    async function loadScoutingReport() {
+      const teamSelect = document.getElementById("scoutTeamSelect");
+      const team = teamSelect ? teamSelect.value : (currentScoutTeam || "Flagler Palm Coast");
+      const seasonSelect = document.getElementById("scoutSeasonSelect");
+      const season = seasonSelect ? seasonSelect.value : "2026";
+      const gameSelect = document.getElementById("scoutGameSelect");
+      const gameId = gameSelect ? gameSelect.value : "ALL";
+      const container = document.getElementById("scoutingReportView");
+
+      currentScoutTeam = team;
+      currentScoutGameId = gameId;
+
+      if (!team) return;
+      container.innerHTML = `<div class="empty-state"><div class="spinner"></div> Generating tendency analysis for ${escapeHtml(team)} (${season === 'all' ? 'All Seasons' : season + ' Season'})...</div>`;
+
+      try {
+        const res = await fetch(`/api/scouting/report/${encodeURIComponent(team)}?season=${encodeURIComponent(season)}&game_id=${encodeURIComponent(gameId)}&phase=${encodeURIComponent(currentScoutPhase)}&mode=${encodeURIComponent(currentScoutMode)}&passkey=${encodeURIComponent(currentPasskey)}`, {
           headers: getAuthHeaders()
         });
         const data = await res.json();
@@ -1885,14 +1965,63 @@
 
     function renderScoutingReport(data) {
       const container = document.getElementById("scoutingReportView");
+
+      let scheduleHtml = "";
+      if (currentScoutTeamSchedule && currentScoutTeamSchedule.length > 0) {
+        const seasonLabel = data.season === 'all' ? 'Historical Matchups' : `${data.season} Season Matchups`;
+        scheduleHtml = `
+          <div style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:16px; margin-bottom:20px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+              <div style="font-size:13px; font-weight:700; color:var(--text-main); text-transform:uppercase;">${escapeHtml(data.team)} &bull; ${seasonLabel} (${currentScoutTeamSchedule.length} Games)</div>
+              <span style="font-size:11px; color:var(--text-muted);">Click "Filter Snaps" to narrow analysis</span>
+            </div>
+            <div class="table-container" style="max-height:220px; border:none; background:transparent;">
+              <table class="schedule-table" style="font-size:12px;">
+                <thead><tr><th>Date</th><th>Opponent</th><th>Location</th><th>Result</th><th style="text-align:right;">Action</th></tr></thead>
+                <tbody>
+                  ${currentScoutTeamSchedule.map((g, idx) => {
+                    const isHome = (g.home_team || '').toLowerCase().includes(data.team.toLowerCase());
+                    const opp = isHome ? g.away_team : g.home_team;
+                    const oppClean = (opp || '').replace(/[^a-zA-Z0-9]/g, '');
+                    const gId = g.game_id || `${data.season}_WK${idx+1}_${oppClean}`;
+                    const loc = isHome ? 'Home' : 'Away';
+                    let resBadge = '<span class="badge badge-neutral">Scheduled</span>';
+                    if (g.home_score != null && g.away_score != null) {
+                      const won = (g.winner || '').toLowerCase().includes(data.team.toLowerCase());
+                      const tScore = isHome ? g.home_score : g.away_score;
+                      const oScore = isHome ? g.away_score : g.home_score;
+                      resBadge = `<span class="badge ${won ? 'badge-win' : 'badge-loss'}">${won ? 'W' : 'L'} ${tScore}-${oScore}</span>`;
+                    }
+                    const isSel = (currentScoutGameId === gId);
+                    return `
+                      <tr style="${isSel ? 'background:#eff6ff;' : ''}">
+                        <td><strong>${g.date || '-'}</strong></td>
+                        <td><strong>${escapeHtml(opp || '-')}</strong></td>
+                        <td><span class="badge badge-neutral">${loc}</span></td>
+                        <td>${resBadge}</td>
+                        <td style="text-align:right;"><button class="btn btn-secondary" style="padding:2px 8px; font-size:11px;" onclick="setScoutGame('${escapeHtml(gId)}')">Filter Snaps</button></td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+
       if (data.total_plays === 0) {
         container.innerHTML = `
-          <div class="empty-state">
-            <div style="font-size:16px; font-weight:700; color:var(--text-main); margin-bottom:6px;">No Play-by-Play Film Ingested Yet for "${escapeHtml(data.team)}"</div>
-            <p style="color:var(--text-muted); font-size:13px; max-width:480px; margin:0 auto 18px; line-height:1.5;">
-              To scout this team's down-and-distance tendencies, run-to-pass ratios, and yards-per-play metrics, upload their Hudl play-by-play CSV in the Film tab.
+          ${scheduleHtml}
+          <div class="empty-state" style="background:#ffffff; border:1px solid var(--border); border-radius:8px; padding:28px 20px;">
+            <div style="font-size:16px; font-weight:700; color:var(--text-main); margin-bottom:6px;">No Ingested Film for "${escapeHtml(data.team)}" in ${data.season === 'all' ? 'the Database' : data.season + ' Season'}</div>
+            <p style="color:var(--text-muted); font-size:13px; max-width:540px; margin:0 auto 18px; line-height:1.5;">
+              To evaluate down-and-distance situational splits, run-to-pass ratios, and yards-per-play metrics, ingest Hudl play-by-play film in the Film tab. You can also click <strong>Export Coaching Report (HTML)</strong> to download a pre-game planning briefing template for this team.
             </p>
-            <button class="btn" onclick="switchTab('upload')">Go to Film Upload Tab</button>
+            <div style="display:flex; justify-content:center; gap:10px;">
+              <button class="btn" onclick="switchTab('upload')">Go to Film Upload Tab</button>
+              <button class="btn btn-gold" onclick="exportScoutingHtml()">Download Game Plan Template</button>
+            </div>
           </div>
         `;
         return;
@@ -1906,6 +2035,7 @@
       const zt = data.zone_tendencies;
 
       container.innerHTML = `
+        ${scheduleHtml}
         <!-- Top Metrics Cards -->
         <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:14px; margin-bottom:20px;">
           <div class="grid-min-zero" style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:16px;">
@@ -2114,10 +2244,12 @@
 
     // --- EXPORT SCOUTING REPORT (HTML) ---
     async function exportScoutingHtml() {
-      if (!currentScoutTeam || !currentScoutingData || currentScoutingData.total_plays === 0) {
-        alert("Please select and analyze a program with ingested film before exporting.");
+      if (!currentScoutTeam) {
+        alert("Please select a program before exporting.");
         return;
       }
+      const seasonSelect = document.getElementById("scoutSeasonSelect");
+      const season = seasonSelect ? seasonSelect.value : "2026";
       const btn = document.getElementById("btnExportScoutHtml");
       const originalText = btn ? btn.textContent : "";
       if (btn) {
@@ -2126,7 +2258,7 @@
       }
 
       try {
-        const url = `/api/scouting/export-report?team_name=${encodeURIComponent(currentScoutTeam)}&phase=${encodeURIComponent(currentScoutPhase)}&mode=${encodeURIComponent(currentScoutMode)}&game_id=${encodeURIComponent(currentScoutGameId || '')}&passkey=${encodeURIComponent(currentPasskey)}`;
+        const url = `/api/scouting/export-report?team_name=${encodeURIComponent(currentScoutTeam)}&phase=${encodeURIComponent(currentScoutPhase)}&mode=${encodeURIComponent(currentScoutMode)}&game_id=${encodeURIComponent(currentScoutGameId || '')}&season=${encodeURIComponent(season)}&passkey=${encodeURIComponent(currentPasskey)}`;
         const res = await fetch(url, { headers: getAuthHeaders() });
         if (!res.ok) {
           const errData = await res.json().catch(() => ({}));
@@ -2135,7 +2267,7 @@
 
         const htmlContent = await res.text();
         const cleanTeam = currentScoutTeam.replace(/[^a-zA-Z0-9]/g, '_');
-        const filename = `Scouting_Report_${cleanTeam}_${currentScoutPhase.toUpperCase()}_${new Date().toISOString().slice(0, 10)}.html`;
+        const filename = `Scouting_Report_${cleanTeam}_${currentScoutPhase.toUpperCase()}_${season}_${new Date().toISOString().slice(0, 10)}.html`;
 
         // Direct browser file download to Downloads folder
         const blob = new Blob([htmlContent], { type: "text/html;charset=utf-8" });
@@ -2163,10 +2295,12 @@
     async function loadFpcSchedule() {
       const tbody = document.getElementById("fpcScheduleBody");
       if (!tbody) return;
-      tbody.innerHTML = `<tr><td colspan="6" class="empty-state"><div class="spinner"></div> Fetching Flagler Palm Coast schedule...</td></tr>`;
+      const seasonSelect = document.getElementById("filmSeasonSelect");
+      const season = seasonSelect ? seasonSelect.value : "2026";
+      tbody.innerHTML = `<tr><td colspan="6" class="empty-state"><div class="spinner"></div> Fetching Flagler Palm Coast ${season === 'all' ? 'complete' : season} schedule...</td></tr>`;
 
       try {
-        const res = await fetch(`/api/team/Flagler%20Palm%20Coast/schedule?passkey=${encodeURIComponent(currentPasskey)}`, {
+        const res = await fetch(`/api/team/Flagler%20Palm%20Coast/schedule?season=${encodeURIComponent(season)}&passkey=${encodeURIComponent(currentPasskey)}`, {
           headers: getAuthHeaders()
         });
         const data = await res.json();
@@ -2182,7 +2316,7 @@
         } catch (e) {}
 
         if (games.length === 0) {
-          tbody.innerHTML = `<tr><td colspan="6" class="empty-state">No schedule records found for Flagler Palm Coast.</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="6" class="empty-state">No schedule records found for Flagler Palm Coast in ${season === 'all' ? 'the database' : season + ' season'}.</td></tr>`;
           return;
         }
 
@@ -2214,7 +2348,7 @@
 
           const safeOpp = escapeHtml(opp);
           const oppClean = (opp || "").replace(/[^a-zA-Z0-9]/g, '');
-          const defaultGameId = g.game_id || `2026_WK${idx + 1}_FPC_${oppClean}`;
+          const defaultGameId = g.game_id || `${season === 'all' ? '2026' : season}_WK${idx + 1}_FPC_${oppClean}`;
           const oppMatch = allRankings.find(t => t.school_name.toLowerCase().includes(oppKey) || oppKey.includes(t.school_name.toLowerCase()));
           const oppLogoHtml = oppMatch && oppMatch.mascot_url ? `<img src="${oppMatch.mascot_url}" alt="" class="team-logo-small" onerror="this.style.display='none';">` : '';
 

@@ -452,18 +452,45 @@ def get_team_roster(team_name: str):
 
 
 @api_router.get("/team/{team_name}/schedule")
-def get_team_schedule(team_name: str):
-    """Retrieves schedule and game scores from database with fallback."""
+def get_team_schedule(
+    team_name: str,
+    season: Optional[str] = Query("2026", description="Season year (e.g. '2026', '2024', or 'all')"),
+    passkey: Optional[str] = Depends(verify_passkey),
+):
+    """Retrieves schedule and game scores from database with season filtering."""
     conn = get_db_connection()
-    rows = conn.execute(
+    clean_team = team_name.strip().lower()
+
+    # Query all available seasons for this team
+    years_rows = conn.execute(
         """
-        SELECT date, home_team, home_score, away_team, away_score, margin, winner
+        SELECT DISTINCT SUBSTR(date, 1, 4) as yr
         FROM game_scores
-        WHERE LOWER(home_team) LIKE ? OR LOWER(away_team) LIKE ?
-        ORDER BY date ASC;
+        WHERE (LOWER(home_team) LIKE ? OR LOWER(away_team) LIKE ?)
+          AND date IS NOT NULL AND date != ''
+        ORDER BY yr DESC;
         """,
-        (f"%{team_name.strip().lower()}%", f"%{team_name.strip().lower()}%"),
+        (f"%{clean_team}%", f"%{clean_team}%"),
     ).fetchall()
+    available_seasons = [r["yr"] for r in years_rows if r["yr"]]
+    if "2026" not in available_seasons:
+        available_seasons.insert(0, "2026")
+
+    # Build query based on season
+    query = """
+        SELECT game_id, date, home_team, home_score, away_team, away_score, margin, winner
+        FROM game_scores
+        WHERE (LOWER(home_team) LIKE ? OR LOWER(away_team) LIKE ?)
+    """
+    params = [f"%{clean_team}%", f"%{clean_team}%"]
+
+    if season and season.lower() != "all":
+        query += " AND SUBSTR(date, 1, 4) = ?"
+        params.append(season.strip())
+
+    query += " ORDER BY date ASC;"
+
+    rows = conn.execute(query, tuple(params)).fetchall()
 
     if rows:
         games = [dict(r) for r in rows]
@@ -471,26 +498,58 @@ def get_team_schedule(team_name: str):
         return {
             "source": "database",
             "team": team_name,
+            "season": season or "2026",
+            "available_seasons": available_seasons,
             "games_count": len(games),
             "schedule": games,
         }
     conn.close()
 
-    # Fallback
-    df_standings = parse_6a_standings_and_links()
-    match = df_standings[df_standings["Team"].str.lower() == team_name.strip().lower()]
-    if match.empty:
-        raise HTTPException(status_code=404, detail=f"Team '{team_name}' not found.")
-    schedule_url = match.iloc[0]["Schedule_URL"]
-    html = fetch_html(schedule_url)
-    tables = pd.read_html(StringIO(html))
-    records = tables[0].where(pd.notnull(tables[0]), None).to_dict(orient="records")
-    return {
-        "source": "live_scrape",
-        "team": match.iloc[0]["Team"],
-        "games_count": len(records),
-        "schedule": records,
-    }
+    # If asking for a previous season that has no entries, return empty list cleanly
+    if season and season.lower() != "2026" and season.lower() != "all":
+        return {
+            "source": "database",
+            "team": team_name,
+            "season": season,
+            "available_seasons": available_seasons,
+            "games_count": 0,
+            "schedule": [],
+        }
+
+    # Fallback to scrape for current season if db has no games
+    try:
+        df_standings = parse_6a_standings_and_links()
+        match = df_standings[df_standings["Team"].str.lower() == clean_team]
+        if match.empty:
+            return {
+                "source": "database",
+                "team": team_name,
+                "season": season or "2026",
+                "available_seasons": available_seasons,
+                "games_count": 0,
+                "schedule": [],
+            }
+        schedule_url = match.iloc[0]["Schedule_URL"]
+        html = fetch_html(schedule_url)
+        tables = pd.read_html(StringIO(html))
+        records = tables[0].where(pd.notnull(tables[0]), None).to_dict(orient="records")
+        return {
+            "source": "live_scrape",
+            "team": match.iloc[0]["Team"],
+            "season": "2026",
+            "available_seasons": available_seasons,
+            "games_count": len(records),
+            "schedule": records,
+        }
+    except Exception:
+        return {
+            "source": "database",
+            "team": team_name,
+            "season": season or "2026",
+            "available_seasons": available_seasons,
+            "games_count": 0,
+            "schedule": [],
+        }
 
 
 @api_router.get("/matchup/{team1}/{team2}")
@@ -1130,6 +1189,7 @@ def get_scouting_report(
     game_id: Optional[str] = None,
     phase: Optional[str] = "all",
     mode: Optional[str] = "opponent",
+    season: Optional[str] = "2026",
 ):
     """
     Computes situational football tendencies (Down & Distance, Run/Pass ratio,
@@ -1175,6 +1235,11 @@ def get_scouting_report(
             where_clauses.append("(LOWER(opponent) LIKE ? OR LOWER(team) LIKE ?)")
             params.extend([f"%{clean_team}%", f"%{clean_team}%"])
 
+    if season and season.strip().lower() != "all":
+        s_val = season.strip()
+        where_clauses.append("(game_id LIKE ? OR game_id LIKE ?)")
+        params.extend([f"{s_val}%", f"%_{s_val}_%"])
+
     if game_id and game_id.strip() and game_id.upper() != "ALL":
         where_clauses.append("(game_id = ? OR LOWER(game_id) LIKE ?)")
         params.extend([game_id.strip(), f"%{game_id.strip().lower()}%"])
@@ -1199,13 +1264,15 @@ def get_scouting_report(
         return {
             "team": team_name,
             "game_id": game_id or "ALL",
+            "season": season or "2026",
+            "available_seasons": ["2026", "2024", "2023", "2022", "2021", "2020", "2019", "all"],
             "total_plays": 0,
             "metrics_status": {
                 "success": "undefined",
                 "explosive_pass": "undefined",
                 "explosive_run": "undefined",
             },
-            "message": f"No play-by-play film found for '{team_name}'. Upload a Hudl CSV in the Film tab to generate scouting analytics.",
+            "message": f"No play-by-play film found for '{team_name}' in season {season or '2026'}. Upload a Hudl CSV in the Film tab to generate scouting analytics.",
             "plays": [],
         }
 
@@ -1303,6 +1370,8 @@ def get_scouting_report(
     return {
         "team": team_name,
         "game_id": game_id or "ALL",
+        "season": season or "2026",
+        "available_seasons": ["2026", "2024", "2023", "2022", "2021", "2020", "2019", "all"],
         "total_plays": total_plays,
         "run_pass_ratio": {
             "run_count": run_count,
@@ -1340,6 +1409,7 @@ def export_scouting_report(
     game_id: Optional[str] = Query(None, description="Optional Game ID filter"),
     phase: str = Query("offense", description="Phase: offense, defense, or all"),
     mode: str = Query("opponent", description="Scout perspective: opponent or self"),
+    season: Optional[str] = Query("2026", description="Season year (e.g. '2026', '2024', or 'all')"),
     passkey: Optional[str] = Depends(verify_passkey),
 ):
     """
@@ -1347,84 +1417,116 @@ def export_scouting_report(
     Includes KPI summaries, visual tendency charts, and tendency tables.
     Omits raw play-by-play data tables.
     Directly saves a copy to the user's Downloads directory and returns it as a file download.
+    Gracefully handles zero-snap state by providing a clean pre-game planning briefing template.
     """
-    report = get_scouting_report(team_name=team_name, game_id=game_id, phase=phase, mode=mode)
-    if report.get("total_plays", 0) == 0:
-        raise HTTPException(
-            status_code=400,
-            detail=f"No play-by-play film found for '{team_name}'. Upload a Hudl CSV in the Film tab to generate scouting analytics."
-        )
+    report = get_scouting_report(team_name=team_name, game_id=game_id, phase=phase, mode=mode, season=season)
+    total_plays = report.get("total_plays", 0)
 
     clean_team = re.sub(r'[^a-zA-Z0-9]', '_', team_name)
     timestamp_str = datetime.datetime.now().strftime("%Y-%m-%d %I:%M %p")
     file_timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-    filename = f"Scouting_Report_{clean_team}_{phase.upper()}_{file_timestamp}.html"
+    season_tag = (season or "2026").upper()
+    filename = f"Scouting_Report_{clean_team}_{phase.upper()}_{season_tag}_{file_timestamp}.html"
 
-    rp = report["run_pass_ratio"]
-    ym = report["yards_metrics"]
-    dt = report["downs_tendencies"]
-    dist = report["distance_tendencies"]
-    zt = report["zone_tendencies"]
+    rp = report.get("run_pass_ratio", {"run_count": 0, "pass_count": 0, "run_pct": 0.0, "pass_pct": 0.0})
+    ym = report.get("yards_metrics", {"avg_gain_per_play": 0.0, "avg_rush_gain": 0.0, "avg_pass_gain": 0.0, "stuff_rate_pct": 0.0, "stuff_count": 0})
+    dt = report.get("downs_tendencies", {})
+    dist = report.get("distance_tendencies", {})
+    zt = report.get("zone_tendencies", {})
 
     phase_label = phase.upper()
     mode_label = "OPPONENT SCOUT" if mode == "opponent" else "SELF-SCOUT"
     team_title = html.escape(team_name)
-    game_label = html.escape(game_id) if game_id else "ALL INGESTED GAMES"
+    game_label = html.escape(game_id) if game_id else f"ALL GAMES ({season_tag} SEASON)"
 
     # Down tendency rows & visual charts
     down_rows_html = ""
     down_chart_bars = ""
     for down in [1, 2, 3, 4]:
-        s = dt.get(f"down_{down}", {"total_plays": 0, "run_pct": 0, "pass_pct": 0, "avg_gain": 0})
+        s = dt.get(f"down_{down}", {"total_plays": 0, "run_pct": 0.0, "pass_pct": 0.0, "avg_gain": 0.0})
         down_rows_html += f"""
         <tr>
             <td><strong>{down} Down</strong></td>
-            <td><strong>{s['total_plays']}</strong></td>
-            <td><strong style="color:#b45309;">{s['run_pct']}%</strong></td>
-            <td><strong style="color:#1d4ed8;">{s['pass_pct']}%</strong></td>
-            <td><strong>{s['avg_gain']} yds</strong></td>
+            <td><strong>{s.get('total_plays', 0)}</strong></td>
+            <td><strong style="color:#b45309;">{s.get('run_pct', 0.0)}%</strong></td>
+            <td><strong style="color:#1d4ed8;">{s.get('pass_pct', 0.0)}%</strong></td>
+            <td><strong>{s.get('avg_gain', 0.0)} yds</strong></td>
         </tr>
         """
         down_chart_bars += f"""
         <div style="margin-bottom: 10px;">
             <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:3px;">
-                <span><strong>{down} Down</strong> ({s['total_plays']} plays, {s['avg_gain']} ypp)</span>
-                <span><span style="color:#b45309; font-weight:700;">{s['run_pct']}% Run</span> | <span style="color:#1d4ed8; font-weight:700;">{s['pass_pct']}% Pass</span></span>
+                <span><strong>{down} Down</strong> ({s.get('total_plays', 0)} plays, {s.get('avg_gain', 0.0)} ypp)</span>
+                <span><span style="color:#b45309; font-weight:700;">{s.get('run_pct', 0.0)}% Run</span> | <span style="color:#1d4ed8; font-weight:700;">{s.get('pass_pct', 0.0)}% Pass</span></span>
             </div>
             <div style="display:flex; height:18px; border-radius:4px; overflow:hidden; background:#e2e8f0;">
-                <div style="width:{s['run_pct']}%; background:#b45309;"></div>
-                <div style="width:{s['pass_pct']}%; background:#1d4ed8;"></div>
+                <div style="width:{s.get('run_pct', 0.0)}%; background:#b45309;"></div>
+                <div style="width:{s.get('pass_pct', 0.0)}%; background:#1d4ed8;"></div>
             </div>
         </div>
         """
 
     # Distance rows
     dist_rows_html = ""
-    for k, s in dist.items():
-        dist_rows_html += f"""
-        <tr>
-            <td><strong>{html.escape(s['label'])}</strong></td>
-            <td><strong>{s['total_plays']}</strong></td>
-            <td><strong style="color:#b45309;">{s['run_pct']}%</strong></td>
-            <td><strong style="color:#1d4ed8;">{s['pass_pct']}%</strong></td>
-            <td><strong>{s['avg_gain']} yds</strong></td>
-        </tr>
-        """
+    if dist:
+        for k, s in dist.items():
+            dist_rows_html += f"""
+            <tr>
+                <td><strong>{html.escape(s.get('label', ''))}</strong></td>
+                <td><strong>{s.get('total_plays', 0)}</strong></td>
+                <td><strong style="color:#b45309;">{s.get('run_pct', 0.0)}%</strong></td>
+                <td><strong style="color:#1d4ed8;">{s.get('pass_pct', 0.0)}%</strong></td>
+                <td><strong>{s.get('avg_gain', 0.0)} yds</strong></td>
+            </tr>
+            """
+    else:
+        for label in ["Short (1-3 yds)", "Medium (4-7 yds)", "Long (8+ yds)"]:
+            dist_rows_html += f"<tr><td><strong>{label}</strong></td><td>0</td><td>0.0%</td><td>0.0%</td><td>0.0 yds</td></tr>"
 
     # Zone rows
     zone_rows_html = ""
-    for k, s in zt.items():
-        zone_rows_html += f"""
-        <tr>
-            <td><strong>{html.escape(s['zone'])}</strong></td>
-            <td><strong>{s['total_plays']}</strong></td>
-            <td><strong style="color:#b45309;">{s['run_pct']}%</strong></td>
-            <td><strong style="color:#1d4ed8;">{s['pass_pct']}%</strong></td>
-            <td><strong>{s['avg_gain']} yds</strong></td>
-        </tr>
-        """
+    if zt:
+        for k, s in zt.items():
+            zone_rows_html += f"""
+            <tr>
+                <td><strong>{html.escape(s.get('zone', ''))}</strong></td>
+                <td><strong>{s.get('total_plays', 0)}</strong></td>
+                <td><strong style="color:#b45309;">{s.get('run_pct', 0.0)}%</strong></td>
+                <td><strong style="color:#1d4ed8;">{s.get('pass_pct', 0.0)}%</strong></td>
+                <td><strong>{s.get('avg_gain', 0.0)} yds</strong></td>
+            </tr>
+            """
+    else:
+        for z in ["Backed Up (Own 1-20)", "Open Field (Own 21 - Opp 21)", "Red Zone (Inside Opp 20)"]:
+            zone_rows_html += f"<tr><td><strong>{z}</strong></td><td>0</td><td>0.0%</td><td>0.0%</td><td>0.0 yds</td></tr>"
 
-    stuff_color = "#b91c1c" if ym['stuff_rate_pct'] > 25.0 else "#047857"
+    stuff_color = "#b91c1c" if ym.get('stuff_rate_pct', 0.0) > 25.0 else "#047857"
+
+    if total_plays == 0:
+        chart_section_html = """
+        <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; padding:16px; margin-bottom:20px; color:#1e40af; font-size:12px;">
+            <strong>Pending Film Ingestion:</strong> 0 snaps recorded for this season/filter. The situational tables below are formatted as a game-planning briefing template. Ingest game film in the Film tab to generate live visual tendency splits.
+        </div>
+        """
+    else:
+        chart_section_html = f"""
+        <div class="chart-box">
+            <div class="section-title">Visual Tendency Charts</div>
+            <div style="margin-bottom: 20px;">
+                <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:4px;">
+                    <strong>Overall Play Call Split</strong>
+                    <span><strong style="color:#b45309;">{rp['run_pct']}% Run ({rp['run_count']})</strong> &bull; <strong style="color:#1d4ed8;">{rp['pass_pct']}% Pass ({rp['pass_count']})</strong></span>
+                </div>
+                <div style="display:flex; height:24px; border-radius:6px; overflow:hidden; background:#e2e8f0;">
+                    <div style="width:{rp['run_pct']}%; background:#b45309; display:flex; align-items:center; justify-content:center; color:#fff; font-size:11px; font-weight:700;">{rp['run_pct'] if rp['run_pct'] > 15 else ''}%</div>
+                    <div style="width:{rp['pass_pct']}%; background:#1d4ed8; display:flex; align-items:center; justify-content:center; color:#fff; font-size:11px; font-weight:700;">{rp['pass_pct'] if rp['pass_pct'] > 15 else ''}%</div>
+                </div>
+            </div>
+
+            <div style="font-size:12px; font-weight:700; margin-bottom:8px; color:#1e3a8a;">Down-by-Down Run vs Pass Breakdown</div>
+            {down_chart_bars}
+        </div>
+        """
 
     html_content = f"""<!DOCTYPE html>
 <html lang="en">
@@ -1634,22 +1736,7 @@ def export_scouting_report(
             </div>
         </div>
 
-        <div class="chart-box">
-            <div class="section-title">Visual Tendency Charts</div>
-            <div style="margin-bottom: 20px;">
-                <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:4px;">
-                    <strong>Overall Play Call Split</strong>
-                    <span><strong style="color:#b45309;">{rp['run_pct']}% Run ({rp['run_count']})</strong> &bull; <strong style="color:#1d4ed8;">{rp['pass_pct']}% Pass ({rp['pass_count']})</strong></span>
-                </div>
-                <div style="display:flex; height:24px; border-radius:6px; overflow:hidden; background:#e2e8f0;">
-                    <div style="width:{rp['run_pct']}%; background:#b45309; display:flex; align-items:center; justify-content:center; color:#fff; font-size:11px; font-weight:700;">{rp['run_pct'] if rp['run_pct'] > 15 else ''}%</div>
-                    <div style="width:{rp['pass_pct']}%; background:#1d4ed8; display:flex; align-items:center; justify-content:center; color:#fff; font-size:11px; font-weight:700;">{rp['pass_pct'] if rp['pass_pct'] > 15 else ''}%</div>
-                </div>
-            </div>
-
-            <div style="font-size:12px; font-weight:700; margin-bottom:8px; color:#1e3a8a;">Down-by-Down Run vs Pass Breakdown</div>
-            {down_chart_bars}
-        </div>
+        {chart_section_html}
 
         <div class="table-grid">
             <div class="table-box">
