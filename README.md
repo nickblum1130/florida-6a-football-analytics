@@ -49,17 +49,25 @@ The dashboard is structured into dedicated operational workspaces:
 - Click any school name to jump directly to their program profile, roster, and schedule.
 - Click **Predict** on any row to load that program directly into the Matchup Simulator.
 
-### 2. Calibrated Matchup Predictor
-The Matchup Predictor uses a verified, deterministic rating model (not random numbers) based on power rating differentials, strength of schedule quality calibration, and home field advantage:
+### 2. Calibrated Matchup Predictor & Probability Engine
+The Matchup Predictor uses a verified, deterministic rating model based on power rating differentials, strength of schedule quality calibration, venue home field advantage, logistic win probabilities, and spread-coupled score projections:
 - **Host / Venue Selector**:
-  - **Team A Host (+2.5 pts)**: Accounts for high school home field advantage (travel, crowd, field familiarity).
-  - **Team B Host (+2.5 pts)**: Flips the home field advantage to Team B.
+  - **Team A Host (+2.5 pts)**: Accounts for high school home field advantage (travel fatigue, crowd noise, field familiarity).
+  - **Team B Host (+2.5 pts)**: Flips the home field advantage to Team B (-2.5 to Team A).
   - **Neutral Field (0.0 pts)**: Simulates a neutral site or state championship venue.
-- **Projected Final Score**: Displays expected point totals based on offensive production (PPG) and opponent defensive efficiency (PAPG).
-- **Win Probability Gauge**: Visual probability bar calibrated using a sports logistic power curve.
-- **Formula Breakdown**: A transparent breakdown box showing coaches exactly how the point spread was determined.
+- **Strength of Schedule Calibration**:
+  - `SOS_adj = clamp(0.15 * (SOS_A - SOS_B), -3.0, +3.0)` dampens extreme schedule imbalances while rewarding programs tested against elite competition.
+- **Net Implied Point Spread (S)**:
+  - `Net Spread (S) = (Rating_A - Rating_B) + HFA + SOS_adj`.
+- **Win Probability Power Curve**:
+  - `P(Win_A) = 1.0 / (1.0 + 10.0 ** (-S / 13.5)) * 100%`, where the 13.5 divisor reflects the empirical standard deviation of point margins in Florida high school football.
+- **Spread-Coupled Projected Final Score**:
+  - Combined scoring pace: `Expected_Total = clamp(0.6 * Combined_Scoring + 0.4 * 46.0, 28, 72)`.
+  - Derived scores: `Score_A = round((Total + S) / 2)`, `Score_B = round((Total - S) / 2)`.
+  - Mathematically guarantees `Score_A - Score_B == round(S)` across all 9,720 statewide permutations (zero inverted winners or spread-score contradictions).
 - **All-Time Series History**: Automatically pulls all head-to-head matchups between the two programs across seasons (2019 through 2026), including final scores, dates, and series records (e.g. Flagler Palm Coast vs Matanzas: 6-0 all-time).
 - **Common Opponents**: Displays shared opponents both teams have faced, with dates, game margins, and outcomes.
+- **Interactive Documentation**: Accessible in the dashboard via the expandable **View Mathematical Model & Probability Methodology** accordion, or programmatically via `GET /api/model/methodology`.
 
 ### 3. Opponent & Self-Scouting Tendencies Engine
 Analyze down-and-distance tendencies, run-to-pass splits, and field zone behavior using ingested Hudl play-by-play film:

@@ -2001,16 +2001,22 @@
               ${ta.mascot_url ? `<img src="${ta.mascot_url}" alt="" class="team-logo-large" onerror="this.style.display='none';">` : ''}
               <div style="text-align:left;">
                 <div style="font-size:18px; font-weight:800; color:var(--accent-navy);">${escapeHtml(ta.school_name)}</div>
-                <div style="font-size:12px; color:var(--text-muted);">#${ta.official_rank || '-'} &bull; Rating: ${ta.maxpreps_rating ? ta.maxpreps_rating.toFixed(1) : '-'}</div>
+                <div style="font-size:12px; color:var(--text-muted); display:flex; align-items:center; gap:6px; margin-top:2px;">
+                  <span>#${ta.official_rank || '-'} &bull; Rating: ${ta.maxpreps_rating ? ta.maxpreps_rating.toFixed(1) : '-'}</span>
+                  ${currentMatchupVenue === 'team_a_home' ? '<span class="badge badge-win" style="font-size:9px; padding:1px 6px;">HOST / HOME</span>' : (currentMatchupVenue === 'team_b_home' ? '<span class="badge" style="font-size:9px; padding:1px 6px; background:#e2e8f0; color:#475569;">VISITOR / AWAY</span>' : '<span class="badge" style="font-size:9px; padding:1px 6px; background:#e2e8f0; color:#475569;">NEUTRAL</span>')}
+                </div>
               </div>
             </div>
 
-            <div style="font-size:20px; font-weight:900; color:var(--text-muted);">AT</div>
+            <div style="font-size:20px; font-weight:900; color:var(--text-muted);">VS</div>
 
             <div style="display:flex; align-items:center; gap:12px;">
               <div style="text-align:right;">
                 <div style="font-size:18px; font-weight:800; color:var(--accent-navy);">${escapeHtml(tb.school_name)}</div>
-                <div style="font-size:12px; color:var(--text-muted);">#${tb.official_rank || '-'} &bull; Rating: ${tb.maxpreps_rating ? tb.maxpreps_rating.toFixed(1) : '-'}</div>
+                <div style="font-size:12px; color:var(--text-muted); display:flex; align-items:center; justify-content:flex-end; gap:6px; margin-top:2px;">
+                  ${currentMatchupVenue === 'team_b_home' ? '<span class="badge badge-win" style="font-size:9px; padding:1px 6px;">HOST / HOME</span>' : (currentMatchupVenue === 'team_a_home' ? '<span class="badge" style="font-size:9px; padding:1px 6px; background:#e2e8f0; color:#475569;">VISITOR / AWAY</span>' : '<span class="badge" style="font-size:9px; padding:1px 6px; background:#e2e8f0; color:#475569;">NEUTRAL</span>')}
+                  <span>#${tb.official_rank || '-'} &bull; Rating: ${tb.maxpreps_rating ? tb.maxpreps_rating.toFixed(1) : '-'}</span>
+                </div>
               </div>
               ${tb.mascot_url ? `<img src="${tb.mascot_url}" alt="" class="team-logo-large" onerror="this.style.display='none';">` : ''}
             </div>
@@ -2019,8 +2025,9 @@
           <div class="spread-headline" style="font-size:24px;">Projected Spread: ${data.implied_spread}</div>
 
           <div style="font-size:16px; font-weight:800; color:var(--text-main); margin-top:8px;">
-            Projected Final Score: <span style="color:var(--accent-blue);">${escapeHtml(ta.school_name)} ${ps.team_a_points}</span> &mdash; <span style="color:var(--accent-gold);">${escapeHtml(tb.school_name)} ${ps.team_b_points}</span>
+            Projected Final Score: <span style="color:var(--accent-blue); font-weight:900;">${escapeHtml(ta.school_name)} ${ps.team_a_points}</span> &mdash; <span style="color:var(--accent-gold); font-weight:900;">${escapeHtml(tb.school_name)} ${ps.team_b_points}</span>
             <span style="font-size:12px; font-weight:600; color:var(--text-muted); margin-left:8px;">(Total: ${ps.projected_total} O/U)</span>
+            ${ps.projected_winner && ps.projected_winner !== 'Tie' ? `<span class="badge badge-win" style="font-size:11px; margin-left:8px; vertical-align:middle;">${escapeHtml(ps.projected_winner)} Projected Winner</span>` : ''}
           </div>
 
           <!-- Win Probability Bar -->
@@ -2041,8 +2048,37 @@
             &bull; Base MaxPreps Rating Differential: <strong>${mb.rating_differential_pts > 0 ? '+' : ''}${mb.rating_differential_pts} pts</strong><br>
             &bull; Game Venue: <strong>${escapeHtml(mb.venue_description || '')}</strong><br>
             &bull; Strength of Schedule Calibration: <strong>${mb.sos_quality_adjustment_pts > 0 ? '+' : ''}${mb.sos_quality_adjustment_pts} pts</strong><br>
-            &bull; <strong>Net Implied Margin: ${data.net_spread > 0 ? '+' : ''}${data.net_spread} pts</strong> (Calculated mathematically using official MaxPreps ratings, home advantage, and SOS differentials).
+            &bull; <strong>Net Implied Margin: ${data.net_spread > 0 ? '+' : ''}${data.net_spread} pts</strong><br>
+            &bull; Projected Total (Over/Under): <strong>${ps.projected_total} pts</strong> (Pace-adjusted combined scoring environment).
           </div>
+
+          <!-- Interactive Model Methodology Documentation Accordion -->
+          <details style="margin-top:14px; max-width:640px; margin-left:auto; margin-right:auto; text-align:left; background:#ffffff; border:1px solid var(--border); border-radius:6px; padding:10px 14px; font-size:12px; cursor:pointer;">
+            <summary style="font-weight:700; color:var(--accent-blue); outline:none; user-select:none;">
+              &#128216; View Mathematical Model &amp; Probability Methodology
+            </summary>
+            <div style="margin-top:12px; line-height:1.65; color:var(--text-main); font-size:11.5px; border-top:1px solid #f1f5f9; padding-top:10px;">
+              <div style="font-weight:800; font-size:12px; color:var(--accent-navy); margin-bottom:4px;">1. Base Computer Rating Differential (&Delta;R)</div>
+              <div>&bull; MaxPreps Freeman ratings calibrate neutral-field quality in points relative to the statewide average. Differential: <code>&Delta;R = Rating_A - Rating_B</code>.</div>
+
+              <div style="font-weight:800; font-size:12px; color:var(--accent-navy); margin-top:8px; margin-bottom:4px;">2. Venue Home Field Advantage (HFA)</div>
+              <div>&bull; High school football home field advantage is modeled at <strong>&plusmn;2.5 points</strong> (host program receives +2.5 pts for travel fatigue, crowd noise, and field familiarity; neutral site is 0.0 pts).</div>
+
+              <div style="font-weight:800; font-size:12px; color:var(--accent-navy); margin-top:8px; margin-bottom:4px;">3. Strength of Schedule Calibration (SOS_adj)</div>
+              <div>&bull; Schedule toughness variance is damped and bounded between -3.0 and +3.0 points: <code>SOS_adj = clamp(0.15 &times; (SOS_A - SOS_B), -3.0, +3.0)</code>, preventing teams with inflated records against weak opponents from being overvalued.</div>
+
+              <div style="font-weight:800; font-size:12px; color:var(--accent-navy); margin-top:8px; margin-bottom:4px;">4. Net Implied Margin (S)</div>
+              <div>&bull; <code>Net Spread (S) = &Delta;R + HFA + SOS_adj</code>. Positive indicates Team A is favored by S points; negative indicates Team B is favored.</div>
+
+              <div style="font-weight:800; font-size:12px; color:var(--accent-navy); margin-top:8px; margin-bottom:4px;">5. Calibrated Win Probability (Logistic Power Curve)</div>
+              <div>&bull; <code>P(Win_A) = 1.0 / (1.0 + 10^(-S / 13.5)) &times; 100%</code>. The 13.5 scaling divisor reflects the empirical standard deviation of game margins in Florida high school football.</div>
+
+              <div style="font-weight:800; font-size:12px; color:var(--accent-navy); margin-top:8px; margin-bottom:4px;">6. Spread-Coupled Projected Scores</div>
+              <div>&bull; Combined scoring pace: <code>Total = clamp(0.6 &times; Combined_Scoring + 0.4 &times; 46.0, 28, 72)</code>.</div>
+              <div>&bull; Score derivations: <code>Score_A = (Total + S) / 2</code> and <code>Score_B = (Total - S) / 2</code>. Mathematically guarantees <code>Score_A - Score_B = S</code>, preventing contradictions between spread and final score.</div>
+              <div style="margin-top:8px; font-size:11px; color:var(--text-muted);">API Endpoint: <code>GET /api/model/methodology</code></div>
+            </div>
+          </details>
         </div>
 
         <!-- Head to Head Statistical Comparison -->

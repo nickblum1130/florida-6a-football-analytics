@@ -248,7 +248,7 @@ def get_real_stat_leaders(conn: sqlite3.Connection, team_name: str) -> dict:
 
 
 def get_district_standings_and_slate(conn: sqlite3.Connection):
-    """Fetches official FHSAA Class 6A District 1 standings and this week's full district slate."""
+    """Fetches official FHSAA Class 6A District 1 standings and this week's full district slate with win probabilities."""
     district_teams = [
         "Flagler Palm Coast", "Creekside", "Tocoi Creek",
         "Sandalwood", "First Coast", "Atlantic Coast"
@@ -260,6 +260,52 @@ def get_district_standings_and_slate(conn: sqlite3.Connection):
         WHERE school_name IN ('Flagler Palm Coast', 'Creekside', 'Tocoi Creek', 'Sandalwood', 'First Coast', 'Atlantic Coast')
     """).fetchall()
     data = {r["school_name"]: dict(r) for r in rows}
+
+    matchups = [
+        {"home": "Flagler Palm Coast", "away": "Creekside", "time": "Fri 7:00 PM", "venue": "Sal Campanella Stadium"},
+        {"home": "Tocoi Creek", "away": "Atlantic Coast", "time": "Fri 7:00 PM", "venue": "Tocoi Creek Stadium"},
+        {"home": "Sandalwood", "away": "First Coast", "time": "Fri 6:30 PM", "venue": "Sandalwood Stadium"}
+    ]
+
+    # Compute calibrated win probabilities and projections for each district matchup
+    team_win_probs = {}
+    enhanced_matchups = []
+    try:
+        from app import get_matchup_comparison, get_team_code
+        for m in matchups:
+            m_copy = dict(m)
+            try:
+                pred = get_matchup_comparison(m["home"], m["away"], venue="team_a_home", season="2026")
+                h_prob = pred["win_probabilities"]["team_a_pct"]
+                a_prob = pred["win_probabilities"]["team_b_pct"]
+                m_copy["home_win_prob"] = h_prob
+                m_copy["away_win_prob"] = a_prob
+                m_copy["home_code"] = get_team_code(m["home"])
+                m_copy["away_code"] = get_team_code(m["away"])
+                m_copy["implied_spread"] = pred["implied_spread"]
+                m_copy["favored_team"] = pred["favored_team"]
+                m_copy["net_spread"] = pred["net_spread"]
+                m_copy["home_score"] = pred["projected_scores"]["team_a_points"]
+                m_copy["away_score"] = pred["projected_scores"]["team_b_points"]
+                m_copy["projected_winner"] = pred["projected_scores"]["projected_winner"]
+                team_win_probs[m["home"]] = h_prob
+                team_win_probs[m["away"]] = a_prob
+            except Exception:
+                m_copy["home_win_prob"] = 50.0
+                m_copy["away_win_prob"] = 50.0
+                m_copy["home_code"] = m["home"][:4].upper()
+                m_copy["away_code"] = m["away"][:4].upper()
+                m_copy["implied_spread"] = "Even"
+                m_copy["favored_team"] = "Even"
+                m_copy["net_spread"] = 0.0
+                m_copy["home_score"] = 24
+                m_copy["away_score"] = 24
+                m_copy["projected_winner"] = "Even"
+                team_win_probs[m["home"]] = 50.0
+                team_win_probs[m["away"]] = 50.0
+            enhanced_matchups.append(m_copy)
+    except Exception:
+        enhanced_matchups = matchups
 
     def sort_key(t):
         d = data.get(t, {})
@@ -283,15 +329,11 @@ def get_district_standings_and_slate(conn: sqlite3.Connection):
             "district": f"{d.get('division_wins', 0)}-{d.get('division_losses', 0)}",
             "rating": f"{float(d.get('maxpreps_rating') or 0):.2f}",
             "overall_rank": f"#{d.get('overall_rank') or '--'}",
-            "mascot_url": d.get("mascot_url")
+            "mascot_url": d.get("mascot_url"),
+            "win_prob": team_win_probs.get(t, 50.0)
         })
 
-    matchups = [
-        {"home": "Flagler Palm Coast", "away": "Creekside", "time": "Fri 7:00 PM", "venue": "Sal Campanella Stadium"},
-        {"home": "Tocoi Creek", "away": "Atlantic Coast", "time": "Fri 7:00 PM", "venue": "Tocoi Creek Stadium"},
-        {"home": "Sandalwood", "away": "First Coast", "time": "Fri 6:30 PM", "venue": "Sandalwood Stadium"}
-    ]
-    return standings, matchups
+    return standings, enhanced_matchups
 
 
 def get_db_data(opponent_team: str = "Spruce Creek"):
@@ -633,8 +675,8 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
         win_prob_fpc = matchup_data.get("win_probabilities", {}).get("team_a_pct", 50.0)
         win_prob_sc = matchup_data.get("win_probabilities", {}).get("team_b_pct", 50.0)
         proj_scores = matchup_data.get("projected_scores", {})
-        proj_fpc = proj_scores.get("team_a_points", 28)
-        proj_sc = proj_scores.get("team_b_points", 15)
+        proj_fpc = proj_scores.get("team_a_points", 17)
+        proj_sc = proj_scores.get("team_b_points", 27)
         series_info = matchup_data.get("series_history", {})
         series_summary_text = series_info.get("summary", f"All-Time Series ({len(h2h)} Games)")
     except Exception:
@@ -646,8 +688,24 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
         spread_display = f"Flagler Palm Coast -{abs(net_spread_fpc):.1f}" if net_spread_fpc > 0 else f"{sc_school_name} -{abs(net_spread_fpc):.1f}"
         win_prob_fpc = round(1.0 / (1.0 + 10.0 ** (-net_spread_fpc / 13.5)) * 100, 1)
         win_prob_sc = round(100.0 - win_prob_fpc, 1)
-        proj_fpc = max(3, round(0.5 * (fpc_ppg + sc_papg) + 0.5 * hfa + 0.25 * rating_diff))
-        proj_sc = max(3, round(0.5 * (sc_ppg + fpc_papg) - 0.5 * hfa - 0.25 * rating_diff))
+        league_avg_total = 46.0
+        combined_scoring = 0.5 * (fpc_ppg + fpc_papg + sc_ppg + sc_papg)
+        expected_total = max(28.0, min(72.0, round(0.6 * combined_scoring + 0.4 * league_avg_total, 1)))
+        raw_fpc = (expected_total + net_spread_fpc) / 2.0
+        raw_sc = (expected_total - net_spread_fpc) / 2.0
+        if raw_fpc < 3.0:
+            raw_sc += (3.0 - raw_fpc)
+            raw_fpc = 3.0
+        elif raw_sc < 3.0:
+            raw_fpc += (3.0 - raw_sc)
+            raw_sc = 3.0
+        proj_fpc = int(round(raw_fpc))
+        proj_sc = int(round(raw_sc))
+        if proj_fpc == proj_sc and net_spread_fpc != 0:
+            if net_spread_fpc > 0:
+                proj_fpc += 1
+            else:
+                proj_sc += 1
         series_summary_text = f"All-Time Series ({len(h2h)} Games)"
 
     fpc_home_tag = "(HOME)" if is_fpc_home else "(AWAY)"
@@ -688,46 +746,74 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
     if not h2h_table_rows:
         h2h_table_rows = f"<tr><td colspan='4' style='text-align:center; color:#64748b; font-size:8px; padding:6px;'>No prior head-to-head encounters between Flagler Palm Coast and {html.escape(sc_school_name)} recorded in database.</td></tr>"
 
-    # District 1 Standings Rows
+    # District 1 Standings Rows (With Model Win Probability for this week)
     district_standings_rows = ""
     for s in district_standings:
         is_fpc = "flagler" in s["school_name"].lower()
         is_opp = clean_opp in s["school_name"].lower()
         row_bg = "background:#ecfdf5; font-weight:700;" if is_fpc else ("background:#f1f5f9; font-weight:700;" if is_opp else "")
         team_logo = get_logo_badge_html(s["school_name"], teams_logo_map)
+        win_prob_val = s.get("win_prob", 50.0)
+        prob_color = "#047857" if win_prob_val >= 60.0 else ("#b45309" if win_prob_val <= 40.0 else "#475569")
         district_standings_rows += f"""
         <tr style="{row_bg}">
             <td style="font-weight:800; color:#064e3b; padding:2px 4px;">{s['rank']}</td>
             <td style="padding:2px 4px;">
                 <div style="display:flex; align-items:center;">
                     {team_logo}
-                    <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:8.5px;">{s['school_name']}</span>
+                    <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:8px;">{s['school_name']}</span>
                 </div>
             </td>
             <td style="padding:2px 4px;"><strong>{s['district']}</strong></td>
             <td style="padding:2px 4px;">{s['overall']}</td>
             <td style="padding:2px 4px;"><span class="badge {'badge-green' if is_fpc else 'badge-grey'}">{s['overall_rank']}</span></td>
+            <td style="padding:2px 4px; text-align:right;"><strong style="color:{prob_color}; font-size:8px;">{win_prob_val:.1f}%</strong></td>
         </tr>
         """
 
-    # District Matchups Rows (Who each district member plays this week)
+    # District Matchups Rows (Who each district member plays this week with calibrated win probabilities & scores)
     district_matchups_rows = ""
     for m in district_matchups:
         h_logo = get_logo_badge_html(m["home"], teams_logo_map)
         a_logo = get_logo_badge_html(m["away"], teams_logo_map)
         is_fpc_m = "flagler" in m["home"].lower() or "flagler" in m["away"].lower()
         row_style = "background:#f0fdf4; font-weight:700;" if is_fpc_m else ""
+        h_prob = m.get("home_win_prob", 50.0)
+        a_prob = m.get("away_win_prob", 50.0)
+        h_code = m.get("home_code") or m["home"][:4].upper()
+        a_code = m.get("away_code") or m["away"][:4].upper()
+        h_color = "#047857" if h_prob >= 50.0 else "#64748b"
+        a_color = "#047857" if a_prob >= 50.0 else "#64748b"
+        spread_display = m.get("implied_spread", "")
+        proj_score_display = f"{m.get('home_score', 0)}-{m.get('away_score', 0)}"
+
+        h_name = m['home'].replace("Flagler Palm Coast", "Flagler PC").replace("Atlantic Coast", "Atlantic Cst")
+        a_name = m['away'].replace("Flagler Palm Coast", "Flagler PC").replace("Atlantic Coast", "Atlantic Cst")
+
         district_matchups_rows += f"""
         <tr style="{row_style}">
             <td style="padding:2px 4px;">
                 <div style="display:flex; align-items:center; gap:2px; font-size:8px;">
-                    {h_logo}<span>{m['home'][:12]}</span>
+                    {h_logo}<span>{h_name}</span>
                     <span style="color:#64748b; font-weight:800; margin:0 2px;">vs</span>
-                    {a_logo}<span>{m['away'][:12]}</span>
+                    {a_logo}<span>{a_name}</span>
+                </div>
+                <div style="font-size:7px; color:#64748b; margin-top:1px;">{m['time']} &bull; {m['venue'].replace('Sal Campanella Stadium', 'Sal Campanella').replace(' Stadium', '')}</div>
+            </td>
+            <td style="padding:2px 4px; vertical-align:middle;">
+                <div style="display:flex; justify-content:space-between; font-size:7.5px; font-weight:800; margin-bottom:1px;">
+                    <span style="color:{h_color};">{h_code} {h_prob:.1f}%</span>
+                    <span style="color:{a_color};">{a_code} {a_prob:.1f}%</span>
+                </div>
+                <div style="display:flex; height:4px; border-radius:2px; overflow:hidden; background:#e2e8f0;">
+                    <div style="width:{h_prob}%; background:{'#047857' if h_prob >= 50 else '#94a3b8'};"></div>
+                    <div style="width:{a_prob}%; background:{'#047857' if a_prob >= 50 else '#94a3b8'};"></div>
                 </div>
             </td>
-            <td style="font-size:8px; white-space:nowrap; padding:2px 4px;">{m['time']}</td>
-            <td style="font-size:7.5px; color:#475569; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:2px 4px;">{m['venue'].replace('Sal Campanella Stadium', 'Sal Campanella').replace(' Stadium', '')}</td>
+            <td style="padding:2px 4px; text-align:right; vertical-align:middle;">
+                <div style="font-size:7.5px; font-weight:800; color:#0f172a;">{spread_display.replace(' by ~', ' -').replace(' pts', '')}</div>
+                <div style="font-size:7px; color:#475569;">Proj: <strong>{proj_score_display}</strong></div>
+            </td>
         </tr>
         """
 
@@ -1273,16 +1359,17 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
             <div class="card" style="margin-bottom:0;">
                 <div class="card-header">
                     <span>FHSAA 6A District 1 Standings</span>
-                    <span style="font-size:7.5px; color:#475569; font-weight:700;">District Records</span>
+                    <span style="font-size:7.5px; color:#475569; font-weight:700;">District Records &bull; Week Win%</span>
                 </div>
                 <table>
                     <thead>
                         <tr>
-                            <th style="width:8%;">#</th>
-                            <th style="width:42%;">School</th>
-                            <th style="width:16%;">Dist</th>
-                            <th style="width:16%;">Ovr</th>
-                            <th style="width:18%;">6A Rank</th>
+                            <th style="width:7%;">#</th>
+                            <th style="width:37%;">School</th>
+                            <th style="width:14%;">Dist</th>
+                            <th style="width:14%;">Ovr</th>
+                            <th style="width:14%;">Rank</th>
+                            <th style="width:14%; text-align:right;">Win%</th>
                         </tr>
                     </thead>
                     <tbody>{district_standings_rows}</tbody>
@@ -1292,14 +1379,14 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
             <div class="card" style="margin-bottom:0;">
                 <div class="card-header">
                     <span>District 1 Slate This Week</span>
-                    <span style="font-size:7.5px; color:#475569; font-weight:700;">{game_date_str}</span>
+                    <span style="font-size:7.5px; color:#475569; font-weight:700;">{game_date_str} &bull; Win Probs</span>
                 </div>
                 <table>
                     <thead>
                         <tr>
-                            <th style="width:48%;">Matchup</th>
-                            <th style="width:20%;">Time</th>
-                            <th style="width:32%;">Venue</th>
+                            <th style="width:38%;">Matchup &amp; Venue</th>
+                            <th style="width:37%;">Win Probability</th>
+                            <th style="width:25%; text-align:right;">Spread / Proj</th>
                         </tr>
                     </thead>
                     <tbody>{district_matchups_rows}</tbody>

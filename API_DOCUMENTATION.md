@@ -133,65 +133,112 @@ curl -X GET "http://127.0.0.1:8000/api/rankings?limit=5"
 
 ---
 
-### 3. Head-to-Head Matchup Comparison & Spread Predictor
+### 3. Head-to-Head Matchup Comparison & Calibrated Probability Engine
 `GET /api/matchup/{team1}/{team2}`
 
-Compares two Class 6A programs side-by-side, predicts the point spread based on the Freeman Rating differential, and pulls any head-to-head encounters this season.
+Compares two Class 6A programs side-by-side using a deterministic, calibrated rating model. Calculates the venue-adjusted net point spread, logistic win probabilities, pace-adjusted projected final scores, multi-year head-to-head series records, and current-season common opponents.
 
 - **Path Parameters**:
   - `team1` (string): First team name (e.g. `Flagler Palm Coast` or `Flagler`)
-  - `team2` (string): Second team name (e.g. `Tocoi Creek` or `DeLand`)
+  - `team2` (string): Second team name (e.g. `Tocoi Creek`, `Spruce Creek`, or `DeLand`)
+
+- **Query Parameters**:
+  - `venue` (string, optional, default: `"team_a_home"`):
+    - `"team_a_home"` / `"home"`: Awards +2.5 points Home Field Advantage to Team A.
+    - `"team_b_home"` / `"away"`: Awards +2.5 points Home Field Advantage to Team B (-2.5 to Team A).
+    - `"neutral"`: Neutral site (0.0 points HFA).
+  - `season` (string, optional, default: `"2026"`): Filter year for common opponents (use `"all"` for all historical seasons).
+  - `passkey` (string, required): API passkey authentication.
+
+- **Mathematical Model & Formulas**:
+  1. **Rating Differential ($\Delta R$)**:
+     $$\Delta R = \text{Rating}_A - \text{Rating}_B$$
+  2. **Strength of Schedule (SOS) Calibration**:
+     $$\text{SOS}_{\text{adj}} = \text{clamp}(0.15 \times (\text{SOS}_A - \text{SOS}_B), -3.0, +3.0)$$
+  3. **Net Point Spread ($S$)**:
+     $$S = \Delta R + \text{HFA} + \text{SOS}_{\text{adj}}$$
+     *(Positive indicates Team A is favored by $S$ points; negative indicates Team B is favored by $|S|$ points).*
+  4. **Calibrated Win Probability (Logistic Power Model)**:
+     $$P(\text{Win}_A) = \frac{1}{1 + 10^{-S / 13.5}} \times 100\%, \quad P(\text{Win}_B) = 100\% - P(\text{Win}_A)$$
+     *The 13.5 divisor reflects the empirical standard deviation of point differentials in high school football.*
+  5. **Spread-Coupled Projected Final Scores**:
+     $$\text{Expected Total} = \text{clamp}(0.6 \times \text{Combined Scoring Pace} + 0.4 \times 46.0, 28.0, 72.0)$$
+     $$\text{Score}_A = \text{round}\left(\frac{\text{Expected Total} + S}{2}\right), \quad \text{Score}_B = \text{round}\left(\frac{\text{Expected Total} - S}{2}\right)$$
+     *Mathematically guarantees $\text{Score}_A - \text{Score}_B = \text{round}(S)$, strictly preventing contradictions between spread and final score.*
 
 **Example Request**:
 ```bash
-curl -X GET "http://127.0.0.1:8000/api/matchup/Flagler/Tocoi"
+curl -X GET "http://127.0.0.1:8000/api/matchup/Flagler/Spruce%20Creek?venue=team_a_home&passkey=flagler-palm-coast-1974"
 ```
 
 **Example JSON Response**:
 ```json
 {
-  "matchup": "Flagler Palm Coast vs Tocoi Creek",
-  "implied_spread": "Flagler Palm Coast by ~4.2 pts",
+  "matchup": "Flagler Palm Coast vs Spruce Creek",
+  "implied_spread": "Spruce Creek by ~9.6 pts",
+  "favored_team": "Spruce Creek",
+  "net_spread": -9.6,
   "team_a": {
     "school_name": "Flagler Palm Coast",
     "official_rank": 33,
     "maxpreps_rating": 50.74,
     "strength_of_schedule": 22.33,
     "record": "6-1",
-    "win_pct": 0.857,
-    "points_for": 237,
-    "points_against": 73,
-    "point_differential": 164,
     "ppg": 33.9,
     "papg": 10.4,
     "streak": "2W"
   },
   "team_b": {
-    "school_name": "Tocoi Creek",
-    "official_rank": 40,
-    "maxpreps_rating": 46.54,
-    "strength_of_schedule": 30.65,
-    "record": "5-2",
-    "win_pct": 0.714,
-    "points_for": 169,
-    "points_against": 112,
-    "point_differential": 57,
-    "ppg": 24.1,
-    "papg": 16.0,
-    "streak": "1L"
+    "school_name": "Spruce Creek",
+    "official_rank": 18,
+    "maxpreps_rating": 60.58,
+    "strength_of_schedule": 37.81,
+    "record": "4-4",
+    "ppg": 17.0,
+    "papg": 23.6,
+    "streak": "4L"
   },
-  "head_to_head_games": [
-    {
-      "date": "2026-09-24",
-      "home_team": "Flagler Palm Coast",
-      "home_score": 19,
-      "away_team": "Tocoi Creek",
-      "away_score": 21,
-      "margin": 2,
-      "winner": "Tocoi Creek"
-    }
-  ]
+  "projected_scores": {
+    "team_a_points": 17,
+    "team_b_points": 27,
+    "projected_total": 44,
+    "projected_winner": "Spruce Creek"
+  },
+  "win_probabilities": {
+    "team_a_pct": 16.3,
+    "team_b_pct": 83.7
+  },
+  "model_breakdown": {
+    "venue": "team_a_home",
+    "venue_description": "Flagler Palm Coast (Home Field Advantage: +2.5 pts)",
+    "home_field_advantage_pts": 2.5,
+    "rating_differential_pts": -9.8,
+    "sos_quality_adjustment_pts": -2.3,
+    "expected_total_pts": 43.9,
+    "formula_explanation": "Net Spread (-9.6 pts) = Rating Diff (-9.8) + Venue HFA (+2.5) + SOS Calibration (-2.3). Win probability calculated via standardized logistic power curve. Projected scores mathematically derived from expected total (43.9 O/U) and net spread."
+  },
+  "series_history": {
+    "summary": "Series tied 2-2",
+    "total_games": 4,
+    "team_a_wins": 2,
+    "team_b_wins": 2,
+    "ties": 0,
+    "games": [...]
+  },
+  "common_opponents": [...]
 }
+```
+
+---
+
+### 3B. Prediction Model Methodology & Specifications
+`GET /api/model/methodology`
+
+Returns structured machine-readable specifications and mathematical definitions for all components of the rating and prediction engine.
+
+- **Example Request**:
+```bash
+curl -X GET "http://127.0.0.1:8000/api/model/methodology?passkey=flagler-palm-coast-1974"
 ```
 
 ---
