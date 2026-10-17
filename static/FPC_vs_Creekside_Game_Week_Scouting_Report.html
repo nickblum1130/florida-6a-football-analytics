@@ -1,0 +1,1505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Flagler Palm Coast vs Creekside - Coaching Report</title>
+    <style>
+        @page {
+            size: letter portrait;
+            margin: 0.20in 0.25in;
+        }
+        * {
+            box-sizing: border-box;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: #ffffff;
+            color: #0f172a;
+            font-size: 10px;
+            line-height: 1.3;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        @media print {
+            .no-print {
+                display: none !important;
+            }
+        }
+        .page {
+            page-break-after: always;
+            break-after: page;
+            height: 10.45in;
+            max-height: 10.45in;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            box-sizing: border-box;
+        }
+        .page:last-child {
+            page-break-after: avoid;
+            break-after: avoid;
+        }
+
+        /* HEADER BAR: STACKED (Date/Time on Line 1, Location/Weather on Line 2) */
+        .header-bar {
+            background: #064e3b;
+            color: #ffffff;
+            padding: 5px 12px;
+            border-radius: 4px;
+            margin-bottom: 4px;
+            text-align: center;
+        }
+        .header-bar .header-line-1 {
+            font-size: 12px;
+            font-weight: 800;
+            letter-spacing: 0.03em;
+            text-transform: uppercase;
+        }
+        .header-bar .header-line-2 {
+            font-size: 9.5px;
+            color: #d1fae5;
+            font-weight: 600;
+            margin-top: 1px;
+        }
+
+        .card {
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            padding: 5px 8px;
+            margin-bottom: 4px;
+        }
+        .card-header {
+            font-size: 10px;
+            font-weight: 800;
+            color: #064e3b;
+            text-transform: uppercase;
+            border-bottom: 1.5px solid #e2e8f0;
+            padding-bottom: 2px;
+            margin-bottom: 3px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 1.5px 5px;
+            border-radius: 3px;
+            font-size: 8.5px;
+            font-weight: 700;
+            vertical-align: middle;
+        }
+        .badge-win { background: #dcfce7; color: #064e3b; border: 1px solid #86efac; }
+        .badge-loss { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+        .badge-green { background: #ecfdf5; color: #064e3b; border: 1px solid #a7f3d0; font-weight: 800; }
+        .badge-grey { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; }
+        .badge-danger { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; font-weight: 800; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 9px;
+            margin-top: 1px;
+        }
+        th {
+            background: #f8fafc;
+            color: #334155;
+            text-align: left;
+            padding: 2.5px 4px;
+            font-weight: 800;
+            border-bottom: 1.5px solid #cbd5e1;
+            font-size: 8px;
+            text-transform: uppercase;
+        }
+        td {
+            padding: 2px 4px;
+            border-bottom: 1px solid #f1f5f9;
+        }
+        tr:nth-child(even) td {
+            background: #fcfcfc;
+        }
+        .grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 4px;
+        }
+        .grid-3 {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 4px;
+        }
+        .grid-4 {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 4px;
+        }
+        .kpi {
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            padding: 3px 5px;
+            text-align: center;
+        }
+        .kpi-lbl {
+            font-size: 8px;
+            font-weight: 700;
+            color: #475569;
+            text-transform: uppercase;
+            margin-bottom: 1px;
+        }
+        .kpi-num {
+            font-size: 13.5px;
+            font-weight: 800;
+            color: #064e3b;
+        }
+        .kpi-num-danger {
+            font-size: 13.5px;
+            font-weight: 800;
+            color: #b91c1c;
+        }
+        .footer {
+            border-top: 1px solid #cbd5e1;
+            padding-top: 2px;
+            font-size: 8px;
+            color: #64748b;
+            text-align: center;
+            font-weight: 600;
+        }
+
+        /* FULL-WIDTH 2x2 STAT LEADERS */
+        .leaders-2x2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 4px;
+        }
+        .leader-grid-item {
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            background: #ffffff;
+            overflow: hidden;
+        }
+        .leader-cat-banner {
+            background: #f1f5f9;
+            color: #064e3b;
+            font-size: 8px;
+            font-weight: 800;
+            text-transform: uppercase;
+            padding: 2px 5px;
+            border-bottom: 1px solid #e2e8f0;
+            letter-spacing: 0.02em;
+        }
+        .leader-grid-body {
+            display: flex;
+            padding: 3px 5px;
+        }
+        .leader-side {
+            flex: 1;
+        }
+        .leader-v-sep {
+            width: 1px;
+            background: #e2e8f0;
+            margin: 0 5px;
+        }
+        .leader-name {
+            font-size: 10.5px;
+            font-weight: 800;
+        }
+        .leader-pos {
+            font-size: 8px;
+            color: #64748b;
+            font-weight: 600;
+            margin-top: 0.5px;
+        }
+        .leader-stat-line {
+            font-size: 8.5px;
+            color: #334155;
+            margin-top: 1px;
+            font-weight: 600;
+        }
+    </style>
+</head>
+<body>
+
+<!-- Sticky Non-Printing Return to Dashboard Top Bar -->
+<div class="no-print" style="position:sticky; top:0; left:0; width:100%; z-index:99999; background:#064e3b; color:#ffffff; padding:8px 16px; display:flex; justify-content:space-between; align-items:center; box-shadow:0 2px 8px rgba(0,0,0,0.25); font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
+    <div style="display:flex; align-items:center; gap:12px;">
+        <a href="/dashboard" style="background:#ffffff; color:#064e3b; text-decoration:none; font-weight:800; font-size:11px; padding:6px 12px; border-radius:4px; display:inline-flex; align-items:center; gap:5px; box-shadow:0 1px 3px rgba(0,0,0,0.2);">
+            &#8592; Return to Analytics Dashboard
+        </a>
+        <span style="font-size:11px; font-weight:700; color:#d1fae5;">Florida Class 6A Football &bull; Executive Coaching Report &bull; FPC vs Creekside</span>
+    </div>
+    <div style="display:flex; align-items:center; gap:8px;">
+        <button onclick="window.print()" style="background:#10b981; color:#ffffff; border:none; padding:6px 12px; border-radius:4px; font-weight:700; font-size:11px; cursor:pointer;">
+            &#128438; Print / Save PDF
+        </button>
+    </div>
+</div>
+
+
+<!-- ========================================== -->
+<!-- PAGE 1: COVER / MATCHUP REPORT             -->
+<!-- ========================================== -->
+<div class="page">
+    <div>
+        <!-- Date, Time, Venue & Live Weather Header (Stacked) -->
+        <div class="header-bar">
+            <div class="header-line-1">
+                Friday, October 16, 2026 &bull; KICKOFF: 7:00 PM EDT
+            </div>
+            <div class="header-line-2">
+                Sal Campanella Stadium, Palm Coast, FL &bull; Weather: 78°F, 6 mph Wind, 3% Rain
+            </div>
+        </div>
+
+        <!-- Matchup Teams Header Card -->
+        <div class="card" style="background:#f8fafc; padding:5px 8px;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <img src="https://image.maxpreps.io/school-mascot/f/7/e/f7ebc5ee-218f-4e20-b3c8-5b6b9ab99c0e.gif?version=636578964600000000&width=1024&height=1024" style="width:34px; height:34px; object-fit:contain;" onerror="this.style.display='none';">
+                    <div>
+                        <div style="font-size:12.5px; font-weight:800; color:#064e3b;">FLAGLER PALM COAST (HOME)</div>
+                        <div style="font-size:9px; color:#475569; margin-top:1px;">
+                            Record: <strong>6-1</strong> &bull; Class 6A Rank: <strong>#13</strong> &bull; Rating: <strong>50.74</strong> &bull; Home: <strong>4-0</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="text-align:center; padding:0 8px;">
+                    <span style="font-size:11px; font-weight:900; color:#64748b;">VS</span>
+                </div>
+
+                <div style="display:flex; align-items:center; gap:8px; text-align:right;">
+                    <div>
+                        <div style="font-size:12.5px; font-weight:800; color:#0f172a;">CREEKSIDE (AWAY)</div>
+                        <div style="font-size:9px; color:#475569; margin-top:1px;">
+                            Record: <strong>5-2</strong> &bull; Class 6A Rank: <strong>#25</strong> &bull; Rating: <strong>62.67</strong> &bull; Away: <strong>1-1</strong>
+                        </div>
+                    </div>
+                    <img src="https://image.maxpreps.io/school-mascot/a/7/b/a7bcd97d-9463-40b3-818f-c37e91c68f6f.gif?version=639178764198818450&width=1024&height=1024" style="width:34px; height:34px; object-fit:contain;" onerror="this.style.display='none';">
+                </div>
+            </div>
+        </div>
+
+        <!-- Model Win Probability -->
+        <div class="card" style="background:#f8fafc; border-top:2.5px solid #064e3b; padding:5px 10px; margin-bottom:4px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:3px;">
+                <span style="font-size:9.5px; font-weight:800; color:#064e3b; text-transform:uppercase; letter-spacing:0.5px;">Model Win Probability &bull; Implied Spread: Creekside by ~11.0 pts</span>
+                <span style="font-size:10px; font-weight:800;">
+                    <span style="color:#064e3b;">FLAGLER PALM COAST 13.3%</span>
+                    <span style="color:#94a3b8; margin:0 5px;">|</span>
+                    <span style="color:#475569;">CREEKSIDE 86.7%</span>
+                </span>
+            </div>
+            <div style="display:flex; height:10px; border-radius:3px; overflow:hidden; background:#e2e8f0;">
+                <div style="width:13.3%; background:#064e3b;"></div>
+                <div style="width:86.7%; background:#64748b;"></div>
+            </div>
+        </div>
+
+        <!-- Team Season Statistics with 6A Statewide Rankings -->
+        <div class="card" style="margin-bottom:4px;">
+            <div class="card-header">
+                <span>Team Season Statistics</span>
+                <span style="font-size:8px; color:#475569; font-weight:700;">Official Statewide Class 6A Rankings (81 Teams)</span>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th style="width:28%;">Statistic</th>
+                        <th style="width:36%; color:#064e3b;">Flagler Palm Coast (6-1)</th>
+                        <th style="width:36%;">Creekside (5-2)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><strong>Points Per Game (PPG)</strong></td>
+                        <td><strong>33.9</strong> <span class="badge badge-green">#14 in 6A</span> <span style="color:#64748b; font-size:8px;">(237 total)</span></td>
+                        <td><strong>32.7</strong> <span class="badge badge-grey">#16 in 6A</span> <span style="color:#64748b; font-size:8px;">(229 total)</span></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Points Allowed / Game (PAPG)</strong></td>
+                        <td><strong>10.4</strong> <span class="badge badge-green">#10 in 6A</span> <span style="color:#64748b; font-size:8px;">(73 total)</span></td>
+                        <td><strong style="color:#b91c1c;">15.1</strong> <span class="badge badge-grey">#24 in 6A</span> <span style="color:#64748b; font-size:8px;">(106 total)</span></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Point Differential / Margin</strong></td>
+                        <td><strong style="color:#064e3b;">+164.0</strong> <span class="badge badge-green">#10 in 6A</span></td>
+                        <td><strong style="color:#064e3b;">+123.0</strong> <span class="badge badge-green">#16 in 6A</span></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Strength of Schedule (SOS)</strong></td>
+                        <td><strong>22.33</strong> <span class="badge badge-grey">#76 in 6A</span></td>
+                        <td><strong>33.26</strong> <span class="badge badge-grey">#33 in 6A</span></td>
+                    </tr>
+                    <tr>
+                        <td><strong>MaxPreps Statewide Rating</strong></td>
+                        <td><strong>50.74</strong> <span class="badge badge-grey">#33 in 6A</span></td>
+                        <td><strong>62.67</strong> <span class="badge badge-grey">#15 in 6A</span></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Streak &amp; Record</strong></td>
+                        <td><span class="badge badge-win">2W</span> &bull; 6-1 Overall (4-0 Home)</td>
+                        <td><span class="badge badge-win">2W</span> &bull; 5-2 Overall (1-1 Away)</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- District 1 Standings & This Week's District Matchups -->
+        <div class="grid-2" style="margin-bottom:4px;">
+            <div class="card" style="margin-bottom:0;">
+                <div class="card-header">
+                    <span>FHSAA 6A District 1 Standings</span>
+                    <span style="font-size:7.5px; color:#475569; font-weight:700;">District Records</span>
+                </div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th style="width:8%;">#</th>
+                            <th style="width:42%;">School</th>
+                            <th style="width:16%;">Dist</th>
+                            <th style="width:16%;">Ovr</th>
+                            <th style="width:18%;">6A Rank</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+        <tr style="background:#f1f5f9; font-weight:700;">
+            <td style="font-weight:800; color:#064e3b; padding:2px 4px;">1</td>
+            <td style="padding:2px 4px;">
+                <div style="display:flex; align-items:center;">
+                    <img src="https://image.maxpreps.io/school-mascot/a/7/b/a7bcd97d-9463-40b3-818f-c37e91c68f6f.gif?version=639178764198818450&width=1024&height=1024" style="width:14px; height:14px; object-fit:contain; vertical-align:middle; margin-right:4px; border-radius:2px;" onerror="this.style.display='none';">
+                    <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:8.5px;">Creekside</span>
+                </div>
+            </td>
+            <td style="padding:2px 4px;"><strong>3-0</strong></td>
+            <td style="padding:2px 4px;">5-2</td>
+            <td style="padding:2px 4px;"><span class="badge badge-grey">#25</span></td>
+        </tr>
+        
+        <tr style="background:#ecfdf5; font-weight:700;">
+            <td style="font-weight:800; color:#064e3b; padding:2px 4px;">2</td>
+            <td style="padding:2px 4px;">
+                <div style="display:flex; align-items:center;">
+                    <img src="https://image.maxpreps.io/school-mascot/f/7/e/f7ebc5ee-218f-4e20-b3c8-5b6b9ab99c0e.gif?version=636578964600000000&width=1024&height=1024" style="width:14px; height:14px; object-fit:contain; vertical-align:middle; margin-right:4px; border-radius:2px;" onerror="this.style.display='none';">
+                    <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:8.5px;">Flagler Palm Coast</span>
+                </div>
+            </td>
+            <td style="padding:2px 4px;"><strong>3-1</strong></td>
+            <td style="padding:2px 4px;">6-1</td>
+            <td style="padding:2px 4px;"><span class="badge badge-green">#13</span></td>
+        </tr>
+        
+        <tr style="">
+            <td style="font-weight:800; color:#064e3b; padding:2px 4px;">3</td>
+            <td style="padding:2px 4px;">
+                <div style="display:flex; align-items:center;">
+                    <img src="https://image.maxpreps.io/school-mascot/3/9/1/39187412-7115-4b7b-bae6-8070a86c3d92.gif?version=637650486000000000&width=1024&height=1024" style="width:14px; height:14px; object-fit:contain; vertical-align:middle; margin-right:4px; border-radius:2px;" onerror="this.style.display='none';">
+                    <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:8.5px;">Tocoi Creek</span>
+                </div>
+            </td>
+            <td style="padding:2px 4px;"><strong>2-1</strong></td>
+            <td style="padding:2px 4px;">2-5</td>
+            <td style="padding:2px 4px;"><span class="badge badge-grey">#62</span></td>
+        </tr>
+        
+        <tr style="">
+            <td style="font-weight:800; color:#064e3b; padding:2px 4px;">4</td>
+            <td style="padding:2px 4px;">
+                <div style="display:flex; align-items:center;">
+                    <img src="https://image.maxpreps.io/school-mascot/a/0/6/a06c2a64-ecad-4867-a49a-b5db7819008e.gif?version=637574562000000000&width=1024&height=1024" style="width:14px; height:14px; object-fit:contain; vertical-align:middle; margin-right:4px; border-radius:2px;" onerror="this.style.display='none';">
+                    <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:8.5px;">Sandalwood</span>
+                </div>
+            </td>
+            <td style="padding:2px 4px;"><strong>1-2</strong></td>
+            <td style="padding:2px 4px;">4-3</td>
+            <td style="padding:2px 4px;"><span class="badge badge-grey">#42</span></td>
+        </tr>
+        
+        <tr style="">
+            <td style="font-weight:800; color:#064e3b; padding:2px 4px;">5</td>
+            <td style="padding:2px 4px;">
+                <div style="display:flex; align-items:center;">
+                    <img src="https://image.maxpreps.io/school-mascot/1/d/9/1d96ff5a-40a0-4f75-a3f4-7a18145890f9.gif?version=636535822800000000&width=1024&height=1024" style="width:14px; height:14px; object-fit:contain; vertical-align:middle; margin-right:4px; border-radius:2px;" onerror="this.style.display='none';">
+                    <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:8.5px;">First Coast</span>
+                </div>
+            </td>
+            <td style="padding:2px 4px;"><strong>1-2</strong></td>
+            <td style="padding:2px 4px;">1-6</td>
+            <td style="padding:2px 4px;"><span class="badge badge-grey">#68</span></td>
+        </tr>
+        
+        <tr style="">
+            <td style="font-weight:800; color:#064e3b; padding:2px 4px;">6</td>
+            <td style="padding:2px 4px;">
+                <div style="display:flex; align-items:center;">
+                    <img src="https://image.maxpreps.io/school-mascot/c/7/1/c715d930-2165-48cd-8b2d-1459e21aa6e3.gif?version=636106914600000000&width=1024&height=1024" style="width:14px; height:14px; object-fit:contain; vertical-align:middle; margin-right:4px; border-radius:2px;" onerror="this.style.display='none';">
+                    <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:8.5px;">Atlantic Coast</span>
+                </div>
+            </td>
+            <td style="padding:2px 4px;"><strong>0-3</strong></td>
+            <td style="padding:2px 4px;">0-7</td>
+            <td style="padding:2px 4px;"><span class="badge badge-grey">#80</span></td>
+        </tr>
+        </tbody>
+                </table>
+            </div>
+
+            <div class="card" style="margin-bottom:0;">
+                <div class="card-header">
+                    <span>District 1 Slate This Week</span>
+                    <span style="font-size:7.5px; color:#475569; font-weight:700;">Friday, October 16, 2026</span>
+                </div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th style="width:48%;">Matchup</th>
+                            <th style="width:20%;">Time</th>
+                            <th style="width:32%;">Venue</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+        <tr style="background:#f0fdf4; font-weight:700;">
+            <td style="padding:2px 4px;">
+                <div style="display:flex; align-items:center; gap:2px; font-size:8px;">
+                    <img src="https://image.maxpreps.io/school-mascot/f/7/e/f7ebc5ee-218f-4e20-b3c8-5b6b9ab99c0e.gif?version=636578964600000000&width=1024&height=1024" style="width:14px; height:14px; object-fit:contain; vertical-align:middle; margin-right:4px; border-radius:2px;" onerror="this.style.display='none';"><span>Flagler Palm</span>
+                    <span style="color:#64748b; font-weight:800; margin:0 2px;">vs</span>
+                    <img src="https://image.maxpreps.io/school-mascot/a/7/b/a7bcd97d-9463-40b3-818f-c37e91c68f6f.gif?version=639178764198818450&width=1024&height=1024" style="width:14px; height:14px; object-fit:contain; vertical-align:middle; margin-right:4px; border-radius:2px;" onerror="this.style.display='none';"><span>Creekside</span>
+                </div>
+            </td>
+            <td style="font-size:8px; white-space:nowrap; padding:2px 4px;">Fri 7:00 PM</td>
+            <td style="font-size:7.5px; color:#475569; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:2px 4px;">Sal Campanella</td>
+        </tr>
+        
+        <tr style="">
+            <td style="padding:2px 4px;">
+                <div style="display:flex; align-items:center; gap:2px; font-size:8px;">
+                    <img src="https://image.maxpreps.io/school-mascot/3/9/1/39187412-7115-4b7b-bae6-8070a86c3d92.gif?version=637650486000000000&width=1024&height=1024" style="width:14px; height:14px; object-fit:contain; vertical-align:middle; margin-right:4px; border-radius:2px;" onerror="this.style.display='none';"><span>Tocoi Creek</span>
+                    <span style="color:#64748b; font-weight:800; margin:0 2px;">vs</span>
+                    <img src="https://image.maxpreps.io/school-mascot/c/7/1/c715d930-2165-48cd-8b2d-1459e21aa6e3.gif?version=636106914600000000&width=1024&height=1024" style="width:14px; height:14px; object-fit:contain; vertical-align:middle; margin-right:4px; border-radius:2px;" onerror="this.style.display='none';"><span>Atlantic Coa</span>
+                </div>
+            </td>
+            <td style="font-size:8px; white-space:nowrap; padding:2px 4px;">Fri 7:00 PM</td>
+            <td style="font-size:7.5px; color:#475569; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:2px 4px;">Tocoi Creek</td>
+        </tr>
+        
+        <tr style="">
+            <td style="padding:2px 4px;">
+                <div style="display:flex; align-items:center; gap:2px; font-size:8px;">
+                    <img src="https://image.maxpreps.io/school-mascot/a/0/6/a06c2a64-ecad-4867-a49a-b5db7819008e.gif?version=637574562000000000&width=1024&height=1024" style="width:14px; height:14px; object-fit:contain; vertical-align:middle; margin-right:4px; border-radius:2px;" onerror="this.style.display='none';"><span>Sandalwood</span>
+                    <span style="color:#64748b; font-weight:800; margin:0 2px;">vs</span>
+                    <img src="https://image.maxpreps.io/school-mascot/1/d/9/1d96ff5a-40a0-4f75-a3f4-7a18145890f9.gif?version=636535822800000000&width=1024&height=1024" style="width:14px; height:14px; object-fit:contain; vertical-align:middle; margin-right:4px; border-radius:2px;" onerror="this.style.display='none';"><span>First Coast</span>
+                </div>
+            </td>
+            <td style="font-size:8px; white-space:nowrap; padding:2px 4px;">Fri 6:30 PM</td>
+            <td style="font-size:7.5px; color:#475569; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:2px 4px;">Sandalwood</td>
+        </tr>
+        </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Full Season Schedules for Both Teams (Side-by-Side, Zero Clipping) -->
+        <div class="grid-2" style="margin-bottom:0;">
+            <div class="card" style="margin-bottom:0;">
+                <div class="card-header">FPC 2026 Schedule &amp; Results (6-1)</div>
+                <table>
+                    <thead><tr><th style="width:18%;">Date</th><th style="width:58%;">Opponent</th><th style="width:24%;">Result</th></tr></thead>
+                    <tbody>
+        <tr>
+            <td style="white-space:nowrap; font-weight:700; font-size:8.5px; padding:1.5px 4px;">08-21</td>
+            <td style="padding:1.5px 4px;">
+                <div style="display:flex; align-items:center;">
+                    <span style="display:inline-block; width:14px; height:14px; line-height:14px; text-align:center; background:#e2e8f0; color:#475569; font-size:7.5px; font-weight:800; border-radius:2px; vertical-align:middle; margin-right:4px;">M</span>
+                    <span style="font-size:8.5px;">vs Matanzas</span>
+                </div>
+            </td>
+            <td style="padding:1.5px 4px;"><span class="badge badge-win" style="font-size:8px; padding:1px 3px;">W 42-7</span></td>
+        </tr>
+        
+        <tr>
+            <td style="white-space:nowrap; font-weight:700; font-size:8.5px; padding:1.5px 4px;">08-28</td>
+            <td style="padding:1.5px 4px;">
+                <div style="display:flex; align-items:center;">
+                    <span style="display:inline-block; width:14px; height:14px; line-height:14px; text-align:center; background:#e2e8f0; color:#475569; font-size:7.5px; font-weight:800; border-radius:2px; vertical-align:middle; margin-right:4px;">R</span>
+                    <span style="font-size:8.5px;">vs Riverside</span>
+                </div>
+            </td>
+            <td style="padding:1.5px 4px;"><span class="badge badge-win" style="font-size:8px; padding:1px 3px;">W 23-0</span></td>
+        </tr>
+        
+        <tr>
+            <td style="white-space:nowrap; font-weight:700; font-size:8.5px; padding:1.5px 4px;">09-04</td>
+            <td style="padding:1.5px 4px;">
+                <div style="display:flex; align-items:center;">
+                    <span style="display:inline-block; width:14px; height:14px; line-height:14px; text-align:center; background:#e2e8f0; color:#475569; font-size:7.5px; font-weight:800; border-radius:2px; vertical-align:middle; margin-right:4px;">TP</span>
+                    <span style="font-size:8.5px;">@ Terry Parker</span>
+                </div>
+            </td>
+            <td style="padding:1.5px 4px;"><span class="badge badge-win" style="font-size:8px; padding:1px 3px;">W 49-14</span></td>
+        </tr>
+        
+        <tr>
+            <td style="white-space:nowrap; font-weight:700; font-size:8.5px; padding:1.5px 4px;">09-11</td>
+            <td style="padding:1.5px 4px;">
+                <div style="display:flex; align-items:center;">
+                    <img src="https://image.maxpreps.io/school-mascot/1/d/9/1d96ff5a-40a0-4f75-a3f4-7a18145890f9.gif?version=636535822800000000&width=1024&height=1024" style="width:14px; height:14px; object-fit:contain; vertical-align:middle; margin-right:4px; border-radius:2px;" onerror="this.style.display='none';">
+                    <span style="font-size:8.5px;">vs First Coast</span>
+                </div>
+            </td>
+            <td style="padding:1.5px 4px;"><span class="badge badge-win" style="font-size:8px; padding:1px 3px;">W 38-15</span></td>
+        </tr>
+        
+        <tr>
+            <td style="white-space:nowrap; font-weight:700; font-size:8.5px; padding:1.5px 4px;">09-24</td>
+            <td style="padding:1.5px 4px;">
+                <div style="display:flex; align-items:center;">
+                    <img src="https://image.maxpreps.io/school-mascot/3/9/1/39187412-7115-4b7b-bae6-8070a86c3d92.gif?version=637650486000000000&width=1024&height=1024" style="width:14px; height:14px; object-fit:contain; vertical-align:middle; margin-right:4px; border-radius:2px;" onerror="this.style.display='none';">
+                    <span style="font-size:8.5px;">@ Tocoi Creek</span>
+                </div>
+            </td>
+            <td style="padding:1.5px 4px;"><span class="badge badge-loss" style="font-size:8px; padding:1px 3px;">L 19-21</span></td>
+        </tr>
+        
+        <tr>
+            <td style="white-space:nowrap; font-weight:700; font-size:8.5px; padding:1.5px 4px;">10-02</td>
+            <td style="padding:1.5px 4px;">
+                <div style="display:flex; align-items:center;">
+                    <img src="https://image.maxpreps.io/school-mascot/c/0/6/c062b685-6d20-4037-90a9-548f775667d2.gif?version=636426445200000000&width=1024&height=1024" style="width:14px; height:14px; object-fit:contain; vertical-align:middle; margin-right:4px; border-radius:2px;" onerror="this.style.display='none';">
+                    <span style="font-size:8.5px;">@ University</span>
+                </div>
+            </td>
+            <td style="padding:1.5px 4px;"><span class="badge badge-win" style="font-size:8px; padding:1px 3px;">W 38-9</span></td>
+        </tr>
+        
+        <tr>
+            <td style="white-space:nowrap; font-weight:700; font-size:8.5px; padding:1.5px 4px;">10-09</td>
+            <td style="padding:1.5px 4px;">
+                <div style="display:flex; align-items:center;">
+                    <img src="https://image.maxpreps.io/school-mascot/a/0/6/a06c2a64-ecad-4867-a49a-b5db7819008e.gif?version=637574562000000000&width=1024&height=1024" style="width:14px; height:14px; object-fit:contain; vertical-align:middle; margin-right:4px; border-radius:2px;" onerror="this.style.display='none';">
+                    <span style="font-size:8.5px;">vs Sandalwood</span>
+                </div>
+            </td>
+            <td style="padding:1.5px 4px;"><span class="badge badge-win" style="font-size:8px; padding:1px 3px;">W 28-7</span></td>
+        </tr>
+        
+        <tr>
+            <td style="white-space:nowrap; font-weight:700; font-size:8.5px; padding:1.5px 4px;">10-16</td>
+            <td style="padding:1.5px 4px;">
+                <div style="display:flex; align-items:center;">
+                    <img src="https://image.maxpreps.io/school-mascot/a/7/b/a7bcd97d-9463-40b3-818f-c37e91c68f6f.gif?version=639178764198818450&width=1024&height=1024" style="width:14px; height:14px; object-fit:contain; vertical-align:middle; margin-right:4px; border-radius:2px;" onerror="this.style.display='none';">
+                    <span style="font-size:8.5px;">vs Creekside</span>
+                </div>
+            </td>
+            <td style="padding:1.5px 4px;"><span class="badge badge-grey" style="font-size:8px; padding:1px 3px;">Upcoming</span></td>
+        </tr>
+        
+        <tr>
+            <td style="white-space:nowrap; font-weight:700; font-size:8.5px; padding:1.5px 4px;">10-23</td>
+            <td style="padding:1.5px 4px;">
+                <div style="display:flex; align-items:center;">
+                    <img src="https://image.maxpreps.io/school-mascot/c/7/1/c715d930-2165-48cd-8b2d-1459e21aa6e3.gif?version=636106914600000000&width=1024&height=1024" style="width:14px; height:14px; object-fit:contain; vertical-align:middle; margin-right:4px; border-radius:2px;" onerror="this.style.display='none';">
+                    <span style="font-size:8.5px;">@ Atlantic Coast</span>
+                </div>
+            </td>
+            <td style="padding:1.5px 4px;"><span class="badge badge-grey" style="font-size:8px; padding:1px 3px;">Upcoming</span></td>
+        </tr>
+        
+        <tr>
+            <td style="white-space:nowrap; font-weight:700; font-size:8.5px; padding:1.5px 4px;">10-30</td>
+            <td style="padding:1.5px 4px;">
+                <div style="display:flex; align-items:center;">
+                    <span style="display:inline-block; width:14px; height:14px; line-height:14px; text-align:center; background:#e2e8f0; color:#475569; font-size:7.5px; font-weight:800; border-radius:2px; vertical-align:middle; margin-right:4px;">OP</span>
+                    <span style="font-size:8.5px;">vs Orange Park</span>
+                </div>
+            </td>
+            <td style="padding:1.5px 4px;"><span class="badge badge-grey" style="font-size:8px; padding:1px 3px;">Upcoming</span></td>
+        </tr>
+        </tbody>
+                </table>
+            </div>
+
+            <div class="card" style="margin-bottom:0;">
+                <div class="card-header">Creekside Full 2026 Schedule &amp; Results (5-2)</div>
+                <table>
+                    <thead><tr><th style="width:18%;">Date</th><th style="width:58%;">Opponent</th><th style="width:24%;">Result</th></tr></thead>
+                    <tbody>
+        <tr>
+            <td style="white-space:nowrap; font-weight:700; font-size:8.5px; padding:1.5px 4px;">08-21</td>
+            <td style="padding:1.5px 4px;">
+                <div style="display:flex; align-items:center;">
+                    <span style="display:inline-block; width:14px; height:14px; line-height:14px; text-align:center; background:#e2e8f0; color:#475569; font-size:7.5px; font-weight:800; border-radius:2px; vertical-align:middle; margin-right:4px;">N</span>
+                    <span style="font-size:8.5px;">vs Nease</span>
+                </div>
+            </td>
+            <td style="padding:1.5px 4px;"><span class="badge badge-win" style="font-size:8px; padding:1px 3px;">W 21-14</span></td>
+        </tr>
+        
+        <tr>
+            <td style="white-space:nowrap; font-weight:700; font-size:8.5px; padding:1.5px 4px;">08-28</td>
+            <td style="padding:1.5px 4px;">
+                <div style="display:flex; align-items:center;">
+                    <span style="display:inline-block; width:14px; height:14px; line-height:14px; text-align:center; background:#e2e8f0; color:#475569; font-size:7.5px; font-weight:800; border-radius:2px; vertical-align:middle; margin-right:4px;">FI</span>
+                    <span style="font-size:8.5px;">vs Fleming Island</span>
+                </div>
+            </td>
+            <td style="padding:1.5px 4px;"><span class="badge badge-win" style="font-size:8px; padding:1px 3px;">W 45-28</span></td>
+        </tr>
+        
+        <tr>
+            <td style="white-space:nowrap; font-weight:700; font-size:8.5px; padding:1.5px 4px;">09-04</td>
+            <td style="padding:1.5px 4px;">
+                <div style="display:flex; align-items:center;">
+                    <span style="display:inline-block; width:14px; height:14px; line-height:14px; text-align:center; background:#e2e8f0; color:#475569; font-size:7.5px; font-weight:800; border-radius:2px; vertical-align:middle; margin-right:4px;">F</span>
+                    <span style="font-size:8.5px;">@ Fletcher</span>
+                </div>
+            </td>
+            <td style="padding:1.5px 4px;"><span class="badge badge-loss" style="font-size:8px; padding:1px 3px;">L 21-27</span></td>
+        </tr>
+        
+        <tr>
+            <td style="white-space:nowrap; font-weight:700; font-size:8.5px; padding:1.5px 4px;">09-11</td>
+            <td style="padding:1.5px 4px;">
+                <div style="display:flex; align-items:center;">
+                    <img src="https://image.maxpreps.io/school-mascot/3/9/1/39187412-7115-4b7b-bae6-8070a86c3d92.gif?version=637650486000000000&width=1024&height=1024" style="width:14px; height:14px; object-fit:contain; vertical-align:middle; margin-right:4px; border-radius:2px;" onerror="this.style.display='none';">
+                    <span style="font-size:8.5px;">vs Tocoi Creek</span>
+                </div>
+            </td>
+            <td style="padding:1.5px 4px;"><span class="badge badge-win" style="font-size:8px; padding:1px 3px;">W 38-17</span></td>
+        </tr>
+        
+        <tr>
+            <td style="white-space:nowrap; font-weight:700; font-size:8.5px; padding:1.5px 4px;">09-18</td>
+            <td style="padding:1.5px 4px;">
+                <div style="display:flex; align-items:center;">
+                    <span style="display:inline-block; width:14px; height:14px; line-height:14px; text-align:center; background:#e2e8f0; color:#475569; font-size:7.5px; font-weight:800; border-radius:2px; vertical-align:middle; margin-right:4px;">BT</span>
+                    <span style="font-size:8.5px;">vs Bartram Trail</span>
+                </div>
+            </td>
+            <td style="padding:1.5px 4px;"><span class="badge badge-loss" style="font-size:8px; padding:1px 3px;">L 9-10</span></td>
+        </tr>
+        
+        <tr>
+            <td style="white-space:nowrap; font-weight:700; font-size:8.5px; padding:1.5px 4px;">09-25</td>
+            <td style="padding:1.5px 4px;">
+                <div style="display:flex; align-items:center;">
+                    <img src="https://image.maxpreps.io/school-mascot/a/0/6/a06c2a64-ecad-4867-a49a-b5db7819008e.gif?version=637574562000000000&width=1024&height=1024" style="width:14px; height:14px; object-fit:contain; vertical-align:middle; margin-right:4px; border-radius:2px;" onerror="this.style.display='none';">
+                    <span style="font-size:8.5px;">@ Sandalwood</span>
+                </div>
+            </td>
+            <td style="padding:1.5px 4px;"><span class="badge badge-win" style="font-size:8px; padding:1px 3px;">W 49-10</span></td>
+        </tr>
+        
+        <tr>
+            <td style="white-space:nowrap; font-weight:700; font-size:8.5px; padding:1.5px 4px;">10-09</td>
+            <td style="padding:1.5px 4px;">
+                <div style="display:flex; align-items:center;">
+                    <img src="https://image.maxpreps.io/school-mascot/c/7/1/c715d930-2165-48cd-8b2d-1459e21aa6e3.gif?version=636106914600000000&width=1024&height=1024" style="width:14px; height:14px; object-fit:contain; vertical-align:middle; margin-right:4px; border-radius:2px;" onerror="this.style.display='none';">
+                    <span style="font-size:8.5px;">vs Atlantic Coast</span>
+                </div>
+            </td>
+            <td style="padding:1.5px 4px;"><span class="badge badge-win" style="font-size:8px; padding:1px 3px;">W 46-0</span></td>
+        </tr>
+        
+        <tr>
+            <td style="white-space:nowrap; font-weight:700; font-size:8.5px; padding:1.5px 4px;">10-16</td>
+            <td style="padding:1.5px 4px;">
+                <div style="display:flex; align-items:center;">
+                    <img src="https://image.maxpreps.io/school-mascot/f/7/e/f7ebc5ee-218f-4e20-b3c8-5b6b9ab99c0e.gif?version=636578964600000000&width=1024&height=1024" style="width:14px; height:14px; object-fit:contain; vertical-align:middle; margin-right:4px; border-radius:2px;" onerror="this.style.display='none';">
+                    <span style="font-size:8.5px;">@ Flagler Palm Coast</span>
+                </div>
+            </td>
+            <td style="padding:1.5px 4px;"><span class="badge badge-grey" style="font-size:8px; padding:1px 3px;">Upcoming</span></td>
+        </tr>
+        
+        <tr>
+            <td style="white-space:nowrap; font-weight:700; font-size:8.5px; padding:1.5px 4px;">10-23</td>
+            <td style="padding:1.5px 4px;">
+                <div style="display:flex; align-items:center;">
+                    <img src="https://image.maxpreps.io/school-mascot/1/d/9/1d96ff5a-40a0-4f75-a3f4-7a18145890f9.gif?version=636535822800000000&width=1024&height=1024" style="width:14px; height:14px; object-fit:contain; vertical-align:middle; margin-right:4px; border-radius:2px;" onerror="this.style.display='none';">
+                    <span style="font-size:8.5px;">vs First Coast</span>
+                </div>
+            </td>
+            <td style="padding:1.5px 4px;"><span class="badge badge-grey" style="font-size:8px; padding:1px 3px;">Upcoming</span></td>
+        </tr>
+        </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- All-Time Series Table (Filling lower space on Page 1) -->
+        <div class="card" style="margin-top:4px; margin-bottom:0;">
+            <div class="card-header">
+                <span>Series tied 1-1--1</span>
+                <span style="font-size:7.5px; color:#475569; font-weight:700;">Historical Head-to-Head Encounters</span>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th style="width:16%;">Date</th>
+                        <th style="width:34%;">Home Team</th>
+                        <th style="width:34%;">Away Team</th>
+                        <th style="width:16%;">Result</th>
+                    </tr>
+                </thead>
+                <tbody><tr><td colspan='4' style='text-align:center; color:#64748b; font-size:8px; padding:6px;'>No prior head-to-head encounters between Flagler Palm Coast and Creekside recorded in database.</td></tr></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="footer">Page 1 of 4 &bull; Matchup Statistics, District 1 Standings &amp; All-Time Series</div>
+</div>
+
+
+<!-- ========================================== -->
+<!-- PAGE 2: OPPONENT OFFENSIVE PROFILE         -->
+<!-- ========================================== -->
+<div class="page">
+    <div>
+        <div class="header-bar">
+            <div class="header-line-1">OPPONENT OFFENSIVE PROFILE: CREEKSIDE</div>
+            <div class="header-line-2">Evaluated Snaps: -- &bull; Situational Tendencies &amp; Down-by-Down Breakdown</div>
+        </div>
+
+        <!-- KPI Summary (Pending Data) -->
+        <div class="grid-4" style="margin-bottom:5px;">
+            <div class="kpi">
+                <div class="kpi-lbl">Run / Pass Split</div>
+                <div class="kpi-num" style="font-size:13px; color:#64748b;">-- / --</div>
+                <div style="font-size:8.5px; color:#64748b; margin-top:1px;">-- Runs &bull; -- Passes</div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-lbl">Evaluated Snaps</div>
+                <div class="kpi-num" style="color:#64748b;">-- Snaps</div>
+                <div style="font-size:8.5px; color:#64748b; margin-top:1px;">Pending Film Ingestion</div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-lbl">Total Offense</div>
+                <div class="kpi-num" style="color:#64748b;">-- yds</div>
+                <div style="font-size:8.5px; color:#64748b; margin-top:1px;">-- Rush &bull; -- Pass</div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-lbl">Yards Per Play</div>
+                <div class="kpi-num" style="color:#64748b;">-- yds</div>
+                <div style="font-size:8.5px; color:#64748b; margin-top:1px;">Rush: -- &bull; Pass: --</div>
+            </div>
+        </div>
+
+        <!-- Run / Pass Progress Bars by Down -->
+        <div class="card" style="padding:6px 8px; margin-bottom:5px;">
+            <div class="card-header" style="font-size:10px; margin-bottom:4px;">
+                <span>Run / Pass Split by Down</span>
+                <span style="font-size:8.5px; font-weight:800; color:#64748b;">Awaiting Ingested Play Film</span>
+            </div>
+            <div style="padding: 1px 0;">
+        <div style="background:#f8fafc; border:1px dashed #cbd5e1; border-radius:4px; padding:10px; text-align:center; color:#64748b; font-size:9.5px; font-weight:700;">
+            <div style="margin-bottom:2px; color:#334155;">OPPONENT FILM BREAKDOWN PENDING</div>
+            <div style="font-size:8px; font-weight:500; color:#64748b;">Ingest opponent game film in the Film tab to automatically generate situational run/pass progress bars by down.</div>
+        </div>
+    </div>
+        </div>
+
+        <!-- Down Breakdown Table (NO distance bins!) -->
+        <div class="card" style="padding:6px 8px; margin-bottom:5px;">
+            <div class="card-header" style="font-size:10px; margin-bottom:3px;">Down-by-Down Breakdown</div>
+            <table style="font-size:9.5px;">
+                <thead>
+                    <tr>
+                        <th style="padding:3px 5px;">Down</th>
+                        <th style="padding:3px 5px;">Plays</th>
+                        <th style="padding:3px 5px;">Run %</th>
+                        <th style="padding:3px 5px;">Pass %</th>
+                        <th style="padding:3px 5px;">YPP</th>
+                    </tr>
+                </thead>
+                <tbody>
+        <tr>
+            <td style="padding:3px 6px;"><strong>1st Down</strong></td>
+            <td style="padding:3px 6px;"><strong>--</strong></td>
+            <td style="padding:3px 6px;">--</td>
+            <td style="padding:3px 6px;">--</td>
+            <td style="padding:3px 6px;"><strong>--</strong></td>
+        </tr>
+        
+        <tr>
+            <td style="padding:3px 6px;"><strong>2nd Down</strong></td>
+            <td style="padding:3px 6px;"><strong>--</strong></td>
+            <td style="padding:3px 6px;">--</td>
+            <td style="padding:3px 6px;">--</td>
+            <td style="padding:3px 6px;"><strong>--</strong></td>
+        </tr>
+        
+        <tr>
+            <td style="padding:3px 6px;"><strong>3rd Down</strong></td>
+            <td style="padding:3px 6px;"><strong>--</strong></td>
+            <td style="padding:3px 6px;">--</td>
+            <td style="padding:3px 6px;">--</td>
+            <td style="padding:3px 6px;"><strong>--</strong></td>
+        </tr>
+        
+        <tr>
+            <td style="padding:3px 6px;"><strong>4th Down</strong></td>
+            <td style="padding:3px 6px;"><strong>--</strong></td>
+            <td style="padding:3px 6px;">--</td>
+            <td style="padding:3px 6px;">--</td>
+            <td style="padding:3px 6px;"><strong>--</strong></td>
+        </tr>
+        </tbody>
+            </table>
+        </div>
+
+        <!-- Formation & Personnel Distribution Table -->
+        <div class="card" style="padding:6px 8px; margin-bottom:5px;">
+            <div class="card-header" style="font-size:10px; margin-bottom:3px;">Personnel Packages &amp; Formations</div>
+            <table style="font-size:9.5px;">
+                <thead>
+                    <tr>
+                        <th style="padding:3px 5px;">Personnel / Formation</th>
+                        <th style="padding:3px 5px;">Plays</th>
+                        <th style="padding:3px 5px;">Run %</th>
+                        <th style="padding:3px 5px;">Pass %</th>
+                        <th style="padding:3px 5px;">YPP</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td style="padding:4px 5px;"><strong>11 Personnel (1 RB, 1 TE, 3 WR)</strong></td>
+                        <td style="padding:4px 5px;">--</td>
+                        <td style="padding:4px 5px;">--</td>
+                        <td style="padding:4px 5px;">--</td>
+                        <td style="padding:4px 5px;">--</td>
+                    </tr>
+                    <tr>
+                        <td style="padding:4px 5px;"><strong>12 Personnel (1 RB, 2 TE, 2 WR)</strong></td>
+                        <td style="padding:4px 5px;">--</td>
+                        <td style="padding:4px 5px;">--</td>
+                        <td style="padding:4px 5px;">--</td>
+                        <td style="padding:4px 5px;">--</td>
+                    </tr>
+                    <tr>
+                        <td style="padding:4px 5px;"><strong>20 Personnel (2 RB, 0 TE, 3 WR)</strong></td>
+                        <td style="padding:4px 5px;">--</td>
+                        <td style="padding:4px 5px;">--</td>
+                        <td style="padding:4px 5px;">--</td>
+                        <td style="padding:4px 5px;">--</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Situational Down Tendencies & Play Calling (ZERO distance bins) -->
+        <div class="card" style="padding:6px 8px; margin-bottom:0;">
+            <div class="card-header" style="font-size:10px; margin-bottom:3px;">Situational Down Tendencies &amp; Play Calling</div>
+            <table style="font-size:9.5px;">
+                <thead>
+                    <tr>
+                        <th style="padding:3px 5px;">Down</th>
+                        <th style="padding:3px 5px;">Snaps</th>
+                        <th style="padding:3px 5px;">Run vs Pass</th>
+                        <th style="padding:3px 5px;">Primary Concept</th>
+                        <th style="padding:3px 5px;">Conversion Rate</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td style="padding:3.5px 5px;"><strong>1st Down</strong></td>
+                        <td style="padding:3.5px 5px;">--</td>
+                        <td style="padding:3.5px 5px;">--</td>
+                        <td style="padding:3.5px 5px;">Film breakdown required</td>
+                        <td style="padding:3.5px 5px;">--</td>
+                    </tr>
+                    <tr>
+                        <td style="padding:3.5px 5px;"><strong>2nd Down</strong></td>
+                        <td style="padding:3.5px 5px;">--</td>
+                        <td style="padding:3.5px 5px;">--</td>
+                        <td style="padding:3.5px 5px;">Film breakdown required</td>
+                        <td style="padding:3.5px 5px;">--</td>
+                    </tr>
+                    <tr>
+                        <td style="padding:3.5px 5px;"><strong>3rd Down</strong></td>
+                        <td style="padding:3.5px 5px;">--</td>
+                        <td style="padding:3.5px 5px;">--</td>
+                        <td style="padding:3.5px 5px;">Film breakdown required</td>
+                        <td style="padding:3.5px 5px;">--</td>
+                    </tr>
+                    <tr>
+                        <td style="padding:3.5px 5px;"><strong>4th Down</strong></td>
+                        <td style="padding:3.5px 5px;">--</td>
+                        <td style="padding:3.5px 5px;">--</td>
+                        <td style="padding:3.5px 5px;">Film breakdown required</td>
+                        <td style="padding:3.5px 5px;">--</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="footer">Page 2 of 4 &bull; Opponent Offensive Profile &amp; Situational Down Tendencies</div>
+</div>
+
+
+<!-- ========================================== -->
+<!-- PAGE 3: OPPONENT DEFENSIVE PROFILE         -->
+<!-- ========================================== -->
+<div class="page">
+    <div>
+        <div class="header-bar">
+            <div class="header-line-1">OPPONENT DEFENSIVE PROFILE: CREEKSIDE</div>
+            <div class="header-line-2">Defended Snaps: -- &bull; Defensive Alignments &amp; Pressure Packages</div>
+        </div>
+
+        <!-- KPI Summary -->
+        <div class="grid-4" style="margin-bottom:5px;">
+            <div class="kpi">
+                <div class="kpi-lbl">Defended Snaps</div>
+                <div class="kpi-num" style="font-size:13px; color:#64748b;">-- Snaps</div>
+                <div style="font-size:8.5px; color:#64748b; margin-top:1px;">Pending Film Ingestion</div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-lbl">Rush Defense</div>
+                <div class="kpi-num" style="color:#64748b;">-- ypc</div>
+                <div style="font-size:8.5px; color:#64748b; margin-top:1px;">-- Rush Yds Conceded</div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-lbl">Pass Defense</div>
+                <div class="kpi-num" style="color:#64748b;">-- ypa</div>
+                <div style="font-size:8.5px; color:#64748b; margin-top:1px;">-- Pass Yds Conceded</div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-lbl">YPP Allowed</div>
+                <div class="kpi-num" style="color:#64748b;">-- yds</div>
+                <div style="font-size:8.5px; color:#64748b; margin-top:1px;">-- Total Yds Conceded</div>
+            </div>
+        </div>
+
+        <!-- Base Front & Coverage Bars -->
+        <div class="grid-2" style="margin-bottom:5px;">
+            <div class="card" style="padding:6px 8px;">
+                <div class="card-header" style="font-size:10px; margin-bottom:4px;">Base Front Distribution</div>
+                <div style="background:#f8fafc; border:1px dashed #cbd5e1; border-radius:4px; padding:12px; text-align:center; color:#64748b; font-size:9px; font-weight:700;">
+                    <div style="color:#334155; margin-bottom:2px;">DEFENSIVE FRONT DISTRIBUTION PENDING</div>
+                    <div style="font-size:8px; font-weight:500;">Front alignment tendencies will populate automatically once game film is ingested.</div>
+                </div>
+            </div>
+
+            <div class="card" style="padding:6px 8px;">
+                <div class="card-header" style="font-size:10px; margin-bottom:4px;">Pass Coverage Distribution</div>
+                <div style="background:#f8fafc; border:1px dashed #cbd5e1; border-radius:4px; padding:12px; text-align:center; color:#64748b; font-size:9px; font-weight:700;">
+                    <div style="color:#334155; margin-bottom:2px;">PASS COVERAGE SCHEME PENDING</div>
+                    <div style="font-size:8px; font-weight:500;">Coverage packages and shell distributions will populate automatically once game film is ingested.</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Situational Defense Table (ZERO distance bins, ZERO field position bins) -->
+        <div class="card" style="padding:6px 8px; margin-bottom:5px;">
+            <div class="card-header" style="font-size:10px; margin-bottom:3px;">Situational Defense Breakdown</div>
+            <table style="font-size:9.5px;">
+                <thead>
+                    <tr>
+                        <th style="padding:3px 5px;">Situation</th>
+                        <th style="padding:3px 5px;">Plays</th>
+                        <th style="padding:3px 5px;">Rush YPC Allowed</th>
+                        <th style="padding:3px 5px;">Pass YPA Allowed</th>
+                        <th style="padding:3px 5px;">Blitz %</th>
+                    </tr>
+                </thead>
+                <tbody>
+        <tr>
+            <td style="padding:3.5px 6px;"><strong>1st Down Base Defense</strong></td>
+            <td style="padding:3.5px 6px;"><strong>--</strong></td>
+            <td style="padding:3.5px 6px;">--</td>
+            <td style="padding:3.5px 6px;">--</td>
+            <td style="padding:3.5px 6px;">--</td>
+        </tr>
+        
+        <tr>
+            <td style="padding:3.5px 6px;"><strong>2nd Down Defense</strong></td>
+            <td style="padding:3.5px 6px;"><strong>--</strong></td>
+            <td style="padding:3.5px 6px;">--</td>
+            <td style="padding:3.5px 6px;">--</td>
+            <td style="padding:3.5px 6px;">--</td>
+        </tr>
+        
+        <tr>
+            <td style="padding:3.5px 6px;"><strong>3rd Down Passing Down Defense</strong></td>
+            <td style="padding:3.5px 6px;"><strong>--</strong></td>
+            <td style="padding:3.5px 6px;">--</td>
+            <td style="padding:3.5px 6px;">--</td>
+            <td style="padding:3.5px 6px;">--</td>
+        </tr>
+        
+        <tr>
+            <td style="padding:3.5px 6px;"><strong>4th Down Defense</strong></td>
+            <td style="padding:3.5px 6px;"><strong>--</strong></td>
+            <td style="padding:3.5px 6px;">--</td>
+            <td style="padding:3.5px 6px;">--</td>
+            <td style="padding:3.5px 6px;">--</td>
+        </tr>
+        </tbody>
+            </table>
+        </div>
+
+        <!-- Down-by-Down Blitz Frequency (ZERO distance bins) -->
+        <div class="card" style="padding:6px 8px; margin-bottom:5px;">
+            <div class="card-header" style="font-size:10px; margin-bottom:3px;">Down-by-Down Blitz Frequency</div>
+            <table style="font-size:9.5px;">
+                <thead>
+                    <tr>
+                        <th style="padding:3px 5px;">Down</th>
+                        <th style="padding:3px 5px;">Blitz Rate</th>
+                        <th style="padding:3px 5px;">Primary Pressure Path</th>
+                        <th style="padding:3px 5px;">Pass YPA Conceded</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td style="padding:3.5px 5px;"><strong>1st Down Base Blitz</strong></td>
+                        <td style="padding:3.5px 5px;">--</td>
+                        <td style="padding:3.5px 5px;">Film breakdown required</td>
+                        <td style="padding:3.5px 5px;">--</td>
+                    </tr>
+                    <tr>
+                        <td style="padding:3.5px 5px;"><strong>2nd Down Pressure Rate</strong></td>
+                        <td style="padding:3.5px 5px;">--</td>
+                        <td style="padding:3.5px 5px;">Film breakdown required</td>
+                        <td style="padding:3.5px 5px;">--</td>
+                    </tr>
+                    <tr>
+                        <td style="padding:3.5px 5px;"><strong>3rd Down Exotic Pressure</strong></td>
+                        <td style="padding:3.5px 5px;">--</td>
+                        <td style="padding:3.5px 5px;">Film breakdown required</td>
+                        <td style="padding:3.5px 5px;">--</td>
+                    </tr>
+                    <tr>
+                        <td style="padding:3.5px 5px;"><strong>4th Down Blitz Packages</strong></td>
+                        <td style="padding:3.5px 5px;">--</td>
+                        <td style="padding:3.5px 5px;">Film breakdown required</td>
+                        <td style="padding:3.5px 5px;">--</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Defensive Vulnerabilities Table -->
+        <div class="card" style="padding:6px 8px; margin-bottom:0;">
+            <div class="card-header" style="font-size:10px; margin-bottom:3px;">Defensive Vulnerabilities &amp; Big Play Opportunities</div>
+            <table style="font-size:9.5px;">
+                <thead>
+                    <tr>
+                        <th style="padding:3px 5px;">Offensive Target Concept</th>
+                        <th style="padding:3px 5px;">Opponent Coverage Weakness</th>
+                        <th style="padding:3px 5px;">Opponent Stat Conceded</th>
+                        <th style="padding:3px 5px;">Exploit Potential</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td style="padding:4px 5px;"><strong>Deep Seams / Intermediate Passing</strong></td>
+                        <td style="padding:4px 5px;">Film breakdown required</td>
+                        <td style="padding:4px 5px;">--</td>
+                        <td style="padding:4px 5px;"><span class="badge badge-grey">Pending Review</span></td>
+                    </tr>
+                    <tr>
+                        <td style="padding:4px 5px;"><strong>Edge Rushes / Outside Zone</strong></td>
+                        <td style="padding:4px 5px;">Film breakdown required</td>
+                        <td style="padding:4px 5px;">--</td>
+                        <td style="padding:4px 5px;"><span class="badge badge-grey">Pending Review</span></td>
+                    </tr>
+                    <tr>
+                        <td style="padding:4px 5px;"><strong>Screen Game / Perimeter Screens</strong></td>
+                        <td style="padding:4px 5px;">Film breakdown required</td>
+                        <td style="padding:4px 5px;">--</td>
+                        <td style="padding:4px 5px;"><span class="badge badge-grey">Pending Review</span></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="footer">Page 3 of 4 &bull; Opponent Defensive Profile &amp; Pressure Tendencies</div>
+</div>
+
+
+<div class="page">
+    <div>
+        <div class="header-bar" style="margin-bottom:4px; padding:4px 10px;">
+            <div class="header-line-1" style="font-size:11px;">OPPONENT PERSONNEL TACTICAL FIELD VIEW &amp; KEY PLAYER STATS: CREEKSIDE</div>
+            <div class="header-line-2" style="font-size:8px;">Base 11 Personnel Spread Offense vs 4-2-5 / 3-4 Over Front &bull; Verified Physical Sizes &amp; Statewide Stat Leaders</div>
+        </div>
+
+        <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:4px; padding:3px 4px 5px 4px; margin-bottom:4px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2px; padding:0 4px;">
+                <span style="font-size:7px; font-weight:800; color:#1e3a8a; text-transform:uppercase; letter-spacing:0.5px;">&bull; DEFENSIVE FORMATION (4-2-5 BASE)</span>
+                <span style="font-size:6.8px; font-weight:700; color:#64748b;">OFFICIAL COACHING TACTICAL FIELD</span>
+                <span style="font-size:7px; font-weight:800; color:#064e3b; text-transform:uppercase; letter-spacing:0.5px;">OFFENSIVE FORMATION (11 SPREAD) &bull;</span>
+            </div>
+
+            <div style="position:relative; width:100%; height:320px; background:#f8fafc; border:1px solid #94a3b8; border-radius:3px; overflow:hidden;">
+                <div style="position:absolute; left:0; right:0; top:50%; height:2px; background:#1e293b; z-index:1;"></div>
+                <div style="position:absolute; right:4px; top:50%; transform:translateY(-50%); font-size:6.5px; font-weight:900; color:#1e293b; background:#f8fafc; padding:0 3px; z-index:2; text-transform:uppercase; letter-spacing:0.5px;">LINE OF SCRIMMAGE</div>
+
+                <div style="position:absolute; left:0; right:0; top:12.5%; height:0.5px; border-top:1px dashed #cbd5e1; z-index:0;"></div>
+                <div style="position:absolute; left:0; right:0; top:25%; height:0.5px; border-top:1px dashed #cbd5e1; z-index:0;"></div>
+                <div style="position:absolute; left:0; right:0; top:37.5%; height:0.5px; border-top:1px dashed #cbd5e1; z-index:0;"></div>
+                <div style="position:absolute; left:0; right:0; top:62.5%; height:0.5px; border-top:1px dashed #cbd5e1; z-index:0;"></div>
+                <div style="position:absolute; left:0; right:0; top:75%; height:0.5px; border-top:1px dashed #cbd5e1; z-index:0;"></div>
+                <div style="position:absolute; left:0; right:0; top:87.5%; height:0.5px; border-top:1px dashed #cbd5e1; z-index:0;"></div>
+
+                <div style="position:absolute; left:33%; top:0; bottom:0; width:0.5px; border-left:1px dashed #e2e8f0; z-index:0;"></div>
+                <div style="position:absolute; left:67%; top:0; bottom:0; width:0.5px; border-left:1px dashed #e2e8f0; z-index:0;"></div>
+
+                
+        <div style="position:absolute; left:41%; top:39%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; text-align:center; width:56px; z-index:10;">
+            <span style="font-size:6.8px; font-weight:800; color:#334155; background:#f1f5f9; border:0.5px solid #cbd5e1; padding:0.5px 3px; border-radius:2px; line-height:1.1; margin-bottom:1px; text-transform:uppercase;">DT &bull; SR.</span>
+            <div style="width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#ffffff; font-size:9.5px; font-weight:900; background:#1e3a8a; border:1.5px solid #172554; box-shadow:none; overflow:hidden;">
+                25
+            </div>
+            <div style="font-size:7.2px; font-weight:700; color:#0f172a; margin-top:1px; max-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.1;">J. Dall</div>
+            
+            
+        </div>
+        
+        <div style="position:absolute; left:59%; top:39%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; text-align:center; width:56px; z-index:10;">
+            <span style="font-size:6.8px; font-weight:800; color:#334155; background:#f1f5f9; border:0.5px solid #cbd5e1; padding:0.5px 3px; border-radius:2px; line-height:1.1; margin-bottom:1px; text-transform:uppercase;">NT &bull; SR.</span>
+            <div style="width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#ffffff; font-size:9.5px; font-weight:900; background:#1e3a8a; border:1.5px solid #172554; box-shadow:none; overflow:hidden;">
+                50
+            </div>
+            <div style="font-size:7.2px; font-weight:700; color:#0f172a; margin-top:1px; max-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.1;">D. Hunt</div>
+            <div style="font-size:6.2px; font-weight:700; color:#475569; white-space:nowrap; line-height:1.1; margin-top:0.5px;">5&#x27; 10&quot; • 210 lbs</div>
+            
+        </div>
+        
+        <div style="position:absolute; left:31%; top:39%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; text-align:center; width:56px; z-index:10;">
+            <span style="font-size:6.8px; font-weight:800; color:#334155; background:#f1f5f9; border:0.5px solid #cbd5e1; padding:0.5px 3px; border-radius:2px; line-height:1.1; margin-bottom:1px; text-transform:uppercase;">LDE &bull; JR.</span>
+            <div style="width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#ffffff; font-size:9.5px; font-weight:900; background:#1e3a8a; border:1.5px solid #172554; box-shadow:none; overflow:hidden;">
+                48
+            </div>
+            <div style="font-size:7.2px; font-weight:700; color:#0f172a; margin-top:1px; max-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.1;">K. Howard</div>
+            
+            
+        </div>
+        
+        <div style="position:absolute; left:69%; top:39%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; text-align:center; width:56px; z-index:10;">
+            <span style="font-size:6.8px; font-weight:800; color:#334155; background:#f1f5f9; border:0.5px solid #cbd5e1; padding:0.5px 3px; border-radius:2px; line-height:1.1; margin-bottom:1px; text-transform:uppercase;">RDE &bull; SO.</span>
+            <div style="width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#ffffff; font-size:9.5px; font-weight:900; background:#1e3a8a; border:1.5px solid #172554; box-shadow:none; overflow:hidden;">
+                18
+            </div>
+            <div style="font-size:7.2px; font-weight:700; color:#0f172a; margin-top:1px; max-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.1;">E. Belz</div>
+            
+            
+        </div>
+        
+        <div style="position:absolute; left:21%; top:27%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; text-align:center; width:56px; z-index:10;">
+            <span style="font-size:6.8px; font-weight:800; color:#334155; background:#f1f5f9; border:0.5px solid #cbd5e1; padding:0.5px 3px; border-radius:2px; line-height:1.1; margin-bottom:1px; text-transform:uppercase;">WLB &bull; SR.</span>
+            <div style="width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#ffffff; font-size:9.5px; font-weight:900; background:#1e3a8a; border:1.5px solid #172554; box-shadow:none; overflow:hidden;">
+                44
+            </div>
+            <div style="font-size:7.2px; font-weight:700; color:#0f172a; margin-top:1px; max-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.1;">S. Hooker</div>
+            <div style="font-size:6.2px; font-weight:700; color:#475569; white-space:nowrap; line-height:1.1; margin-top:0.5px;">5&#x27; 10&quot; • 197 lbs</div>
+            <div style="font-size:5.8px; font-weight:700; color:#1e293b; background:#f8fafc; border:0.5px solid #cbd5e1; border-radius:2px; padding:1px 2px; margin-top:1px; width:54px; text-align:center; line-height:1.15;"><div style="white-space:nowrap; overflow:visible;">51 Tcks</div><div style="white-space:nowrap; overflow:visible;">5.0 TFL</div><div style="white-space:nowrap; overflow:visible;">3.0 Sacks</div></div>
+        </div>
+        
+        <div style="position:absolute; left:50%; top:26%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; text-align:center; width:56px; z-index:10;">
+            <span style="font-size:6.8px; font-weight:800; color:#334155; background:#f1f5f9; border:0.5px solid #cbd5e1; padding:0.5px 3px; border-radius:2px; line-height:1.1; margin-bottom:1px; text-transform:uppercase;">MLB &bull; SR.</span>
+            <div style="width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#ffffff; font-size:9.5px; font-weight:900; background:#1e3a8a; border:1.5px solid #172554; box-shadow:none; overflow:hidden;">
+                8
+            </div>
+            <div style="font-size:7.2px; font-weight:700; color:#0f172a; margin-top:1px; max-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.1;">K. Wyden</div>
+            <div style="font-size:6.2px; font-weight:700; color:#475569; white-space:nowrap; line-height:1.1; margin-top:0.5px;">5&#x27; 9&quot; • 183 lbs</div>
+            <div style="font-size:5.8px; font-weight:700; color:#1e293b; background:#f8fafc; border:0.5px solid #cbd5e1; border-radius:2px; padding:1px 2px; margin-top:1px; width:54px; text-align:center; line-height:1.15;"><div style="white-space:nowrap; overflow:visible;">44 Tcks</div><div style="white-space:nowrap; overflow:visible;">1.0 TFL</div><div style="white-space:nowrap; overflow:visible;">0 Sacks</div></div>
+        </div>
+        
+        <div style="position:absolute; left:77%; top:27%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; text-align:center; width:56px; z-index:10;">
+            <span style="font-size:6.8px; font-weight:800; color:#334155; background:#f1f5f9; border:0.5px solid #cbd5e1; padding:0.5px 3px; border-radius:2px; line-height:1.1; margin-bottom:1px; text-transform:uppercase;">SLB &bull; SR.</span>
+            <div style="width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#ffffff; font-size:9.5px; font-weight:900; background:#1e3a8a; border:1.5px solid #172554; box-shadow:none; overflow:hidden;">
+                15
+            </div>
+            <div style="font-size:7.2px; font-weight:700; color:#0f172a; margin-top:1px; max-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.1;">M. Hamilton</div>
+            <div style="font-size:6.2px; font-weight:700; color:#475569; white-space:nowrap; line-height:1.1; margin-top:0.5px;">5&#x27; 10&quot; • 165 lbs</div>
+            
+        </div>
+        
+        <div style="position:absolute; left:8%; top:22%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; text-align:center; width:56px; z-index:10;">
+            <span style="font-size:6.8px; font-weight:800; color:#334155; background:#f1f5f9; border:0.5px solid #cbd5e1; padding:0.5px 3px; border-radius:2px; line-height:1.1; margin-bottom:1px; text-transform:uppercase;">LCB &bull; SR.</span>
+            <div style="width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#ffffff; font-size:9.5px; font-weight:900; background:#1e3a8a; border:1.5px solid #172554; box-shadow:none; overflow:hidden;">
+                2
+            </div>
+            <div style="font-size:7.2px; font-weight:700; color:#0f172a; margin-top:1px; max-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.1;">T. Porter</div>
+            <div style="font-size:6.2px; font-weight:700; color:#475569; white-space:nowrap; line-height:1.1; margin-top:0.5px;">6&#x27; 2&quot; • 205 lbs</div>
+            
+        </div>
+        
+        <div style="position:absolute; left:92%; top:22%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; text-align:center; width:56px; z-index:10;">
+            <span style="font-size:6.8px; font-weight:800; color:#334155; background:#f1f5f9; border:0.5px solid #cbd5e1; padding:0.5px 3px; border-radius:2px; line-height:1.1; margin-bottom:1px; text-transform:uppercase;">RCB &bull; SR.</span>
+            <div style="width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#ffffff; font-size:9.5px; font-weight:900; background:#1e3a8a; border:1.5px solid #172554; box-shadow:none; overflow:hidden;">
+                20
+            </div>
+            <div style="font-size:7.2px; font-weight:700; color:#0f172a; margin-top:1px; max-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.1;">N. Freeman</div>
+            
+            
+        </div>
+        
+        <div style="position:absolute; left:32%; top:11%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; text-align:center; width:56px; z-index:10;">
+            <span style="font-size:6.8px; font-weight:800; color:#334155; background:#f1f5f9; border:0.5px solid #cbd5e1; padding:0.5px 3px; border-radius:2px; line-height:1.1; margin-bottom:1px; text-transform:uppercase;">FS &bull; SR.</span>
+            <div style="width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#ffffff; font-size:9.5px; font-weight:900; background:#1e3a8a; border:1.5px solid #172554; box-shadow:none; overflow:hidden;">
+                11
+            </div>
+            <div style="font-size:7.2px; font-weight:700; color:#0f172a; margin-top:1px; max-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.1;">R. Anderson</div>
+            
+            
+        </div>
+        
+        <div style="position:absolute; left:68%; top:11%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; text-align:center; width:56px; z-index:10;">
+            <span style="font-size:6.8px; font-weight:800; color:#334155; background:#f1f5f9; border:0.5px solid #cbd5e1; padding:0.5px 3px; border-radius:2px; line-height:1.1; margin-bottom:1px; text-transform:uppercase;">SS &bull; SR.</span>
+            <div style="width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#ffffff; font-size:9.5px; font-weight:900; background:#1e3a8a; border:1.5px solid #172554; box-shadow:none; overflow:hidden;">
+                22
+            </div>
+            <div style="font-size:7.2px; font-weight:700; color:#0f172a; margin-top:1px; max-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.1;">H. Oliver</div>
+            <div style="font-size:6.2px; font-weight:700; color:#475569; white-space:nowrap; line-height:1.1; margin-top:0.5px;">6&#x27; 1&quot; • 170 lbs</div>
+            
+        </div>
+        
+                
+        <div style="position:absolute; left:50%; top:61%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; text-align:center; width:56px; z-index:10;">
+            <span style="font-size:6.8px; font-weight:800; color:#334155; background:#f1f5f9; border:0.5px solid #cbd5e1; padding:0.5px 3px; border-radius:2px; line-height:1.1; margin-bottom:1px; text-transform:uppercase;">C &bull; SR.</span>
+            <div style="width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#ffffff; font-size:9.5px; font-weight:900; background:#064e3b; border:1.5px solid #022c22; box-shadow:none; overflow:hidden;">
+                56
+            </div>
+            <div style="font-size:7.2px; font-weight:700; color:#0f172a; margin-top:1px; max-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.1;">K. Mayberry</div>
+            <div style="font-size:6.2px; font-weight:700; color:#475569; white-space:nowrap; line-height:1.1; margin-top:0.5px;">6&#x27; 0&quot; • 250 lbs</div>
+            
+        </div>
+        
+        <div style="position:absolute; left:41%; top:61%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; text-align:center; width:56px; z-index:10;">
+            <span style="font-size:6.8px; font-weight:800; color:#334155; background:#f1f5f9; border:0.5px solid #cbd5e1; padding:0.5px 3px; border-radius:2px; line-height:1.1; margin-bottom:1px; text-transform:uppercase;">LG &bull; JR.</span>
+            <div style="width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#ffffff; font-size:9.5px; font-weight:900; background:#064e3b; border:1.5px solid #022c22; box-shadow:none; overflow:hidden;">
+                58
+            </div>
+            <div style="font-size:7.2px; font-weight:700; color:#0f172a; margin-top:1px; max-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.1;">W. Turner</div>
+            
+            
+        </div>
+        
+        <div style="position:absolute; left:59%; top:61%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; text-align:center; width:56px; z-index:10;">
+            <span style="font-size:6.8px; font-weight:800; color:#334155; background:#f1f5f9; border:0.5px solid #cbd5e1; padding:0.5px 3px; border-radius:2px; line-height:1.1; margin-bottom:1px; text-transform:uppercase;">RG &bull; JR.</span>
+            <div style="width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#ffffff; font-size:9.5px; font-weight:900; background:#064e3b; border:1.5px solid #022c22; box-shadow:none; overflow:hidden;">
+                64
+            </div>
+            <div style="font-size:7.2px; font-weight:700; color:#0f172a; margin-top:1px; max-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.1;">I. Nix</div>
+            
+            
+        </div>
+        
+        <div style="position:absolute; left:32%; top:61%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; text-align:center; width:56px; z-index:10;">
+            <span style="font-size:6.8px; font-weight:800; color:#334155; background:#f1f5f9; border:0.5px solid #cbd5e1; padding:0.5px 3px; border-radius:2px; line-height:1.1; margin-bottom:1px; text-transform:uppercase;">LT &bull; SR.</span>
+            <div style="width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#ffffff; font-size:9.5px; font-weight:900; background:#064e3b; border:1.5px solid #022c22; box-shadow:none; overflow:hidden;">
+                80
+            </div>
+            <div style="font-size:7.2px; font-weight:700; color:#0f172a; margin-top:1px; max-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.1;">J. Dall</div>
+            
+            
+        </div>
+        
+        <div style="position:absolute; left:68%; top:61%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; text-align:center; width:56px; z-index:10;">
+            <span style="font-size:6.8px; font-weight:800; color:#334155; background:#f1f5f9; border:0.5px solid #cbd5e1; padding:0.5px 3px; border-radius:2px; line-height:1.1; margin-bottom:1px; text-transform:uppercase;">RT &bull; JR.</span>
+            <div style="width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#ffffff; font-size:9.5px; font-weight:900; background:#064e3b; border:1.5px solid #022c22; box-shadow:none; overflow:hidden;">
+                56
+            </div>
+            <div style="font-size:7.2px; font-weight:700; color:#0f172a; margin-top:1px; max-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.1;">G. Bartlett</div>
+            
+            
+        </div>
+        
+        <div style="position:absolute; left:77%; top:61%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; text-align:center; width:56px; z-index:10;">
+            <span style="font-size:6.8px; font-weight:800; color:#334155; background:#f1f5f9; border:0.5px solid #cbd5e1; padding:0.5px 3px; border-radius:2px; line-height:1.1; margin-bottom:1px; text-transform:uppercase;">TE</span>
+            <div style="width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#ffffff; font-size:9.5px; font-weight:900; background:#94a3b8; border:1.5px solid #64748b; box-shadow:none; overflow:hidden;">
+                --
+            </div>
+            <div style="font-size:7.2px; font-weight:700; color:#0f172a; margin-top:1px; max-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.1;">Open</div>
+            
+            
+        </div>
+        
+        <div style="position:absolute; left:20%; top:64%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; text-align:center; width:56px; z-index:10;">
+            <span style="font-size:6.8px; font-weight:800; color:#334155; background:#f1f5f9; border:0.5px solid #cbd5e1; padding:0.5px 3px; border-radius:2px; line-height:1.1; margin-bottom:1px; text-transform:uppercase;">SLOT &bull; JR.</span>
+            <div style="width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#ffffff; font-size:9.5px; font-weight:900; background:#064e3b; border:1.5px solid #022c22; box-shadow:none; overflow:hidden;">
+                3
+            </div>
+            <div style="font-size:7.2px; font-weight:700; color:#0f172a; margin-top:1px; max-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.1;">D. Baldwin</div>
+            <div style="font-size:6.2px; font-weight:700; color:#475569; white-space:nowrap; line-height:1.1; margin-top:0.5px;">5&#x27; 9&quot; • 175 lbs</div>
+            <div style="font-size:5.8px; font-weight:700; color:#1e293b; background:#f8fafc; border:0.5px solid #cbd5e1; border-radius:2px; padding:1px 2px; margin-top:1px; width:54px; text-align:center; line-height:1.15;"><div style="white-space:nowrap; overflow:visible;">341 Yds</div><div style="white-space:nowrap; overflow:visible;">4.16 YPC</div><div style="white-space:nowrap; overflow:visible;">4 TD</div></div>
+        </div>
+        
+        <div style="position:absolute; left:8%; top:61%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; text-align:center; width:56px; z-index:10;">
+            <span style="font-size:6.8px; font-weight:800; color:#334155; background:#f1f5f9; border:0.5px solid #cbd5e1; padding:0.5px 3px; border-radius:2px; line-height:1.1; margin-bottom:1px; text-transform:uppercase;">WR1 &bull; JR.</span>
+            <div style="width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#ffffff; font-size:9.5px; font-weight:900; background:#064e3b; border:1.5px solid #022c22; box-shadow:none; overflow:hidden;">
+                4
+            </div>
+            <div style="font-size:7.2px; font-weight:700; color:#0f172a; margin-top:1px; max-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.1;">T. Goodrich</div>
+            <div style="font-size:6.2px; font-weight:700; color:#475569; white-space:nowrap; line-height:1.1; margin-top:0.5px;">6&#x27; 0&quot; • 180 lbs</div>
+            <div style="font-size:5.8px; font-weight:700; color:#1e293b; background:#f8fafc; border:0.5px solid #cbd5e1; border-radius:2px; padding:1px 2px; margin-top:1px; width:54px; text-align:center; line-height:1.15;"><div style="white-space:nowrap; overflow:visible;">401 Yds</div><div style="white-space:nowrap; overflow:visible;">14.85 YPR</div><div style="white-space:nowrap; overflow:visible;">4 TD</div></div>
+        </div>
+        
+        <div style="position:absolute; left:92%; top:61%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; text-align:center; width:56px; z-index:10;">
+            <span style="font-size:6.8px; font-weight:800; color:#334155; background:#f1f5f9; border:0.5px solid #cbd5e1; padding:0.5px 3px; border-radius:2px; line-height:1.1; margin-bottom:1px; text-transform:uppercase;">WR2 &bull; SO.</span>
+            <div style="width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#ffffff; font-size:9.5px; font-weight:900; background:#064e3b; border:1.5px solid #022c22; box-shadow:none; overflow:hidden;">
+                12
+            </div>
+            <div style="font-size:7.2px; font-weight:700; color:#0f172a; margin-top:1px; max-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.1;">M. Brinkley</div>
+            
+            <div style="font-size:5.8px; font-weight:700; color:#1e293b; background:#f8fafc; border:0.5px solid #cbd5e1; border-radius:2px; padding:1px 2px; margin-top:1px; width:54px; text-align:center; line-height:1.15;"><div style="white-space:nowrap; overflow:visible;">Special Teams</div><div style="white-space:nowrap; overflow:visible;">Kicking</div></div>
+        </div>
+        
+        <div style="position:absolute; left:50%; top:78%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; text-align:center; width:56px; z-index:10;">
+            <span style="font-size:6.8px; font-weight:800; color:#334155; background:#f1f5f9; border:0.5px solid #cbd5e1; padding:0.5px 3px; border-radius:2px; line-height:1.1; margin-bottom:1px; text-transform:uppercase;">QB &bull; JR.</span>
+            <div style="width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#ffffff; font-size:9.5px; font-weight:900; background:#064e3b; border:1.5px solid #022c22; box-shadow:none; overflow:hidden;">
+                7
+            </div>
+            <div style="font-size:7.2px; font-weight:700; color:#0f172a; margin-top:1px; max-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.1;">R. Sperry</div>
+            
+            <div style="font-size:5.8px; font-weight:700; color:#1e293b; background:#f8fafc; border:0.5px solid #cbd5e1; border-radius:2px; padding:1px 2px; margin-top:1px; width:54px; text-align:center; line-height:1.15;"><div style="white-space:nowrap; overflow:visible;">1049 Yds</div><div style="white-space:nowrap; overflow:visible;">61.5% Comp</div><div style="white-space:nowrap; overflow:visible;">7.8 YPA</div></div>
+        </div>
+        
+        <div style="position:absolute; left:39%; top:82%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; text-align:center; width:56px; z-index:10;">
+            <span style="font-size:6.8px; font-weight:800; color:#334155; background:#f1f5f9; border:0.5px solid #cbd5e1; padding:0.5px 3px; border-radius:2px; line-height:1.1; margin-bottom:1px; text-transform:uppercase;">RB &bull; SR.</span>
+            <div style="width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#ffffff; font-size:9.5px; font-weight:900; background:#064e3b; border:1.5px solid #022c22; box-shadow:none; overflow:hidden;">
+                35
+            </div>
+            <div style="font-size:7.2px; font-weight:700; color:#0f172a; margin-top:1px; max-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.1;">K. Wyden</div>
+            <div style="font-size:6.2px; font-weight:700; color:#475569; white-space:nowrap; line-height:1.1; margin-top:0.5px;">5&#x27; 9&quot; • 183 lbs</div>
+            <div style="font-size:5.8px; font-weight:700; color:#1e293b; background:#f8fafc; border:0.5px solid #cbd5e1; border-radius:2px; padding:1px 2px; margin-top:1px; width:54px; text-align:center; line-height:1.15;"><div style="white-space:nowrap; overflow:visible;">44 Tcks</div><div style="white-space:nowrap; overflow:visible;">1.0 TFL</div><div style="white-space:nowrap; overflow:visible;">0 Sacks</div></div>
+        </div>
+        
+            </div>
+        </div>
+
+        <!-- KEY PLAYER STATS (2x2 GRID INSTEAD OF TWO-DEEP ROSTER) -->
+        <div class="card" style="margin-bottom:4px;">
+            <div class="card-header">
+                <span>Key Stat Leaders &bull; Verified MaxPreps Statistics</span>
+                <span style="font-size:8px; color:#475569; font-weight:700;">Official Statewide Class 6A Leaderboards</span>
+            </div>
+            <div class="leaders-2x2">
+                
+        <div class="leader-grid-item">
+            <div class="leader-cat-banner">
+                <span>PASSING LEADER</span>
+            </div>
+            <div class="leader-grid-body">
+                <div class="leader-side">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <span class="leader-name" style="color:#064e3b;">Reid Pritt</span>
+                        <span class="badge badge-green" style="font-size:8.5px; font-weight:800; padding:1px 4px;">#42 in 6A</span>
+                    </div>
+                    <div class="leader-pos">#9 &bull; So. &bull; QB</div>
+                    <div class="leader-stat-line">605 Yds &bull; 5 TD &bull; 5 INT &bull; 52.7%</div>
+                </div>
+                <div class="leader-v-sep"></div>
+                <div class="leader-side">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <span class="leader-name" style="color:#0f172a;">Rozzi Sperry</span>
+                        <span class="badge badge-grey" style="font-size:8.5px; font-weight:800; padding:1px 4px;">#24 in 6A</span>
+                    </div>
+                    <div class="leader-pos">#7 &bull; Jr. &bull; QB</div>
+                    <div class="leader-stat-line">1049 Yds &bull; 8 TD &bull; 4 INT &bull; 61.5%</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="leader-grid-item">
+            <div class="leader-cat-banner">
+                <span>RUSHING LEADER</span>
+            </div>
+            <div class="leader-grid-body">
+                <div class="leader-side">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <span class="leader-name" style="color:#064e3b;">Ehimen Ajede</span>
+                        <span class="badge badge-green" style="font-size:8.5px; font-weight:800; padding:1px 4px;">#1 in 6A</span>
+                    </div>
+                    <div class="leader-pos">#23 &bull; Sr. &bull; RB</div>
+                    <div class="leader-stat-line">1195 Yds &bull; 133 Att &bull; 13 TD &bull; 8.98 YPC</div>
+                </div>
+                <div class="leader-v-sep"></div>
+                <div class="leader-side">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <span class="leader-name" style="color:#0f172a;">Davis Baldwin</span>
+                        <span class="badge badge-grey" style="font-size:8.5px; font-weight:800; padding:1px 4px;">#48 in 6A</span>
+                    </div>
+                    <div class="leader-pos">#3 &bull; Jr. &bull; RB</div>
+                    <div class="leader-stat-line">341 Yds &bull; 82 Att &bull; 4 TD &bull; 4.16 YPC</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="leader-grid-item">
+            <div class="leader-cat-banner">
+                <span>RECEIVING / ALL-PURPOSE LEADER</span>
+            </div>
+            <div class="leader-grid-body">
+                <div class="leader-side">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <span class="leader-name" style="color:#064e3b;">Logan Jacobelli</span>
+                        <span class="badge badge-green" style="font-size:8.5px; font-weight:800; padding:1px 4px;">#39 in 6A</span>
+                    </div>
+                    <div class="leader-pos">#19 &bull; Sr. &bull; WR</div>
+                    <div class="leader-stat-line">25 Rec &bull; 362 Yds &bull; 3 TD &bull; 14.48 YPR</div>
+                </div>
+                <div class="leader-v-sep"></div>
+                <div class="leader-side">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <span class="leader-name" style="color:#0f172a;">Timmy Goodrich</span>
+                        <span class="badge badge-grey" style="font-size:8.5px; font-weight:800; padding:1px 4px;">#29 in 6A</span>
+                    </div>
+                    <div class="leader-pos">#10 &bull; Jr. &bull; WR</div>
+                    <div class="leader-stat-line">27 Rec &bull; 401 Yds &bull; 4 TD &bull; 14.85 YPR</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="leader-grid-item">
+            <div class="leader-cat-banner">
+                <span>DEFENSIVE LEADER (TACKLES / PRESSURE)</span>
+            </div>
+            <div class="leader-grid-body">
+                <div class="leader-side">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <span class="leader-name" style="color:#064e3b;">Nei'cco Murphy</span>
+                        <span class="badge badge-green" style="font-size:8.5px; font-weight:800; padding:1px 4px;">#21 in 6A (Interceptions)</span>
+                    </div>
+                    <div class="leader-pos">#4 &bull; Jr. &bull; RB</div>
+                    <div class="leader-stat-line">39 Tckl &bull; 3.5 TFL &bull; 3 INT</div>
+                </div>
+                <div class="leader-v-sep"></div>
+                <div class="leader-side">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <span class="leader-name" style="color:#0f172a;">Sutton Hooker</span>
+                        <span class="badge badge-grey" style="font-size:8.5px; font-weight:800; padding:1px 4px;">#29 in 6A (Tackles)</span>
+                    </div>
+                    <div class="leader-pos">#44 &bull; Sr. &bull; MLB</div>
+                    <div class="leader-stat-line">51 Tckl &bull; 5.0 TFL &bull; 3.0 Sacks</div>
+                </div>
+            </div>
+        </div>
+        
+            </div>
+        </div>
+
+        <!-- SPECIAL TEAMS -->
+        <div class="card" style="padding:3px 6px; margin-bottom:0; font-size:7.5px; background:#f8fafc;">
+            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+                <strong style="color:#064e3b; font-size:7.5px; text-transform:uppercase;">SPECIAL TEAMS:</strong>
+                <span><strong>K:</strong> <span style="display:inline-flex; align-items:center; justify-content:center; width:13px; height:13px; border-radius:50%; background:#475569; color:#ffffff; font-size:6.5px; font-weight:800; margin-right:2px; vertical-align:middle;">46</span>Canyon Alvarado</span> &bull; <span><strong>P:</strong> <span style="display:inline-flex; align-items:center; justify-content:center; width:13px; height:13px; border-radius:50%; background:#475569; color:#ffffff; font-size:6.5px; font-weight:800; margin-right:2px; vertical-align:middle;">46</span>Canyon Alvarado</span> &bull; <span><strong>LS:</strong> <span style="display:inline-flex; align-items:center; justify-content:center; width:13px; height:13px; border-radius:50%; background:#475569; color:#ffffff; font-size:6.5px; font-weight:800; margin-right:2px; vertical-align:middle;">56</span>Kaleb Mayberry &bull; 6&#x27; 0&quot; • 250 lbs</span> &bull; <span><strong>KR:</strong> <span style="display:inline-flex; align-items:center; justify-content:center; width:13px; height:13px; border-radius:50%; background:#475569; color:#ffffff; font-size:6.5px; font-weight:800; margin-right:2px; vertical-align:middle;">35</span>Keller Wyden &bull; 5&#x27; 9&quot; • 183 lbs [DEF: 44 Tcks (1.0 TFL)]</span> &bull; <span><strong>PR:</strong> <span style="display:inline-flex; align-items:center; justify-content:center; width:13px; height:13px; border-radius:50%; background:#475569; color:#ffffff; font-size:6.5px; font-weight:800; margin-right:2px; vertical-align:middle;">35</span>Keller Wyden &bull; 5&#x27; 9&quot; • 183 lbs [DEF: 44 Tcks (1.0 TFL)]</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="footer">Page 4 of 4 &bull; Tactical Formation Field View &amp; Key Player Stats &bull; Florida Class 6A Football</div>
+</div>
+
+
+</body>
+</html>

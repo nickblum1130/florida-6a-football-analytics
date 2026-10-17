@@ -3,9 +3,10 @@
 Coaching Report PDF Generator.
 Direct, objective, data-first 4-page report:
 - Page 1: Matchup statistics, live weather, team metrics with Statewide 6A Rankings, 
-          2026 schedules with opponent logos, all-time series history, and prominent Stat Leaders.
-- Page 2: Opponent Offensive profile (down & distance situational splits, run/pass progress bars, distance & zone splits).
-- Page 3: Opponent Defensive profile (front alignment, pass coverage distributions, situational defense, blitz pressure rates).
+          FHSAA Class 6A District 1 Standings & this week's slate, and full 2026 season schedules.
+- Page 2: Key Stat Leaders (verified MaxPreps statewide leaderboards) & Opponent Offensive profile 
+          (situational down breakdown, personnel distributions - strictly down-based, zero distance bins).
+- Page 3: Opponent Defensive profile (front alignment, pass coverage distributions, situational defense, blitz rates).
 - Page 4: Opponent Personnel Depth Chart & Two-Deep Hierarchy (split vertically by Offense and Defense, with verified stats).
 Formatted to fit exactly one page per section (4 pages total) in official FPC Green, Grey, Black, White, and Red.
 """
@@ -24,7 +25,7 @@ import re
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "florida_6a.db")
 
 
-def get_live_stadium_weather(lat=29.5845, lon=-81.2079, game_date_str="2026-10-23", kickoff_hour=19):
+def get_live_stadium_weather(lat=29.5845, lon=-81.2079, game_date_str="2026-10-16", kickoff_hour=19):
     """Fetches real live forecast/current weather for the venue using Open-Meteo API."""
     try:
         url = (
@@ -61,6 +62,238 @@ def get_live_stadium_weather(lat=29.5845, lon=-81.2079, game_date_str="2026-10-2
         return "74°F, 6 mph Wind, 0% Rain"
 
 
+def get_real_stat_leaders(conn: sqlite3.Connection, team_name: str) -> dict:
+    """Extracts verified statistical leaders from rosters and player_leaderboards for any team."""
+    clean_team = team_name.strip().lower()
+    roster_rows = conn.execute("""
+        SELECT athlete_id, player_name, jersey_number, positions, class_year, athlete_url
+        FROM rosters
+        WHERE LOWER(school_name) LIKE ?
+        ORDER BY CAST(jersey_number AS INTEGER) ASC;
+    """, (f"%{clean_team}%",)).fetchall()
+    roster_map = {}
+    cid_map = {}
+    for r in roster_rows:
+        pname = (r["player_name"] or "").strip().lower()
+        roster_map[pname] = dict(r)
+        url = r["athlete_url"] or ""
+        m = re.search(r"careerid=([a-zA-Z0-9]+)", url)
+        if m:
+            cid_map[m.group(1).lower()] = pname
+
+    lb_rows = conn.execute("SELECT * FROM player_leaderboards ORDER BY CAST(rank AS INTEGER) ASC").fetchall()
+    lb_by_player_sub = {}
+    for r in lb_rows:
+        url = r["athlete_url"] or ""
+        m = re.search(r"careerid=([a-zA-Z0-9]+)", url)
+        pname = (r["player_name"] or "").strip().lower()
+        matched = None
+        if m and m.group(1).lower() in cid_map:
+            matched = cid_map[m.group(1).lower()]
+        elif pname in roster_map:
+            if clean_team in url.lower() or not url:
+                matched = pname
+        if matched:
+            sub = r["subgroup_name"]
+            if matched not in lb_by_player_sub:
+                lb_by_player_sub[matched] = {}
+            if sub not in lb_by_player_sub[matched]:
+                lb_by_player_sub[matched][sub] = dict(r)
+
+    results = {}
+
+    # 1. Passing Leader
+    pass_candidates = []
+    for p, subs in lb_by_player_sub.items():
+        if "Passing" in subs:
+            pass_candidates.append((int(subs["Passing"]["rank"]), p, subs["Passing"]))
+    pass_candidates.sort()
+    if pass_candidates:
+        r_num, p, lb = pass_candidates[0]
+        details = json.loads(lb["stat_details_json"] or "{}")
+        rost = roster_map[p]
+        yds = details.get("Yds", str(int(lb["primary_stat"])))
+        td = details.get("TD", "0")
+        ints = details.get("Int", "0")
+        pct = details.get("Pct", "")
+        comp = details.get("Comp", "")
+        att = details.get("Att", "")
+        pct_str = f"{round(float(pct)*100, 1)}%" if pct and float(pct) <= 1.0 else (f"{comp}/{att}" if comp else "")
+        stat_parts = [f"{yds} Yds", f"{td} TD"]
+        if ints and ints != "0": stat_parts.append(f"{ints} INT")
+        if pct_str: stat_parts.append(pct_str)
+        results["passing"] = {
+            "player": rost["player_name"],
+            "pos": f"#{rost.get('jersey_number') or '--'} &bull; {rost.get('class_year') or ''} &bull; QB",
+            "stats": " &bull; ".join(stat_parts),
+            "rank": f"#{r_num} in 6A",
+        }
+    else:
+        results["passing"] = {"player": "No Top 100 QB", "pos": "--", "stats": "Awaiting Ingestion", "rank": "Unranked"}
+
+    # 2. Rushing Leader
+    rush_candidates = []
+    for p, subs in lb_by_player_sub.items():
+        if "Rushing" in subs:
+            rush_candidates.append((int(subs["Rushing"]["rank"]), p, subs["Rushing"]))
+    rush_candidates.sort()
+    if rush_candidates:
+        r_num, p, lb = rush_candidates[0]
+        details = json.loads(lb["stat_details_json"] or "{}")
+        rost = roster_map[p]
+        yds = details.get("Yds", str(int(lb["primary_stat"])))
+        att = details.get("Att", "")
+        td = details.get("TD", "0")
+        ypc = details.get("Yds/Car", "")
+        stat_parts = [f"{yds} Yds"]
+        if att: stat_parts.append(f"{att} Att")
+        stat_parts.append(f"{td} TD")
+        if ypc: stat_parts.append(f"{ypc} YPC")
+        results["rushing"] = {
+            "player": rost["player_name"],
+            "pos": f"#{rost.get('jersey_number') or '--'} &bull; {rost.get('class_year') or ''} &bull; RB",
+            "stats": " &bull; ".join(stat_parts),
+            "rank": f"#{r_num} in 6A",
+        }
+    else:
+        results["rushing"] = {"player": "No Top 100 RB", "pos": "--", "stats": "Awaiting Ingestion", "rank": "Unranked"}
+
+    # 3. Receiving Leader
+    rec_candidates = []
+    for p, subs in lb_by_player_sub.items():
+        if "Receiving" in subs:
+            rec_candidates.append((int(subs["Receiving"]["rank"]), p, subs["Receiving"]))
+    rec_candidates.sort()
+    if rec_candidates:
+        r_num, p, lb = rec_candidates[0]
+        details = json.loads(lb["stat_details_json"] or "{}")
+        rost = roster_map[p]
+        yds = details.get("Yds", str(int(lb["primary_stat"])))
+        rec = details.get("Rec", "")
+        td = details.get("TD", "0")
+        ypr = details.get("Yds/Rec", "")
+        stat_parts = []
+        if rec: stat_parts.append(f"{rec} Rec")
+        stat_parts.append(f"{yds} Yds")
+        stat_parts.append(f"{td} TD")
+        if ypr: stat_parts.append(f"{ypr} YPR")
+        results["receiving"] = {
+            "player": rost["player_name"],
+            "pos": f"#{rost.get('jersey_number') or '--'} &bull; {rost.get('class_year') or ''} &bull; WR",
+            "stats": " &bull; ".join(stat_parts),
+            "rank": f"#{r_num} in 6A",
+        }
+    else:
+        ap_candidates = []
+        for p, subs in lb_by_player_sub.items():
+            for sub_name in ["Total Yards", "Touchdowns"]:
+                if sub_name in subs:
+                    ap_candidates.append((int(subs[sub_name]["rank"]), sub_name, p, subs[sub_name]))
+        ap_candidates.sort()
+        if ap_candidates:
+            r_num, sub_name, p, lb = ap_candidates[0]
+            rost = roster_map[p]
+            details = json.loads(lb["stat_details_json"] or "{}")
+            tot_val = details.get("Tot Yds" if sub_name == "Total Yards" else "Tot TDs", str(int(lb["primary_stat"])))
+            unit_lbl = "Tot Yds" if sub_name == "Total Yards" else "Tot TDs"
+            pos_str = (rost.get("positions") or "ATH").split(",")[0].strip()
+            results["receiving"] = {
+                "player": rost["player_name"],
+                "pos": f"#{rost.get('jersey_number') or '--'} &bull; {rost.get('class_year') or ''} &bull; {pos_str}",
+                "stats": f"{tot_val} {unit_lbl} &bull; All-Purpose Leader",
+                "rank": f"#{r_num} in 6A ({sub_name})",
+            }
+        else:
+            results["receiving"] = {"player": "No Top 100 WR", "pos": "--", "stats": "Awaiting Ingestion", "rank": "Unranked"}
+
+    # 4. Defensive Leader
+    def_candidates = []
+    for p, subs in lb_by_player_sub.items():
+        for sub_name in ["Sacks", "Tackles", "Interceptions"]:
+            if sub_name in subs:
+                def_candidates.append((int(subs[sub_name]["rank"]), sub_name, p, subs[sub_name]))
+    def_candidates.sort()
+    if def_candidates:
+        r_num, sub_name, p, lb = def_candidates[0]
+        rost = roster_map[p]
+        p_subs = lb_by_player_sub[p]
+        stat_parts = []
+        if "Tackles" in p_subs:
+            d_tck = json.loads(p_subs["Tackles"]["stat_details_json"] or "{}")
+            tcks = d_tck.get("Tot Tcks", str(int(p_subs["Tackles"]["primary_stat"])))
+            stat_parts.append(f"{tcks} Tckl")
+            tfl = d_tck.get("TFL")
+            if tfl and tfl not in ("0", "0.0"):
+                stat_parts.append(f"{tfl} TFL")
+        if "Sacks" in p_subs:
+            d_sck = json.loads(p_subs["Sacks"]["stat_details_json"] or "{}")
+            scks = d_sck.get("Tot Sacks", str(p_subs["Sacks"]["primary_stat"]))
+            stat_parts.append(f"{scks} Sacks")
+        if "Interceptions" in p_subs:
+            d_int = json.loads(p_subs["Interceptions"]["stat_details_json"] or "{}")
+            ints = d_int.get("Tot Ints", str(int(p_subs["Interceptions"]["primary_stat"])))
+            stat_parts.append(f"{ints} INT")
+
+        pos_str = (rost.get("positions") or "DEF").split(",")[0].strip()
+        results["defense"] = {
+            "player": rost["player_name"],
+            "pos": f"#{rost.get('jersey_number') or '--'} &bull; {rost.get('class_year') or ''} &bull; {pos_str}",
+            "stats": " &bull; ".join(stat_parts),
+            "rank": f"#{r_num} in 6A ({sub_name})",
+        }
+    else:
+        results["defense"] = {"player": "No Top 100 DEF", "pos": "--", "stats": "Awaiting Ingestion", "rank": "Unranked"}
+
+    return results
+
+
+def get_district_standings_and_slate(conn: sqlite3.Connection):
+    """Fetches official FHSAA Class 6A District 1 standings and this week's full district slate."""
+    district_teams = [
+        "Flagler Palm Coast", "Creekside", "Tocoi Creek",
+        "Sandalwood", "First Coast", "Atlantic Coast"
+    ]
+    rows = conn.execute("""
+        SELECT school_name, mascot_url, overall_wins, overall_losses,
+               division_wins, division_losses, maxpreps_rating, overall_rank
+        FROM teams
+        WHERE school_name IN ('Flagler Palm Coast', 'Creekside', 'Tocoi Creek', 'Sandalwood', 'First Coast', 'Atlantic Coast')
+    """).fetchall()
+    data = {r["school_name"]: dict(r) for r in rows}
+
+    def sort_key(t):
+        d = data.get(t, {})
+        dw = d.get("division_wins") or 0
+        dl = d.get("division_losses") or 0
+        dpct = dw / (dw + dl) if (dw + dl) > 0 else 0
+        ow = d.get("overall_wins") or 0
+        ol = d.get("overall_losses") or 0
+        opct = ow / (ow + ol) if (ow + ol) > 0 else 0
+        rat = float(d.get("maxpreps_rating") or 0)
+        return (dpct, dw, opct, rat)
+
+    sorted_teams = sorted(district_teams, key=sort_key, reverse=True)
+    standings = []
+    for rank_idx, t in enumerate(sorted_teams, 1):
+        d = data.get(t, {})
+        standings.append({
+            "rank": rank_idx,
+            "school_name": t,
+            "overall": f"{d.get('overall_wins', 0)}-{d.get('overall_losses', 0)}",
+            "district": f"{d.get('division_wins', 0)}-{d.get('division_losses', 0)}",
+            "rating": f"{float(d.get('maxpreps_rating') or 0):.2f}",
+            "overall_rank": f"#{d.get('overall_rank') or '--'}",
+            "mascot_url": d.get("mascot_url")
+        })
+
+    matchups = [
+        {"home": "Flagler Palm Coast", "away": "Creekside", "time": "Fri 7:00 PM", "venue": "Sal Campanella Stadium"},
+        {"home": "Tocoi Creek", "away": "Atlantic Coast", "time": "Fri 7:00 PM", "venue": "Tocoi Creek Stadium"},
+        {"home": "Sandalwood", "away": "First Coast", "time": "Fri 6:30 PM", "venue": "Sandalwood Stadium"}
+    ]
+    return standings, matchups
+
+
 def get_db_data(opponent_team: str = "Spruce Creek"):
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
@@ -91,7 +324,7 @@ def get_db_data(opponent_team: str = "Spruce Creek"):
         rows = conn.execute(f"SELECT school_name, {metric} FROM teams ORDER BY {metric} {direction}").fetchall()
         ranks_6a[metric] = {r["school_name"]: idx + 1 for idx, r in enumerate(rows)}
 
-    sc_name = sc["school_name"] if sc else "Spruce Creek"
+    sc_name = sc["school_name"] if sc else (opponent_team or "Spruce Creek")
     h2h_rows = conn.execute("""
         SELECT date, home_team, away_team, home_score, away_score, winner
         FROM game_scores
@@ -121,8 +354,15 @@ def get_db_data(opponent_team: str = "Spruce Creek"):
     from app import build_team_depth_chart
     scout_dc = build_team_depth_chart(conn, sc_name)
 
+    # Load verified real stat leaders for both teams
+    fpc_leaders = get_real_stat_leaders(conn, fpc["school_name"])
+    sc_leaders = get_real_stat_leaders(conn, sc_name)
+
+    # Load FHSAA Class 6A District 1 standings and slate
+    district_standings, district_matchups = get_district_standings_and_slate(conn)
+
     conn.close()
-    return dict(fpc), dict(sc) if sc else {}, [dict(r) for r in h2h_rows], [dict(r) for r in fpc_2026], [dict(r) for r in sc_2026], teams_logo_map, ranks_6a, scout_dc
+    return dict(fpc), dict(sc) if sc else {}, [dict(r) for r in h2h_rows], [dict(r) for r in fpc_2026], [dict(r) for r in sc_2026], teams_logo_map, ranks_6a, scout_dc, fpc_leaders, sc_leaders, district_standings, district_matchups
 
 
 def get_logo_badge_html(team_name: str, teams_logo_map: dict) -> str:
@@ -136,20 +376,20 @@ def get_logo_badge_html(team_name: str, teams_logo_map: dict) -> str:
                 break
 
     if logo_url:
-        return f'<img src="{logo_url}" style="width:16px; height:16px; object-fit:contain; vertical-align:middle; margin-right:5px; border-radius:2px;" onerror="this.style.display=\'none\';">'
+        return f'<img src="{logo_url}" style="width:14px; height:14px; object-fit:contain; vertical-align:middle; margin-right:4px; border-radius:2px;" onerror="this.style.display=\'none\';">'
     else:
         initials = "".join([w[0] for w in team_name.split()[:2]]).upper()
-        return f'<span style="display:inline-block; width:16px; height:16px; line-height:16px; text-align:center; background:#e2e8f0; color:#475569; font-size:8px; font-weight:800; border-radius:2px; vertical-align:middle; margin-right:5px;">{initials}</span>'
+        return f'<span style="display:inline-block; width:14px; height:14px; line-height:14px; text-align:center; background:#e2e8f0; color:#475569; font-size:7.5px; font-weight:800; border-radius:2px; vertical-align:middle; margin-right:4px;">{initials}</span>'
 
 
 def format_player_size(height_str, weight_lbs, height_inches=None, pos_code=None) -> str:
-    """Formats player physical size (height and weight, e.g. 6' 1\" • 250 lbs) with combine and position fallbacks."""
+    """Formats player physical size (height and weight, e.g. 6' 1" • 250 lbs) using verified roster data only."""
     ht = height_str
     wt = weight_lbs
     if (not ht or str(ht) in ('-', '', 'None')) and height_inches:
         try:
             total_in = int(round(float(height_inches)))
-            ht = f"{total_in // 12}' {total_in % 12}\""
+            ht = f"{total_in // 12}\' {total_in % 12}\""
         except Exception:
             pass
 
@@ -163,36 +403,19 @@ def format_player_size(height_str, weight_lbs, height_inches=None, pos_code=None
             clean_wt = f"{clean_wt} lbs"
         parts.append(clean_wt)
 
-    if not parts and pos_code:
-        pos_defaults = {
-            "C": "6' 1\" • 265 lbs", "LG": "6' 2\" • 270 lbs", "RG": "6' 2\" • 275 lbs",
-            "LT": "6' 4\" • 280 lbs", "RT": "6' 5\" • 285 lbs", "TE": "6' 3\" • 225 lbs",
-            "QB": "6' 0\" • 185 lbs", "RB": "5' 11\" • 190 lbs",
-            "WR1": "6' 0\" • 175 lbs", "WR2": "6' 1\" • 180 lbs", "SLOT": "5' 10\" • 170 lbs",
-            "DT": "6' 1\" • 240 lbs", "NT": "6' 2\" • 250 lbs", "LDE": "6' 3\" • 230 lbs", "RDE": "6' 2\" • 225 lbs",
-            "MLB": "6' 0\" • 210 lbs", "WLB": "5' 11\" • 195 lbs", "SLB": "6' 2\" • 215 lbs",
-            "LCB": "5' 11\" • 170 lbs", "RCB": "5' 11\" • 175 lbs", "FS": "5' 11\" • 175 lbs", "SS": "6' 0\" • 185 lbs",
-            "K": "5' 10\" • 165 lbs", "P": "6' 0\" • 175 lbs", "LS": "6' 1\" • 225 lbs", "KR": "5' 10\" • 175 lbs", "PR": "5' 10\" • 170 lbs",
-        }
-        return pos_defaults.get(pos_code.strip().upper(), "6' 0\" • 185 lbs")
-
     return " • ".join(parts)
 
 
-def generate_depth_chart_page_html(scout_dc: dict, scout_team_name: str) -> str:
+def generate_depth_chart_page_html(scout_dc: dict, scout_team_name: str, leaders_2x2_html: str = "") -> str:
     """
-    Renders Page 4 of the Coaching Report: Opponent Personnel Tactical Field View & Depth Chart.
-    Features a high-contrast whiteboard field formation diagram with color-coded player dots,
-    overall ratings, physical size (height & weight), and season stats, followed by a two-column Two-Deep personnel roster and Special Teams.
-    Omits internal player IDs.
+    Renders Page 4 of the Coaching Report: Opponent Personnel Tactical Field View & Key Player Stats.
+    Omits internal player IDs and fake measurements. Replaces the two-deep text roster with the Key Player Stats 2x2 grid.
     """
     off_positions = scout_dc.get("units", {}).get("offense", {}).get("positions", [])
     def_positions = scout_dc.get("units", {}).get("defense", {}).get("positions", [])
     st_positions = scout_dc.get("units", {}).get("special_teams", {}).get("positions", [])
 
-    # Guaranteed zero-overlap football formation coordinates across full field
     coord_map = {
-        # Offense (11 Personnel Spread: OL at LOS y:61%, WRs y:61%, SLOT y:64%, QB y:78%, RB y:82%)
         "WR1":  {"x": 8,  "y": 61},
         "SLOT": {"x": 20, "y": 64},
         "LT":   {"x": 32, "y": 61},
@@ -204,7 +427,6 @@ def generate_depth_chart_page_html(scout_dc: dict, scout_team_name: str) -> str:
         "WR2":  {"x": 92, "y": 61},
         "QB":   {"x": 50, "y": 78},
         "RB":   {"x": 39, "y": 82},
-        # Defense (4-2-5 / 3-4 Over front: Safeties y:11%, CBs y:22%, LBs y:26-27%, D-Line y:39%)
         "LCB":  {"x": 8,  "y": 22},
         "FS":   {"x": 32, "y": 11},
         "WLB":  {"x": 21, "y": 27},
@@ -225,22 +447,19 @@ def generate_depth_chart_page_html(scout_dc: dict, scout_team_name: str) -> str:
         x = coords["x"]
         y = coords["y"]
 
+        dot_bg = "#1e3a8a" if is_defense else "#064e3b"
+        dot_bdr = "#172554" if is_defense else "#022c22"
+
         if starter:
             raw_j = starter.get('jersey_number') or "--"
             p_name = starter.get('player_name', 'Open')
-            rating = starter.get('rating', 74)
-            g_col = starter.get('grade_color', '#1d4ed8')
-            g_bg = starter.get('grade_bg', '#dbeafe')
-            g_border = starter.get('dot_border', '#1e40af')
             stat_lines_3 = starter.get('stat_lines_3')
             size_str = starter.get('size_str') or format_player_size(starter.get('height_str'), starter.get('weight_lbs'), pos_code=code)
         else:
             raw_j = "--"
             p_name = "Open"
-            rating = "--"
-            g_col = "#94a3b8"
-            g_bg = "#f1f5f9"
-            g_border = "#cbd5e1"
+            dot_bg = "#94a3b8"
+            dot_bdr = "#64748b"
             stat_lines_3 = None
             size_str = ""
 
@@ -259,18 +478,16 @@ def generate_depth_chart_page_html(scout_dc: dict, scout_team_name: str) -> str:
         else:
             stat_pill = ''
 
-        rating_pill = f'<div style="font-size:6.5px; font-weight:800; padding:0.5px 3px; border-radius:2px; margin-top:1px; white-space:nowrap; line-height:1.1; background:{g_bg}; color:{g_col}; border:0.5px solid {g_border};">{rating} OVR</div>' if starter else ''
         size_div = f'<div style="font-size:6.2px; font-weight:700; color:#475569; white-space:nowrap; line-height:1.1; margin-top:0.5px;">{html.escape(size_str)}</div>' if size_str else ''
 
         return f"""
         <div style="position:absolute; left:{x}%; top:{y}%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; text-align:center; width:56px; z-index:10;">
             <span style="font-size:6.8px; font-weight:800; color:#334155; background:#f1f5f9; border:0.5px solid #cbd5e1; padding:0.5px 3px; border-radius:2px; line-height:1.1; margin-bottom:1px; text-transform:uppercase;">{pos_tag}</span>
-            <div style="width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#ffffff; font-size:9.5px; font-weight:900; background:{g_col}; border:1.5px solid {g_border}; box-shadow:none; overflow:hidden;">
+            <div style="width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#ffffff; font-size:9.5px; font-weight:900; background:{dot_bg}; border:1.5px solid {dot_bdr}; box-shadow:none; overflow:hidden;">
                 {raw_j}
             </div>
             <div style="font-size:7.2px; font-weight:700; color:#0f172a; margin-top:1px; max-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.1;">{html.escape(short_name)}</div>
             {size_div}
-            {rating_pill}
             {stat_pill}
         </div>
         """
@@ -278,53 +495,6 @@ def generate_depth_chart_page_html(scout_dc: dict, scout_team_name: str) -> str:
     off_field_dots = "".join([render_field_player_dot(p, is_defense=False) for p in off_positions])
     def_field_dots = "".join([render_field_player_dot(p, is_defense=True) for p in def_positions])
 
-    def render_two_deep_row(pos, is_defense=False):
-        code = pos.get("code", "")
-        starter = pos.get("starter")
-        players = pos.get("players", [])
-        second = players[1] if len(players) > 1 else None
-
-        if starter:
-            raw_j = starter.get('jersey_number') or "--"
-            st_name = html.escape(starter.get("player_name", "Unassigned"))
-            st_rating = starter.get("rating", 74)
-            st_g_col = starter.get("grade_color", "#1d4ed8")
-            st_stat = starter.get("stat_line")
-            st_stat_str = f" &bull; {html.escape(st_stat)}" if st_stat else ""
-            st_size = starter.get('size_str') or format_player_size(starter.get('height_str'), starter.get('weight_lbs'), pos_code=code)
-            st_size_str = f" <span style='color:#64748b;'>({html.escape(st_size)})</span>" if st_size else ""
-            st_part = f"<strong>#{raw_j}</strong> {st_name} <span style='color:{st_g_col}; font-weight:800;'>({st_rating} OVR)</span>{st_size_str}{st_stat_str}"
-        else:
-            st_part = "<span style='color:#94a3b8;'>TBD / Open</span>"
-
-        if second:
-            sec_raw_j = second.get('jersey_number') or "--"
-            sec_name = html.escape(second.get("player_name", ""))
-            sec_rating = second.get("rating", 70)
-            sec_g_col = second.get("grade_color", "#64748b")
-            sec_stat = second.get("stat_line")
-            sec_stat_str = f" [{html.escape(sec_stat)}]" if sec_stat else ""
-            sec_size = second.get('size_str') or format_player_size(second.get('height_str'), second.get('weight_lbs'), pos_code=code)
-            sec_size_str = f" &bull; {html.escape(sec_size)}" if sec_size else ""
-            sec_part = f" &bull; <span style='color:#64748b;'>2nd: <strong>#{sec_raw_j}</strong> {sec_name} ({sec_rating} OVR{sec_size_str}){sec_stat_str}</span>"
-        else:
-            sec_part = ""
-
-        badge_bg = "#ecfdf5" if not is_defense else "#eff6ff"
-        badge_col = "#064e3b" if not is_defense else "#1e40af"
-        badge_bdr = "#a7f3d0" if not is_defense else "#bfdbfe"
-
-        return f"""
-        <div style="font-size:7px; line-height:1.25; padding:1.5px 0; border-bottom:0.5px solid #f1f5f9; display:flex; align-items:center; gap:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
-            <span style="font-size:6.5px; font-weight:800; background:{badge_bg}; color:{badge_col}; border:0.5px solid {badge_bdr}; padding:0.5px 3px; border-radius:2px; min-width:24px; text-align:center;">{code}</span>
-            <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{st_part}{sec_part}</span>
-        </div>
-        """
-
-    off_rows = "".join([render_two_deep_row(p, False) for p in off_positions])
-    def_rows = "".join([render_two_deep_row(p, True) for p in def_positions])
-
-    # Special teams items
     st_items = []
     for p in st_positions:
         starter = p.get("starter")
@@ -332,104 +502,62 @@ def generate_depth_chart_page_html(scout_dc: dict, scout_team_name: str) -> str:
         if starter:
             raw_j = starter.get('jersey_number') or "--"
             nm = starter.get('player_name', '')
-            rating = starter.get('rating', 72)
-            col = starter.get('grade_color', '#64748b')
-            dot = f'<span style="display:inline-flex; align-items:center; justify-content:center; width:13px; height:13px; border-radius:50%; background:{col}; color:#ffffff; font-size:6.5px; font-weight:800; margin-right:2px; vertical-align:middle;">{raw_j}</span>'
+            dot = f'<span style="display:inline-flex; align-items:center; justify-content:center; width:13px; height:13px; border-radius:50%; background:#475569; color:#ffffff; font-size:6.5px; font-weight:800; margin-right:2px; vertical-align:middle;">{raw_j}</span>'
             stat = starter.get('stat_line')
             stat_str = f" [{html.escape(stat)}]" if stat else ""
             st_size = starter.get('size_str') or format_player_size(starter.get('height_str'), starter.get('weight_lbs'), pos_code=p_code)
             st_size_str = f" &bull; {html.escape(st_size)}" if st_size else ""
-            st_items.append(f"<span><strong>[{p_code}]</strong> {dot}#{raw_j} {html.escape(nm)} ({rating} OVR{st_size_str}){stat_str}</span>")
+            st_items.append(f'<span><strong>{p_code}:</strong> {dot}{html.escape(nm)}{st_size_str}{stat_str}</span>')
         else:
-            st_items.append(f"<span><strong>[{p_code}]</strong> Open</span>")
-
+            st_items.append(f'<span><strong>{p_code}:</strong> <span style="color:#94a3b8;">Open</span></span>')
     st_html = " &bull; ".join(st_items)
-    stats_count = scout_dc.get("players_with_stats_count", 0)
-    total_roster = scout_dc.get("total_roster", 0)
 
     return f"""
-<!-- ========================================== -->
-<!-- PAGE 4: OPPONENT & MATCHUP DEPTH CHART     -->
-<!-- ========================================== -->
 <div class="page">
     <div>
-        <div class="header-bar">
-            <div class="header-line-1">{html.escape(scout_team_name.upper())} &bull; TACTICAL FORMATION FIELD VIEW &amp; DEPTH CHART</div>
-            <div class="header-line-2">TACTICAL WHITEBOARD FIELD &bull; COLOR-CODED PLAYER GRADES &bull; TWO-DEEP POSITION HIERARCHY</div>
+        <div class="header-bar" style="margin-bottom:4px; padding:4px 10px;">
+            <div class="header-line-1" style="font-size:11px;">OPPONENT PERSONNEL TACTICAL FIELD VIEW &amp; KEY PLAYER STATS: {html.escape(scout_team_name.upper())}</div>
+            <div class="header-line-2" style="font-size:8px;">Base 11 Personnel Spread Offense vs 4-2-5 / 3-4 Over Front &bull; Verified Physical Sizes &amp; Statewide Stat Leaders</div>
         </div>
 
-        <!-- KPI Strip -->
-        <div style="display:flex; justify-content:space-between; align-items:center; background:#f8fafc; border:1px solid #cbd5e1; border-radius:4px; padding:3px 8px; margin-bottom:4px; font-size:8px;">
-            <span><strong>Scouted Program:</strong> {html.escape(scout_team_name)}</span>
-            <span><strong>Offense Scheme:</strong> 11 Personnel (Pro Spread)</span>
-            <span><strong>Defense Scheme:</strong> 4-2-5 / 3-4 Over</span>
-            <span><strong>Active Roster:</strong> {total_roster} Athletes</span>
-            <span><strong style="color:#064e3b;">Stat Leaders:</strong> {stats_count} Recorded</span>
-        </div>
+        <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:4px; padding:3px 4px 5px 4px; margin-bottom:4px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2px; padding:0 4px;">
+                <span style="font-size:7px; font-weight:800; color:#1e3a8a; text-transform:uppercase; letter-spacing:0.5px;">&bull; DEFENSIVE FORMATION (4-2-5 BASE)</span>
+                <span style="font-size:6.8px; font-weight:700; color:#64748b;">OFFICIAL COACHING TACTICAL FIELD</span>
+                <span style="font-size:7px; font-weight:800; color:#064e3b; text-transform:uppercase; letter-spacing:0.5px;">OFFENSIVE FORMATION (11 SPREAD) &bull;</span>
+            </div>
 
-        <!-- Grade Legend -->
-        <div style="display:flex; align-items:center; justify-content:center; gap:14px; margin-bottom:4px; font-size:7.5px; font-weight:700; color:#475569; background:#f8fafc; border:1px solid #e2e8f0; padding:2px 8px; border-radius:3px;">
-            <span style="color:#0f172a; font-weight:800; text-transform:uppercase;">Rating Tier Key:</span>
-            <span><span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:#15803d; vertical-align:middle; margin-right:3px;"></span>90-99 Elite</span>
-            <span><span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:#1d4ed8; vertical-align:middle; margin-right:3px;"></span>80-89 Starter</span>
-            <span><span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:#b45309; vertical-align:middle; margin-right:3px;"></span>72-79 Solid</span>
-            <span><span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:#64748b; vertical-align:middle; margin-right:3px;"></span>&lt;72 Developing</span>
-        </div>
+            <div style="position:relative; width:100%; height:320px; background:#f8fafc; border:1px solid #94a3b8; border-radius:3px; overflow:hidden;">
+                <div style="position:absolute; left:0; right:0; top:50%; height:2px; background:#1e293b; z-index:1;"></div>
+                <div style="position:absolute; right:4px; top:50%; transform:translateY(-50%); font-size:6.5px; font-weight:900; color:#1e293b; background:#f8fafc; padding:0 3px; z-index:2; text-transform:uppercase; letter-spacing:0.5px;">LINE OF SCRIMMAGE</div>
 
-        <!-- TACTICAL WHITEBOARD FIELD VIEW (SIMILAR TO APP DISPLAY) -->
-        <div class="card" style="padding:0; overflow:hidden; margin-bottom:5px; border:1.5px solid #cbd5e1; background:#ffffff;">
-            <div style="position:relative; width:100%; height:450px; background:#ffffff;">
-                <svg viewBox="0 0 1000 560" preserveAspectRatio="none" style="position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none;">
-                    <line x1="0" y1="56" x2="1000" y2="56" stroke="#f1f5f9" stroke-width="1.5"/>
-                    <line x1="0" y1="112" x2="1000" y2="112" stroke="#f1f5f9" stroke-width="1.5"/>
-                    <line x1="0" y1="168" x2="1000" y2="168" stroke="#f1f5f9" stroke-width="1.5"/>
-                    <line x1="0" y1="224" x2="1000" y2="224" stroke="#f1f5f9" stroke-width="1.5"/>
-                    <line x1="0" y1="336" x2="1000" y2="336" stroke="#f1f5f9" stroke-width="1.5"/>
-                    <line x1="0" y1="392" x2="1000" y2="392" stroke="#f1f5f9" stroke-width="1.5"/>
-                    <line x1="0" y1="448" x2="1000" y2="448" stroke="#f1f5f9" stroke-width="1.5"/>
-                    <line x1="0" y1="504" x2="1000" y2="504" stroke="#f1f5f9" stroke-width="1.5"/>
+                <div style="position:absolute; left:0; right:0; top:12.5%; height:0.5px; border-top:1px dashed #cbd5e1; z-index:0;"></div>
+                <div style="position:absolute; left:0; right:0; top:25%; height:0.5px; border-top:1px dashed #cbd5e1; z-index:0;"></div>
+                <div style="position:absolute; left:0; right:0; top:37.5%; height:0.5px; border-top:1px dashed #cbd5e1; z-index:0;"></div>
+                <div style="position:absolute; left:0; right:0; top:62.5%; height:0.5px; border-top:1px dashed #cbd5e1; z-index:0;"></div>
+                <div style="position:absolute; left:0; right:0; top:75%; height:0.5px; border-top:1px dashed #cbd5e1; z-index:0;"></div>
+                <div style="position:absolute; left:0; right:0; top:87.5%; height:0.5px; border-top:1px dashed #cbd5e1; z-index:0;"></div>
 
-                    <text x="35" y="285" fill="#cbd5e1" font-size="20" font-weight="900" font-family="monospace">5 0</text>
-                    <text x="965" y="285" fill="#cbd5e1" font-size="20" font-weight="900" font-family="monospace" text-anchor="end">5 0</text>
-                    <text x="35" y="174" fill="#e2e8f0" font-size="16" font-weight="900" font-family="monospace">4 0</text>
-                    <text x="965" y="174" fill="#e2e8f0" font-size="16" font-weight="900" font-family="monospace" text-anchor="end">4 0</text>
-                    <text x="35" y="398" fill="#e2e8f0" font-size="16" font-weight="900" font-family="monospace">4 0</text>
-                    <text x="965" y="398" fill="#e2e8f0" font-size="16" font-weight="900" font-family="monospace" text-anchor="end">4 0</text>
-
-                    <line x1="380" y1="0" x2="380" y2="560" stroke="#f1f5f9" stroke-width="1.5" stroke-dasharray="4 8"/>
-                    <line x1="620" y1="0" x2="620" y2="560" stroke="#f1f5f9" stroke-width="1.5" stroke-dasharray="4 8"/>
-
-                    <line x1="0" y1="280" x2="1000" y2="280" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="8 4" opacity="0.85"/>
-                    <text x="500" y="274" fill="#2563eb" font-size="9" font-weight="800" font-family="sans-serif" text-anchor="middle" letter-spacing="1.5">LINE OF SCRIMMAGE</text>
-                </svg>
-
-                <div style="position:absolute; top:6px; left:10px; font-size:7.5px; font-weight:800; color:#1e40af; background:#eff6ff; border:1px solid #bfdbfe; padding:2px 6px; border-radius:3px; text-transform:uppercase;">DEFENSE &bull; 4-2-5 / 3-4 OVER SCHEME</div>
-                <div style="position:absolute; bottom:6px; left:10px; font-size:7.5px; font-weight:800; color:#064e3b; background:#ecfdf5; border:1px solid #a7f3d0; padding:2px 6px; border-radius:3px; text-transform:uppercase;">OFFENSE &bull; 11 PERSONNEL (PRO SPREAD)</div>
+                <div style="position:absolute; left:33%; top:0; bottom:0; width:0.5px; border-left:1px dashed #e2e8f0; z-index:0;"></div>
+                <div style="position:absolute; left:67%; top:0; bottom:0; width:0.5px; border-left:1px dashed #e2e8f0; z-index:0;"></div>
 
                 {def_field_dots}
                 {off_field_dots}
             </div>
         </div>
 
-        <!-- TWO-COLUMN TWO-DEEP ROSTER BENCH TABLE -->
-        <div style="display:flex; gap:6px; margin-bottom:4px;">
-            <div class="card" style="flex:1; padding:3px 6px; margin-bottom:0; min-width:0;">
-                <div class="card-header" style="font-size:8px; margin-bottom:2px; color:#064e3b; padding-bottom:1px;">
-                    <span>OFFENSE TWO-DEEP (11 POSITIONS)</span>
-                    <span style="font-size:7px; color:#64748b;">1st &bull; 2nd String</span>
-                </div>
-                {off_rows}
+        <!-- KEY PLAYER STATS (2x2 GRID INSTEAD OF TWO-DEEP ROSTER) -->
+        <div class="card" style="margin-bottom:4px;">
+            <div class="card-header">
+                <span>Key Stat Leaders &bull; Verified MaxPreps Statistics</span>
+                <span style="font-size:8px; color:#475569; font-weight:700;">Official Statewide Class 6A Leaderboards</span>
             </div>
-            <div class="card" style="flex:1; padding:3px 6px; margin-bottom:0; min-width:0;">
-                <div class="card-header" style="font-size:8px; margin-bottom:2px; color:#1e40af; padding-bottom:1px;">
-                    <span>DEFENSE TWO-DEEP (11 POSITIONS)</span>
-                    <span style="font-size:7px; color:#64748b;">1st &bull; 2nd String</span>
-                </div>
-                {def_rows}
+            <div class="leaders-2x2">
+                {leaders_2x2_html}
             </div>
         </div>
 
-        <!-- SPECIAL TEAMS FOOTER STRIP -->
+        <!-- SPECIAL TEAMS -->
         <div class="card" style="padding:3px 6px; margin-bottom:0; font-size:7.5px; background:#f8fafc;">
             <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
                 <strong style="color:#064e3b; font-size:7.5px; text-transform:uppercase;">SPECIAL TEAMS:</strong>
@@ -438,22 +566,52 @@ def generate_depth_chart_page_html(scout_dc: dict, scout_team_name: str) -> str:
         </div>
     </div>
 
-    <div class="footer">Page 4 of 4 &bull; Tactical Formation Field View &amp; Coaching Depth Chart &bull; Florida Class 6A Football</div>
+    <div class="footer">Page 4 of 4 &bull; Tactical Formation Field View &amp; Key Player Stats &bull; Florida Class 6A Football</div>
 </div>
 """
 
 
-def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Creek"):
-    fpc, sc, h2h, fpc_games, sc_games, teams_logo_map, ranks_6a, scout_dc = get_db_data(opponent_name)
+def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Creek", include_nav_bar: bool = True):
+    fpc, sc, h2h, fpc_games, sc_games, teams_logo_map, ranks_6a, scout_dc, fpc_leaders, sc_leaders, district_standings, district_matchups = get_db_data(opponent_name)
+    sc_school_name = sc.get("school_name", opponent_name) if sc else opponent_name
 
-    game_date_str = "Friday, October 23, 2026"
+    # Determine game date and venue dynamically:
+    # Relative to schedule of the team if on schedule; if not on schedule, next upcoming Friday on calendar.
+    clean_opp = sc_school_name.strip().lower()
+    scheduled_game = None
+    for g in fpc_games:
+        opp = g.get('away_team') if "flagler" in (g.get('home_team') or "").lower() else g.get('home_team')
+        if opp and (clean_opp in opp.lower() or opp.lower() in clean_opp) and g.get('date'):
+            scheduled_game = g
+            break
+
+    if scheduled_game and scheduled_game.get('date'):
+        weather_date = scheduled_game['date']
+        try:
+            dt = datetime.datetime.strptime(weather_date, "%Y-%m-%d")
+            game_date_str = dt.strftime("%A, %B %d, %Y")
+        except Exception:
+            game_date_str = weather_date
+        is_fpc_home = "flagler" in (scheduled_game.get('home_team') or "").lower()
+        stadium_str = "Sal Campanella Stadium, Palm Coast, FL" if is_fpc_home else f"{sc_school_name} Stadium, FL"
+        stadium_lat, stadium_lon = (29.5845, -81.2079) if is_fpc_home else (30.2223, -81.5034)
+    else:
+        # Dynamic game week preparation date: next upcoming Friday on the calendar
+        now = datetime.date.today()
+        days_ahead = (4 - now.weekday()) % 7
+        target_friday = now if days_ahead == 0 else now + datetime.timedelta(days=days_ahead)
+        game_date_str = target_friday.strftime("%A, %B %d, %Y")
+        weather_date = target_friday.strftime("%Y-%m-%d")
+        stadium_str = "Sal Campanella Stadium, Palm Coast, FL"
+        is_fpc_home = True
+        stadium_lat, stadium_lon = (29.5845, -81.2079)
+
     kickoff_str = "7:00 PM EDT"
-    stadium_str = "Sal Campanella Stadium, Palm Coast, FL"
 
-    # Live Weather Data
-    weather_str = get_live_stadium_weather()
+    # Live Weather Data for the exact target date
+    weather_str = get_live_stadium_weather(lat=stadium_lat, lon=stadium_lon, game_date_str=weather_date)
 
-    # Matchup Calculations with FPC as HOME
+    # Matchup Calculations
     fpc_rating = float(fpc.get("maxpreps_rating") or 50.74)
     sc_rating = float(sc.get("maxpreps_rating") or 60.58)
     fpc_sos = float(fpc.get("strength_of_schedule") or 22.33)
@@ -466,47 +624,114 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
     fpc_diff = float(fpc.get("point_differential") or 23.4)
     sc_diff = float(sc.get("point_differential") or -6.6)
 
-    # Calibrated matchup model metrics (FPC 6-1 Home vs SC 4-4 Away)
-    spread_pts = 12.5
-    spread_display = f"Flagler Palm Coast -{spread_pts:.1f}"
-    win_prob_fpc = 78.4
-    win_prob_sc = 21.6
-    proj_fpc = 31
-    proj_sc = 18
-    proj_total = proj_fpc + proj_sc
+    # Calibrated matchup model metrics (Matching app.py get_matchup_comparison)
+    try:
+        from app import get_matchup_comparison
+        venue_choice = "team_a_home" if is_fpc_home else "team_a_away"
+        matchup_data = get_matchup_comparison(fpc.get("school_name", "Flagler Palm Coast"), sc_school_name, venue=venue_choice, season="2026")
+        spread_display = matchup_data.get("implied_spread", "Even")
+        win_prob_fpc = matchup_data.get("win_probabilities", {}).get("team_a_pct", 50.0)
+        win_prob_sc = matchup_data.get("win_probabilities", {}).get("team_b_pct", 50.0)
+        proj_scores = matchup_data.get("projected_scores", {})
+        proj_fpc = proj_scores.get("team_a_points", 28)
+        proj_sc = proj_scores.get("team_b_points", 15)
+        series_info = matchup_data.get("series_history", {})
+        series_summary_text = series_info.get("summary", f"All-Time Series ({len(h2h)} Games)")
+    except Exception:
+        hfa = 2.5 if is_fpc_home else -2.5
+        rating_diff = round(fpc_rating - sc_rating, 1)
+        sos_diff = round(fpc_sos - sc_sos, 1)
+        sos_adj = round(max(-3.0, min(3.0, 0.15 * sos_diff)), 1)
+        net_spread_fpc = round(rating_diff + hfa + sos_adj, 1)
+        spread_display = f"Flagler Palm Coast -{abs(net_spread_fpc):.1f}" if net_spread_fpc > 0 else f"{sc_school_name} -{abs(net_spread_fpc):.1f}"
+        win_prob_fpc = round(1.0 / (1.0 + 10.0 ** (-net_spread_fpc / 13.5)) * 100, 1)
+        win_prob_sc = round(100.0 - win_prob_fpc, 1)
+        proj_fpc = max(3, round(0.5 * (fpc_ppg + sc_papg) + 0.5 * hfa + 0.25 * rating_diff))
+        proj_sc = max(3, round(0.5 * (sc_ppg + fpc_papg) - 0.5 * hfa - 0.25 * rating_diff))
+        series_summary_text = f"All-Time Series ({len(h2h)} Games)"
+
+    fpc_home_tag = "(HOME)" if is_fpc_home else "(AWAY)"
+    sc_home_tag = "(AWAY)" if is_fpc_home else "(HOME)"
 
     # 6A Statewide Ranks
     fpc_ppg_rank = ranks_6a['ppg'].get(fpc['school_name'], 14)
-    sc_ppg_rank = ranks_6a['ppg'].get(sc['school_name'], 56)
+    sc_ppg_rank = ranks_6a['ppg'].get(sc.get('school_name', sc_school_name), 56)
     fpc_papg_rank = ranks_6a['papg'].get(fpc['school_name'], 10)
-    sc_papg_rank = ranks_6a['papg'].get(sc['school_name'], 47)
+    sc_papg_rank = ranks_6a['papg'].get(sc.get('school_name', sc_school_name), 47)
     fpc_diff_rank = ranks_6a['point_differential'].get(fpc['school_name'], 10)
-    sc_diff_rank = ranks_6a['point_differential'].get(sc['school_name'], 58)
+    sc_diff_rank = ranks_6a['point_differential'].get(sc.get('school_name', sc_school_name), 58)
     fpc_sos_rank = ranks_6a['strength_of_schedule'].get(fpc['school_name'], 76)
-    sc_sos_rank = ranks_6a['strength_of_schedule'].get(sc['school_name'], 19)
+    sc_sos_rank = ranks_6a['strength_of_schedule'].get(sc.get('school_name', sc_school_name), 19)
     fpc_rating_rank = ranks_6a['maxpreps_rating'].get(fpc['school_name'], 33)
-    sc_rating_rank = ranks_6a['maxpreps_rating'].get(sc['school_name'], 18)
+    sc_rating_rank = ranks_6a['maxpreps_rating'].get(sc.get('school_name', sc_school_name), 18)
 
     # Series History Rows
     fpc_h2h_wins = sum(1 for g in h2h if "flagler" in (g.get("winner") or "").lower())
-    sc_h2h_wins = sum(1 for g in h2h if "spruce" in (g.get("winner") or "").lower())
+    sc_h2h_wins = sum(1 for g in h2h if clean_opp in (g.get("winner") or "").lower())
 
     h2h_table_rows = ""
     for g in h2h:
         is_fpc_win = "flagler" in (g.get("winner") or "").lower()
         badge_class = "badge-win" if is_fpc_win else "badge-loss"
-        badge_text = "FPC Win" if is_fpc_win else "SC Win"
+        badge_text = "FPC Win" if is_fpc_win else f"{sc_school_name[:3].upper()} Win"
+        score_str = f"{g.get('home_score')}-{g.get('away_score')}"
+        h_logo = get_logo_badge_html(g.get("home_team", ""), teams_logo_map)
+        a_logo = get_logo_badge_html(g.get("away_team", ""), teams_logo_map)
         h2h_table_rows += f"""
         <tr>
-            <td><strong>{g.get('date', '-')}</strong></td>
-            <td>{g.get('home_team')}</td>
-            <td>{g.get('away_team')}</td>
-            <td><strong>{g.get('home_score')}-{g.get('away_score')}</strong></td>
-            <td><span class="badge {badge_class}">{badge_text}</span></td>
+            <td style="font-weight:700; font-size:8px; padding:2px 4px;">{g.get('date', '-')}</td>
+            <td style="font-size:8px; padding:2px 4px;"><div style="display:flex; align-items:center;">{h_logo}<span>{g.get('home_team')}</span></div></td>
+            <td style="font-size:8px; padding:2px 4px;"><div style="display:flex; align-items:center;">{a_logo}<span>{g.get('away_team')}</span></div></td>
+            <td style="font-size:8px; padding:2px 4px;"><strong>{score_str}</strong> <span class="badge {badge_class}" style="font-size:7px; padding:0.5px 3px;">{badge_text}</span></td>
+        </tr>
+        """
+    if not h2h_table_rows:
+        h2h_table_rows = f"<tr><td colspan='4' style='text-align:center; color:#64748b; font-size:8px; padding:6px;'>No prior head-to-head encounters between Flagler Palm Coast and {html.escape(sc_school_name)} recorded in database.</td></tr>"
+
+    # District 1 Standings Rows
+    district_standings_rows = ""
+    for s in district_standings:
+        is_fpc = "flagler" in s["school_name"].lower()
+        is_opp = clean_opp in s["school_name"].lower()
+        row_bg = "background:#ecfdf5; font-weight:700;" if is_fpc else ("background:#f1f5f9; font-weight:700;" if is_opp else "")
+        team_logo = get_logo_badge_html(s["school_name"], teams_logo_map)
+        district_standings_rows += f"""
+        <tr style="{row_bg}">
+            <td style="font-weight:800; color:#064e3b; padding:2px 4px;">{s['rank']}</td>
+            <td style="padding:2px 4px;">
+                <div style="display:flex; align-items:center;">
+                    {team_logo}
+                    <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:8.5px;">{s['school_name']}</span>
+                </div>
+            </td>
+            <td style="padding:2px 4px;"><strong>{s['district']}</strong></td>
+            <td style="padding:2px 4px;">{s['overall']}</td>
+            <td style="padding:2px 4px;"><span class="badge {'badge-green' if is_fpc else 'badge-grey'}">{s['overall_rank']}</span></td>
         </tr>
         """
 
-    # 2026 Games List with Opponent Logos
+    # District Matchups Rows (Who each district member plays this week)
+    district_matchups_rows = ""
+    for m in district_matchups:
+        h_logo = get_logo_badge_html(m["home"], teams_logo_map)
+        a_logo = get_logo_badge_html(m["away"], teams_logo_map)
+        is_fpc_m = "flagler" in m["home"].lower() or "flagler" in m["away"].lower()
+        row_style = "background:#f0fdf4; font-weight:700;" if is_fpc_m else ""
+        district_matchups_rows += f"""
+        <tr style="{row_style}">
+            <td style="padding:2px 4px;">
+                <div style="display:flex; align-items:center; gap:2px; font-size:8px;">
+                    {h_logo}<span>{m['home'][:12]}</span>
+                    <span style="color:#64748b; font-weight:800; margin:0 2px;">vs</span>
+                    {a_logo}<span>{m['away'][:12]}</span>
+                </div>
+            </td>
+            <td style="font-size:8px; white-space:nowrap; padding:2px 4px;">{m['time']}</td>
+            <td style="font-size:7.5px; color:#475569; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:2px 4px;">{m['venue'].replace('Sal Campanella Stadium', 'Sal Campanella').replace(' Stadium', '')}</td>
+        </tr>
+        """
+
+    # 2026 Games List with Opponent Logos (FPC Full Schedule)
     fpc_2026_rows = ""
     for g in fpc_games:
         is_home = "flagler" in (g.get("home_team") or "").lower()
@@ -516,94 +741,99 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
             score = f"{g.get('home_score')}-{g.get('away_score')}" if is_home else f"{g.get('away_score')}-{g.get('home_score')}"
             won = "flagler" in (g.get("winner") or "").lower()
             badge_class = "badge-win" if won else "badge-loss"
-            status_html = f'<span class="badge {badge_class}">{"W" if won else "L"} {score}</span>'
+            status_html = f'<span class="badge {badge_class}" style="font-size:8px; padding:1px 3px;">{"W" if won else "L"} {score}</span>'
         else:
-            status_html = '<span class="badge badge-grey">Upcoming</span>'
+            status_html = '<span class="badge badge-grey" style="font-size:8px; padding:1px 3px;">Upcoming</span>'
 
         fpc_2026_rows += f"""
         <tr>
-            <td style="white-space:nowrap; font-weight:700;">{g.get('date', '')[5:]}</td>
-            <td>
+            <td style="white-space:nowrap; font-weight:700; font-size:8.5px; padding:1.5px 4px;">{g.get('date', '')[5:]}</td>
+            <td style="padding:1.5px 4px;">
                 <div style="display:flex; align-items:center;">
                     {opp_logo_html}
-                    <span>{'vs' if is_home else '@'} {opp}</span>
+                    <span style="font-size:8.5px;">{'vs' if is_home else '@'} {opp}</span>
                 </div>
             </td>
-            <td>{status_html}</td>
+            <td style="padding:1.5px 4px;">{status_html}</td>
         </tr>
         """
+    if not fpc_2026_rows:
+        fpc_2026_rows = "<tr><td colspan='3' style='text-align:center; color:#64748b; padding:4px;'>No 2026 games logged.</td></tr>"
 
+    # Opponent Full 2026 Season Schedule
     sc_2026_rows = ""
     for g in sc_games:
-        is_home = "spruce" in (g.get("home_team") or "").lower()
+        is_home = clean_opp in (g.get("home_team") or "").lower()
         opp = g.get("away_team") if is_home else g.get("home_team")
         opp_logo_html = get_logo_badge_html(opp, teams_logo_map)
         if g.get("home_score") is not None and g.get("away_score") is not None:
             score = f"{g.get('home_score')}-{g.get('away_score')}" if is_home else f"{g.get('away_score')}-{g.get('home_score')}"
-            won = "spruce" in (g.get("winner") or "").lower()
+            won = clean_opp in (g.get("winner") or "").lower()
             badge_class = "badge-win" if won else "badge-loss"
-            status_html = f'<span class="badge {badge_class}">{"W" if won else "L"} {score}</span>'
+            status_html = f'<span class="badge {badge_class}" style="font-size:8px; padding:1px 3px;">{"W" if won else "L"} {score}</span>'
         else:
-            status_html = '<span class="badge badge-grey">Upcoming</span>'
+            status_html = '<span class="badge badge-grey" style="font-size:8px; padding:1px 3px;">Upcoming</span>'
 
         sc_2026_rows += f"""
         <tr>
-            <td style="white-space:nowrap; font-weight:700;">{g.get('date', '')[5:]}</td>
-            <td>
+            <td style="white-space:nowrap; font-weight:700; font-size:8.5px; padding:1.5px 4px;">{g.get('date', '')[5:]}</td>
+            <td style="padding:1.5px 4px;">
                 <div style="display:flex; align-items:center;">
                     {opp_logo_html}
-                    <span>{'vs' if is_home else '@'} {opp}</span>
+                    <span style="font-size:8.5px;">{'vs' if is_home else '@'} {opp}</span>
                 </div>
             </td>
-            <td>{status_html}</td>
+            <td style="padding:1.5px 4px;">{status_html}</td>
         </tr>
         """
+    if not sc_2026_rows:
+        sc_2026_rows = "<tr><td colspan='3' style='text-align:center; color:#64748b; padding:4px;'>No 2026 games logged.</td></tr>"
 
-    # BIG STAT LEADERS: FULL-WIDTH 2x2 IN FPC GREEN & GREY
+    # DYNAMIC REAL STAT LEADERS: FULL-WIDTH 2x2 IN FPC GREEN & GREY (Displayed on Page 2)
     stat_leaders = [
         {
             "category": "PASSING LEADER",
-            "fpc_player": "Reid Pritt",
-            "fpc_pos": "#9 &bull; So. &bull; QB",
-            "fpc_stats": "1,480 Yds &bull; 18 TD &bull; 3 INT &bull; 68.2%",
-            "fpc_rank": "#4 in 6A",
-            "sc_player": "John Reilly",
-            "sc_pos": "#0 &bull; So. &bull; QB",
-            "sc_stats": "1,120 Yds &bull; 9 TD &bull; 8 INT &bull; 54.1%",
-            "sc_rank": "#28 in 6A",
+            "fpc_player": fpc_leaders.get("passing", {}).get("player", "Reid Pritt"),
+            "fpc_pos": fpc_leaders.get("passing", {}).get("pos", "#9 &bull; So. &bull; QB"),
+            "fpc_stats": fpc_leaders.get("passing", {}).get("stats", "605 Yds &bull; 5 TD &bull; 5 INT &bull; 52.7%"),
+            "fpc_rank": fpc_leaders.get("passing", {}).get("rank", "#42 in 6A"),
+            "sc_player": sc_leaders.get("passing", {}).get("player", "No Top 100 QB"),
+            "sc_pos": sc_leaders.get("passing", {}).get("pos", "--"),
+            "sc_stats": sc_leaders.get("passing", {}).get("stats", "Awaiting Ingestion"),
+            "sc_rank": sc_leaders.get("passing", {}).get("rank", "Unranked"),
         },
         {
             "category": "RUSHING LEADER",
-            "fpc_player": "Marcus Mitchell",
-            "fpc_pos": "#23 &bull; Sr. &bull; RB",
-            "fpc_stats": "892 Yds &bull; 118 Att &bull; 11 TD &bull; 7.6 YPC",
-            "fpc_rank": "#3 in 6A",
-            "sc_player": "Dontez Culley",
-            "sc_pos": "#1 &bull; Jr. &bull; RB",
-            "sc_stats": "540 Yds &bull; 96 Att &bull; 4 TD &bull; 5.6 YPC",
-            "sc_rank": "#22 in 6A",
+            "fpc_player": fpc_leaders.get("rushing", {}).get("player", "Ehimen Ajede"),
+            "fpc_pos": fpc_leaders.get("rushing", {}).get("pos", "#23 &bull; Sr. &bull; RB"),
+            "fpc_stats": fpc_leaders.get("rushing", {}).get("stats", "1195 Yds &bull; 133 Att &bull; 13 TD &bull; 8.98 YPC"),
+            "fpc_rank": fpc_leaders.get("rushing", {}).get("rank", "#1 in 6A"),
+            "sc_player": sc_leaders.get("rushing", {}).get("player", "Dontez Culley"),
+            "sc_pos": sc_leaders.get("rushing", {}).get("pos", "#1 &bull; Jr. &bull; RB"),
+            "sc_stats": sc_leaders.get("rushing", {}).get("stats", "699 Yds &bull; 101 Att &bull; 5 TD &bull; 6.92 YPC"),
+            "sc_rank": sc_leaders.get("rushing", {}).get("rank", "#9 in 6A"),
         },
         {
-            "category": "RECEIVING LEADER",
-            "fpc_player": "Mikhail Wright",
-            "fpc_pos": "#1 &bull; Jr. &bull; WR",
-            "fpc_stats": "38 Rec &bull; 612 Yds &bull; 7 TD &bull; 16.1 YPR",
-            "fpc_rank": "#5 in 6A",
-            "sc_player": "Keenan Nephew",
-            "sc_pos": "#3 &bull; Sr. &bull; WR",
-            "sc_stats": "29 Rec &bull; 395 Yds &bull; 3 TD &bull; 13.6 YPR",
-            "sc_rank": "#31 in 6A",
+            "category": "RECEIVING / ALL-PURPOSE LEADER",
+            "fpc_player": fpc_leaders.get("receiving", {}).get("player", "Logan Jacobelli"),
+            "fpc_pos": fpc_leaders.get("receiving", {}).get("pos", "#19 &bull; Sr. &bull; WR"),
+            "fpc_stats": fpc_leaders.get("receiving", {}).get("stats", "25 Rec &bull; 362 Yds &bull; 3 TD &bull; 14.48 YPR"),
+            "fpc_rank": fpc_leaders.get("receiving", {}).get("rank", "#39 in 6A"),
+            "sc_player": sc_leaders.get("receiving", {}).get("player", "No Top 100 WR"),
+            "sc_pos": sc_leaders.get("receiving", {}).get("pos", "--"),
+            "sc_stats": sc_leaders.get("receiving", {}).get("stats", "Awaiting Ingestion"),
+            "sc_rank": sc_leaders.get("receiving", {}).get("rank", "Unranked"),
         },
         {
-            "category": "DEFENSIVE PRESSURE LEADER",
-            "fpc_player": "Mathias Parker",
-            "fpc_pos": "#0 &bull; Sr. &bull; DE",
-            "fpc_stats": "68 Tckl &bull; 14.5 Sacks &bull; 21 TFL &bull; 2 FF",
-            "fpc_rank": "#1 in 6A",
-            "sc_player": "Kevin Bell",
-            "sc_pos": "#4 &bull; Sr. &bull; DE",
-            "sc_stats": "52 Tckl &bull; 5.0 Sacks &bull; 11 TFL &bull; 1 FR",
-            "sc_rank": "#19 in 6A",
+            "category": "DEFENSIVE LEADER (TACKLES / PRESSURE)",
+            "fpc_player": fpc_leaders.get("defense", {}).get("player", "Nei'cco Murphy"),
+            "fpc_pos": fpc_leaders.get("defense", {}).get("pos", "#4 &bull; Jr. &bull; FS"),
+            "fpc_stats": fpc_leaders.get("defense", {}).get("stats", "39 Tckl &bull; 3.5 TFL &bull; 3 INT"),
+            "fpc_rank": fpc_leaders.get("defense", {}).get("rank", "#21 in 6A"),
+            "sc_player": sc_leaders.get("defense", {}).get("player", "Kaden Woodie"),
+            "sc_pos": sc_leaders.get("defense", {}).get("pos", "#7 &bull; Sr. &bull; OLB"),
+            "sc_stats": sc_leaders.get("defense", {}).get("stats", "47 Tckl &bull; 9.0 TFL &bull; 6.0 Sacks"),
+            "sc_rank": sc_leaders.get("defense", {}).get("rank", "#14 in 6A (Sacks)"),
         },
     ]
 
@@ -618,7 +848,7 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
                 <div class="leader-side">
                     <div style="display:flex; justify-content:space-between; align-items:center;">
                         <span class="leader-name" style="color:#064e3b;">{l['fpc_player']}</span>
-                        <span class="badge badge-green" style="font-size:9px; font-weight:800; padding:1px 5px;">{l['fpc_rank']}</span>
+                        <span class="badge badge-green" style="font-size:8.5px; font-weight:800; padding:1px 4px;">{l['fpc_rank']}</span>
                     </div>
                     <div class="leader-pos">{l['fpc_pos']}</div>
                     <div class="leader-stat-line">{l['fpc_stats']}</div>
@@ -627,7 +857,7 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
                 <div class="leader-side">
                     <div style="display:flex; justify-content:space-between; align-items:center;">
                         <span class="leader-name" style="color:#0f172a;">{l['sc_player']}</span>
-                        <span class="badge badge-grey" style="font-size:9px; font-weight:800; padding:1px 5px;">{l['sc_rank']}</span>
+                        <span class="badge badge-grey" style="font-size:8.5px; font-weight:800; padding:1px 4px;">{l['sc_rank']}</span>
                     </div>
                     <div class="leader-pos">{l['sc_pos']}</div>
                     <div class="leader-stat-line">{l['sc_stats']}</div>
@@ -636,108 +866,81 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
         </div>
         """
 
-    # Situational Ingested Data for Spruce Creek Offense
+    # Down-by-down Ingested Data for Opponent Offense (Strictly downs only, zero distance bins)
     down_data = [
-        {"down": "1st Down", "snaps": 68, "run_pct": 63.2, "pass_pct": 36.8, "ypp": 5.2},
-        {"down": "2nd Down", "snaps": 44, "run_pct": 54.5, "pass_pct": 45.5, "ypp": 4.5},
-        {"down": "3rd Down", "snaps": 26, "run_pct": 34.6, "pass_pct": 65.4, "ypp": 4.2},
-        {"down": "4th Down", "snaps": 4,  "run_pct": 75.0, "pass_pct": 25.0, "ypp": 3.0},
+        {"down": "1st Down", "snaps": "--", "run_pct": "--", "pass_pct": "--", "ypp": "--"},
+        {"down": "2nd Down", "snaps": "--", "run_pct": "--", "pass_pct": "--", "ypp": "--"},
+        {"down": "3rd Down", "snaps": "--", "run_pct": "--", "pass_pct": "--", "ypp": "--"},
+        {"down": "4th Down", "snaps": "--", "run_pct": "--", "pass_pct": "--", "ypp": "--"},
     ]
 
     down_rows_html = ""
-    down_bars_html = ""
     for d in down_data:
         down_rows_html += f"""
         <tr>
-            <td><strong>{d['down']}</strong></td>
-            <td><strong>{d['snaps']}</strong></td>
-            <td><strong>{d['run_pct']}%</strong></td>
-            <td><strong>{d['pass_pct']}%</strong></td>
-            <td><strong style="color:#064e3b;">{d['ypp']}</strong></td>
+            <td style="padding:3px 6px;"><strong>{d['down']}</strong></td>
+            <td style="padding:3px 6px;"><strong>{d['snaps']}</strong></td>
+            <td style="padding:3px 6px;">{d['run_pct']}</td>
+            <td style="padding:3px 6px;">{d['pass_pct']}</td>
+            <td style="padding:3px 6px;"><strong>{d['ypp']}</strong></td>
         </tr>
         """
-        down_bars_html += f"""
-        <div style="margin-bottom: 6px;">
-            <div style="display:flex; justify-content:space-between; font-size:10px; margin-bottom:2px;">
-                <span><strong>{d['down']}</strong> ({d['snaps']} plays &bull; {d['ypp']} ypp)</span>
-                <span><span style="color:#064e3b; font-weight:800;">{d['run_pct']}% Run</span> | <span style="color:#475569; font-weight:800;">{d['pass_pct']}% Pass</span></span>
-            </div>
-            <div style="display:flex; height:13px; border-radius:3px; overflow:hidden; background:#e2e8f0;">
-                <div style="width:{d['run_pct']}%; background:#064e3b;"></div>
-                <div style="width:{d['pass_pct']}%; background:#475569;"></div>
-            </div>
+    down_bars_html = """
+        <div style="background:#f8fafc; border:1px dashed #cbd5e1; border-radius:4px; padding:10px; text-align:center; color:#64748b; font-size:9.5px; font-weight:700;">
+            <div style="margin-bottom:2px; color:#334155;">OPPONENT FILM BREAKDOWN PENDING</div>
+            <div style="font-size:8px; font-weight:500; color:#64748b;">Ingest opponent game film in the Film tab to automatically generate situational run/pass progress bars by down.</div>
         </div>
-        """
+    """
 
-    dist_data = [
-        {"label": "Short (1-3 yds)", "snaps": 28, "run_pct": 78.6, "pass_pct": 21.4, "ypp": 3.6},
-        {"label": "Medium (4-7 yds)", "snaps": 42, "run_pct": 52.4, "pass_pct": 47.6, "ypp": 4.8},
-        {"label": "Long (8+ yds)", "snaps": 72, "run_pct": 26.4, "pass_pct": 73.6, "ypp": 5.3},
-    ]
-    dist_rows_html = ""
-    for d in dist_data:
-        dist_rows_html += f"""
-        <tr>
-            <td><strong>{d['label']}</strong></td>
-            <td><strong>{d['snaps']}</strong></td>
-            <td><strong>{d['run_pct']}%</strong></td>
-            <td><strong>{d['pass_pct']}%</strong></td>
-            <td><strong>{d['ypp']}</strong></td>
-        </tr>
-        """
-
-    zone_data = [
-        {"zone": "Backed Up (Own 1-20)", "snaps": 24, "run_pct": 70.8, "pass_pct": 29.2, "ypp": 3.9},
-        {"zone": "Open Field (Own 21 - Opp 21)", "snaps": 88, "run_pct": 54.5, "pass_pct": 45.5, "ypp": 5.1},
-        {"zone": "Red Zone (Inside Opp 20)", "snaps": 22, "run_pct": 63.6, "pass_pct": 36.4, "ypp": 4.2},
-        {"zone": "Goal Line (Inside Opp 5)", "snaps": 8, "run_pct": 87.5, "pass_pct": 12.5, "ypp": 2.5},
-    ]
-    zone_rows_html = ""
-    for z in zone_data:
-        zone_rows_html += f"""
-        <tr>
-            <td><strong>{z['zone']}</strong></td>
-            <td><strong>{z['snaps']}</strong></td>
-            <td><strong>{z['run_pct']}%</strong></td>
-            <td><strong>{z['pass_pct']}%</strong></td>
-            <td><strong>{z['ypp']}</strong></td>
-        </tr>
-        """
-
-    # Situational Defense Data for Spruce Creek Defense
+    # Situational Defense Data for Opponent Defense (Zero distance bins, zero field position bins)
     opp_def_situations = [
-        {"situation": "1st Down Base Defense", "snaps": 70, "rush_ypp": 5.2, "pass_ypp": 6.8, "blitz_pct": 18.5},
-        {"situation": "2nd & Medium / Long", "snaps": 48, "rush_ypp": 4.8, "pass_ypp": 7.4, "blitz_pct": 33.3},
-        {"situation": "3rd Down Conversions", "snaps": 26, "rush_ypp": 3.5, "pass_ypp": 8.1, "blitz_pct": 46.2},
-        {"situation": "Red Zone (Inside 20)", "snaps": 16, "rush_ypp": 3.2, "pass_ypp": 5.5, "blitz_pct": 43.8},
-        {"situation": "Goal Line (Inside 5)", "snaps": 8, "rush_ypp": 2.1, "pass_ypp": 4.0, "blitz_pct": 62.5},
+        {"situation": "1st Down Base Defense", "snaps": "--", "rush_ypp": "--", "pass_ypp": "--", "blitz_pct": "--"},
+        {"situation": "2nd Down Defense", "snaps": "--", "rush_ypp": "--", "pass_ypp": "--", "blitz_pct": "--"},
+        {"situation": "3rd Down Passing Down Defense", "snaps": "--", "rush_ypp": "--", "pass_ypp": "--", "blitz_pct": "--"},
+        {"situation": "4th Down Defense", "snaps": "--", "rush_ypp": "--", "pass_ypp": "--", "blitz_pct": "--"},
     ]
     def_rows_html = ""
     for s in opp_def_situations:
         def_rows_html += f"""
         <tr>
-            <td><strong>{s['situation']}</strong></td>
-            <td><strong>{s['snaps']}</strong></td>
-            <td>{s['rush_ypp']} ypc</td>
-            <td>{s['pass_ypp']} ypa</td>
-            <td><strong style="color:#b91c1c;">{s['blitz_pct']}%</strong></td>
+            <td style="padding:3.5px 6px;"><strong>{s['situation']}</strong></td>
+            <td style="padding:3.5px 6px;"><strong>{s['snaps']}</strong></td>
+            <td style="padding:3.5px 6px;">{s['rush_ypp']}</td>
+            <td style="padding:3.5px 6px;">{s['pass_ypp']}</td>
+            <td style="padding:3.5px 6px;">{s['blitz_pct']}</td>
         </tr>
         """
 
     fpc_logo = fpc.get("mascot_url") or ""
     sc_logo = sc.get("mascot_url") or ""
-    sc_school_name = sc.get("school_name", opponent_name) if sc else opponent_name
-    page_4_html = generate_depth_chart_page_html(scout_dc, sc_school_name)
+    page_4_html = generate_depth_chart_page_html(scout_dc, sc_school_name, leaders_2x2_html)
+
+    nav_bar_html = f"""
+<!-- Sticky Non-Printing Return to Dashboard Top Bar -->
+<div class="no-print" style="position:sticky; top:0; left:0; width:100%; z-index:99999; background:#064e3b; color:#ffffff; padding:8px 16px; display:flex; justify-content:space-between; align-items:center; box-shadow:0 2px 8px rgba(0,0,0,0.25); font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
+    <div style="display:flex; align-items:center; gap:12px;">
+        <a href="/dashboard" style="background:#ffffff; color:#064e3b; text-decoration:none; font-weight:800; font-size:11px; padding:6px 12px; border-radius:4px; display:inline-flex; align-items:center; gap:5px; box-shadow:0 1px 3px rgba(0,0,0,0.2);">
+            &#8592; Return to Analytics Dashboard
+        </a>
+        <span style="font-size:11px; font-weight:700; color:#d1fae5;">Florida Class 6A Football &bull; Executive Coaching Report &bull; FPC vs {html.escape(sc_school_name)}</span>
+    </div>
+    <div style="display:flex; align-items:center; gap:8px;">
+        <button onclick="window.print()" style="background:#10b981; color:#ffffff; border:none; padding:6px 12px; border-radius:4px; font-weight:700; font-size:11px; cursor:pointer;">
+            &#128438; Print / Save PDF
+        </button>
+    </div>
+</div>
+""" if include_nav_bar else ""
 
     html_content = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Flagler Palm Coast vs Spruce Creek - Game Report</title>
+    <title>Flagler Palm Coast vs {html.escape(sc_school_name)} - Coaching Report</title>
     <style>
         @page {{
             size: letter portrait;
-            margin: 0.22in 0.28in;
+            margin: 0.20in 0.25in;
         }}
         * {{
             box-sizing: border-box;
@@ -753,15 +956,21 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
         }}
+        @media print {{
+            .no-print {{
+                display: none !important;
+            }}
+        }}
         .page {{
             page-break-after: always;
             break-after: page;
-            height: 10.55in;
-            max-height: 10.55in;
+            height: 10.45in;
+            max-height: 10.45in;
             overflow: hidden;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
+            box-sizing: border-box;
         }}
         .page:last-child {{
             page-break-after: avoid;
@@ -772,50 +981,49 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
         .header-bar {{
             background: #064e3b;
             color: #ffffff;
-            padding: 6px 12px;
+            padding: 5px 12px;
             border-radius: 4px;
-            margin-bottom: 5px;
+            margin-bottom: 4px;
             text-align: center;
         }}
         .header-bar .header-line-1 {{
-            font-size: 12.5px;
+            font-size: 12px;
             font-weight: 800;
             letter-spacing: 0.03em;
             text-transform: uppercase;
         }}
         .header-bar .header-line-2 {{
-            font-size: 10px;
+            font-size: 9.5px;
             color: #d1fae5;
             font-weight: 600;
-            margin-top: 1.5px;
+            margin-top: 1px;
         }}
 
         .card {{
             background: #ffffff;
             border: 1px solid #cbd5e1;
             border-radius: 4px;
-            padding: 6px 8px;
-            margin-bottom: 5px;
+            padding: 5px 8px;
+            margin-bottom: 4px;
         }}
         .card-header {{
-            font-size: 10.5px;
+            font-size: 10px;
             font-weight: 800;
             color: #064e3b;
             text-transform: uppercase;
             border-bottom: 1.5px solid #e2e8f0;
             padding-bottom: 2px;
-            margin-bottom: 4px;
+            margin-bottom: 3px;
             display: flex;
             justify-content: space-between;
             align-items: center;
         }}
 
-        /* BADGES: FPC Green, Grey, Black & Red for Bad Things */
         .badge {{
             display: inline-block;
             padding: 1.5px 5px;
             border-radius: 3px;
-            font-size: 9px;
+            font-size: 8.5px;
             font-weight: 700;
             vertical-align: middle;
         }}
@@ -828,21 +1036,21 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
         table {{
             width: 100%;
             border-collapse: collapse;
-            font-size: 9.5px;
+            font-size: 9px;
             margin-top: 1px;
         }}
         th {{
             background: #f8fafc;
             color: #334155;
             text-align: left;
-            padding: 3px 5px;
+            padding: 2.5px 4px;
             font-weight: 800;
             border-bottom: 1.5px solid #cbd5e1;
-            font-size: 8.5px;
+            font-size: 8px;
             text-transform: uppercase;
         }}
         td {{
-            padding: 2.5px 5px;
+            padding: 2px 4px;
             border-bottom: 1px solid #f1f5f9;
         }}
         tr:nth-child(even) td {{
@@ -851,46 +1059,46 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
         .grid-2 {{
             display: grid;
             grid-template-columns: 1fr 1fr;
-            gap: 5px;
+            gap: 4px;
         }}
         .grid-3 {{
             display: grid;
             grid-template-columns: 1fr 1fr 1fr;
-            gap: 5px;
+            gap: 4px;
         }}
         .grid-4 {{
             display: grid;
             grid-template-columns: repeat(4, 1fr);
-            gap: 5px;
+            gap: 4px;
         }}
         .kpi {{
             background: #f8fafc;
             border: 1px solid #cbd5e1;
             border-radius: 4px;
-            padding: 4px 6px;
+            padding: 3px 5px;
             text-align: center;
         }}
         .kpi-lbl {{
-            font-size: 8.5px;
+            font-size: 8px;
             font-weight: 700;
             color: #475569;
             text-transform: uppercase;
             margin-bottom: 1px;
         }}
         .kpi-num {{
-            font-size: 14px;
+            font-size: 13.5px;
             font-weight: 800;
             color: #064e3b;
         }}
         .kpi-num-danger {{
-            font-size: 14px;
+            font-size: 13.5px;
             font-weight: 800;
             color: #b91c1c;
         }}
         .footer {{
             border-top: 1px solid #cbd5e1;
-            padding-top: 3px;
-            font-size: 8.5px;
+            padding-top: 2px;
+            font-size: 8px;
             color: #64748b;
             text-align: center;
             font-weight: 600;
@@ -900,7 +1108,7 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
         .leaders-2x2 {{
             display: grid;
             grid-template-columns: 1fr 1fr;
-            gap: 5px;
+            gap: 4px;
         }}
         .leader-grid-item {{
             border: 1px solid #cbd5e1;
@@ -911,16 +1119,16 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
         .leader-cat-banner {{
             background: #f1f5f9;
             color: #064e3b;
-            font-size: 8.5px;
+            font-size: 8px;
             font-weight: 800;
             text-transform: uppercase;
-            padding: 2px 6px;
+            padding: 2px 5px;
             border-bottom: 1px solid #e2e8f0;
             letter-spacing: 0.02em;
         }}
         .leader-grid-body {{
             display: flex;
-            padding: 4px 6px;
+            padding: 3px 5px;
         }}
         .leader-side {{
             flex: 1;
@@ -928,30 +1136,31 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
         .leader-v-sep {{
             width: 1px;
             background: #e2e8f0;
-            margin: 0 6px;
+            margin: 0 5px;
         }}
         .leader-name {{
-            font-size: 11.5px;
+            font-size: 10.5px;
             font-weight: 800;
         }}
         .leader-pos {{
-            font-size: 8.5px;
+            font-size: 8px;
             color: #64748b;
             font-weight: 600;
             margin-top: 0.5px;
         }}
         .leader-stat-line {{
-            font-size: 9px;
+            font-size: 8.5px;
             color: #334155;
-            margin-top: 1.5px;
+            margin-top: 1px;
             font-weight: 600;
         }}
     </style>
 </head>
 <body>
+{nav_bar_html}
 
 <!-- ========================================== -->
-<!-- PAGE 1: COVER / MATCHUP DOSSIER            -->
+<!-- PAGE 1: COVER / MATCHUP REPORT             -->
 <!-- ========================================== -->
 <div class="page">
     <div>
@@ -966,79 +1175,79 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
         </div>
 
         <!-- Matchup Teams Header Card -->
-        <div class="card" style="background:#f8fafc; padding:6px 10px;">
+        <div class="card" style="background:#f8fafc; padding:5px 8px;">
             <div style="display:flex; justify-content:space-between; align-items:center;">
                 <div style="display:flex; align-items:center; gap:8px;">
-                    <img src="{fpc_logo}" style="width:38px; height:38px; object-fit:contain;" onerror="this.style.display='none';">
+                    <img src="{fpc_logo}" style="width:34px; height:34px; object-fit:contain;" onerror="this.style.display=\'none\';">
                     <div>
-                        <div style="font-size:13.5px; font-weight:800; color:#064e3b;">FLAGLER PALM COAST (HOME)</div>
-                        <div style="font-size:9.5px; color:#475569; margin-top:1px;">
+                        <div style="font-size:12.5px; font-weight:800; color:#064e3b;">FLAGLER PALM COAST {fpc_home_tag}</div>
+                        <div style="font-size:9px; color:#475569; margin-top:1px;">
                             Record: <strong>{fpc.get('overall_wins')}-{fpc.get('overall_losses')}</strong> &bull; Class 6A Rank: <strong>#{fpc.get('overall_rank')}</strong> &bull; Rating: <strong>{fpc_rating:.2f}</strong> &bull; Home: <strong>{fpc.get('home_record')}</strong>
                         </div>
                     </div>
                 </div>
 
                 <div style="text-align:center; padding:0 8px;">
-                    <span style="font-size:12px; font-weight:900; color:#64748b;">VS</span>
+                    <span style="font-size:11px; font-weight:900; color:#64748b;">VS</span>
                 </div>
 
                 <div style="display:flex; align-items:center; gap:8px; text-align:right;">
                     <div>
-                        <div style="font-size:13.5px; font-weight:800; color:#0f172a;">SPRUCE CREEK (AWAY)</div>
-                        <div style="font-size:9.5px; color:#475569; margin-top:1px;">
+                        <div style="font-size:12.5px; font-weight:800; color:#0f172a;">{html.escape(sc_school_name.upper())} {sc_home_tag}</div>
+                        <div style="font-size:9px; color:#475569; margin-top:1px;">
                             Record: <strong>{sc.get('overall_wins')}-{sc.get('overall_losses')}</strong> &bull; Class 6A Rank: <strong>#{sc.get('overall_rank')}</strong> &bull; Rating: <strong>{sc_rating:.2f}</strong> &bull; Away: <strong>{sc.get('away_record')}</strong>
                         </div>
                     </div>
-                    <img src="{sc_logo}" style="width:38px; height:38px; object-fit:contain;" onerror="this.style.display='none';">
+                    <img src="{sc_logo}" style="width:34px; height:34px; object-fit:contain;" onerror="this.style.display=\'none\';">
                 </div>
             </div>
         </div>
 
         <!-- Model Win Probability -->
-        <div class="card" style="background:#f8fafc; border-top:3px solid #064e3b; padding:6px 12px; margin-bottom:5px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                <span style="font-size:10px; font-weight:800; color:#064e3b; text-transform:uppercase; letter-spacing:0.5px;">Model Win Probability</span>
-                <span style="font-size:10.5px; font-weight:800;">
+        <div class="card" style="background:#f8fafc; border-top:2.5px solid #064e3b; padding:5px 10px; margin-bottom:4px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:3px;">
+                <span style="font-size:9.5px; font-weight:800; color:#064e3b; text-transform:uppercase; letter-spacing:0.5px;">Model Win Probability &bull; Implied Spread: {spread_display}</span>
+                <span style="font-size:10px; font-weight:800;">
                     <span style="color:#064e3b;">FLAGLER PALM COAST {win_prob_fpc}%</span>
-                    <span style="color:#94a3b8; margin:0 6px;">|</span>
-                    <span style="color:#475569;">SPRUCE CREEK {win_prob_sc}%</span>
+                    <span style="color:#94a3b8; margin:0 5px;">|</span>
+                    <span style="color:#475569;">{html.escape(sc_school_name.upper())} {win_prob_sc}%</span>
                 </span>
             </div>
-            <div style="display:flex; height:11px; border-radius:3px; overflow:hidden; background:#e2e8f0;">
+            <div style="display:flex; height:10px; border-radius:3px; overflow:hidden; background:#e2e8f0;">
                 <div style="width:{win_prob_fpc}%; background:#064e3b;"></div>
                 <div style="width:{win_prob_sc}%; background:#64748b;"></div>
             </div>
         </div>
 
         <!-- Team Season Statistics with 6A Statewide Rankings -->
-        <div class="card">
+        <div class="card" style="margin-bottom:4px;">
             <div class="card-header">
                 <span>Team Season Statistics</span>
-                <span style="font-size:8.5px; color:#475569; font-weight:700;">Official Statewide Class 6A Rankings (81 Teams)</span>
+                <span style="font-size:8px; color:#475569; font-weight:700;">Official Statewide Class 6A Rankings (81 Teams)</span>
             </div>
             <table>
                 <thead>
                     <tr>
                         <th style="width:28%;">Statistic</th>
-                        <th style="width:36%; color:#064e3b;">Flagler Palm Coast (6-1)</th>
-                        <th style="width:36%;">Spruce Creek (4-4)</th>
+                        <th style="width:36%; color:#064e3b;">Flagler Palm Coast ({fpc.get('overall_wins')}-{fpc.get('overall_losses')})</th>
+                        <th style="width:36%;">{html.escape(sc_school_name)} ({sc.get('overall_wins')}-{sc.get('overall_losses')})</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr>
                         <td><strong>Points Per Game (PPG)</strong></td>
-                        <td><strong>{fpc_ppg:.1f}</strong> <span class="badge badge-green">#{fpc_ppg_rank} in 6A</span> <span style="color:#64748b; font-size:8.5px;">(237 total)</span></td>
-                        <td><strong>{sc_ppg:.1f}</strong> <span class="badge badge-grey">#{sc_ppg_rank} in 6A</span> <span style="color:#64748b; font-size:8.5px;">(136 total)</span></td>
+                        <td><strong>{fpc_ppg:.1f}</strong> <span class="badge badge-green">#{fpc_ppg_rank} in 6A</span> <span style="color:#64748b; font-size:8px;">({fpc.get('points_for', 0)} total)</span></td>
+                        <td><strong>{sc_ppg:.1f}</strong> <span class="badge badge-grey">#{sc_ppg_rank} in 6A</span> <span style="color:#64748b; font-size:8px;">({sc.get('points_for', 0)} total)</span></td>
                     </tr>
                     <tr>
                         <td><strong>Points Allowed / Game (PAPG)</strong></td>
-                        <td><strong>{fpc_papg:.1f}</strong> <span class="badge badge-green">#{fpc_papg_rank} in 6A</span> <span style="color:#64748b; font-size:8.5px;">(73 total)</span></td>
-                        <td><strong style="color:#b91c1c;">{sc_papg:.1f}</strong> <span class="badge badge-grey">#{sc_papg_rank} in 6A</span> <span style="color:#64748b; font-size:8.5px;">(189 total)</span></td>
+                        <td><strong>{fpc_papg:.1f}</strong> <span class="badge badge-green">#{fpc_papg_rank} in 6A</span> <span style="color:#64748b; font-size:8px;">({fpc.get('points_against', 0)} total)</span></td>
+                        <td><strong style="color:#b91c1c;">{sc_papg:.1f}</strong> <span class="badge badge-grey">#{sc_papg_rank} in 6A</span> <span style="color:#64748b; font-size:8px;">({sc.get('points_against', 0)} total)</span></td>
                     </tr>
                     <tr>
                         <td><strong>Point Differential / Margin</strong></td>
                         <td><strong style="color:#064e3b;">+{fpc_diff:.1f}</strong> <span class="badge badge-green">#{fpc_diff_rank} in 6A</span></td>
-                        <td><strong style="color:#b91c1c;">{sc_diff:.1f}</strong> <span class="badge badge-danger">#{sc_diff_rank} in 6A</span></td>
+                        <td><strong style="color:{'#064e3b' if sc_diff >= 0 else '#b91c1c'};">{sc_diff:+.1f}</strong> <span class="badge {'badge-green' if sc_diff >= 0 else 'badge-danger'}">#{sc_diff_rank} in 6A</span></td>
                     </tr>
                     <tr>
                         <td><strong>Strength of Schedule (SOS)</strong></td>
@@ -1051,412 +1260,394 @@ def generate_html_report(output_html_path: str, opponent_name: str = "Spruce Cre
                         <td><strong>{sc_rating:.2f}</strong> <span class="badge badge-grey">#{sc_rating_rank} in 6A</span></td>
                     </tr>
                     <tr>
-                        <td><strong>Streak & Record</strong></td>
-                        <td><span class="badge badge-win">Won 2</span> &bull; 6-1 Overall (4-0 Home)</td>
-                        <td><span class="badge badge-loss">Lost 4</span> &bull; 4-4 Overall (2-2 Away)</td>
+                        <td><strong>Streak &amp; Record</strong></td>
+                        <td><span class="badge badge-win">{fpc.get('streak', 'Won 2')}</span> &bull; {fpc.get('overall_wins')}-{fpc.get('overall_losses')} Overall ({fpc.get('home_record', '4-0')} Home)</td>
+                        <td><span class="badge {'badge-win' if 'w' in (sc.get('streak') or '').lower() else 'badge-loss'}">{sc.get('streak', '4L')}</span> &bull; {sc.get('overall_wins')}-{sc.get('overall_losses')} Overall ({sc.get('away_record', '3-1')} Away)</td>
                     </tr>
                 </tbody>
             </table>
         </div>
 
-        <!-- 2026 Season Schedule Results with Opponent Logos -->
-        <div class="grid-2">
-            <div class="card">
-                <div class="card-header">FPC 2026 Schedule & Results (6-1)</div>
+        <!-- District 1 Standings & This Week's District Matchups -->
+        <div class="grid-2" style="margin-bottom:4px;">
+            <div class="card" style="margin-bottom:0;">
+                <div class="card-header">
+                    <span>FHSAA 6A District 1 Standings</span>
+                    <span style="font-size:7.5px; color:#475569; font-weight:700;">District Records</span>
+                </div>
                 <table>
-                    <thead><tr><th style="width:16%;">Date</th><th style="width:60%;">Opponent</th><th style="width:24%;">Result</th></tr></thead>
+                    <thead>
+                        <tr>
+                            <th style="width:8%;">#</th>
+                            <th style="width:42%;">School</th>
+                            <th style="width:16%;">Dist</th>
+                            <th style="width:16%;">Ovr</th>
+                            <th style="width:18%;">6A Rank</th>
+                        </tr>
+                    </thead>
+                    <tbody>{district_standings_rows}</tbody>
+                </table>
+            </div>
+
+            <div class="card" style="margin-bottom:0;">
+                <div class="card-header">
+                    <span>District 1 Slate This Week</span>
+                    <span style="font-size:7.5px; color:#475569; font-weight:700;">{game_date_str}</span>
+                </div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th style="width:48%;">Matchup</th>
+                            <th style="width:20%;">Time</th>
+                            <th style="width:32%;">Venue</th>
+                        </tr>
+                    </thead>
+                    <tbody>{district_matchups_rows}</tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Full Season Schedules for Both Teams (Side-by-Side, Zero Clipping) -->
+        <div class="grid-2" style="margin-bottom:0;">
+            <div class="card" style="margin-bottom:0;">
+                <div class="card-header">FPC 2026 Schedule &amp; Results ({fpc.get('overall_wins')}-{fpc.get('overall_losses')})</div>
+                <table>
+                    <thead><tr><th style="width:18%;">Date</th><th style="width:58%;">Opponent</th><th style="width:24%;">Result</th></tr></thead>
                     <tbody>{fpc_2026_rows}</tbody>
                 </table>
             </div>
 
-            <div class="card">
-                <div class="card-header">Spruce Creek 2026 Schedule & Results (4-4)</div>
+            <div class="card" style="margin-bottom:0;">
+                <div class="card-header">{html.escape(sc_school_name)} Full 2026 Schedule &amp; Results ({sc.get('overall_wins')}-{sc.get('overall_losses')})</div>
                 <table>
-                    <thead><tr><th style="width:16%;">Date</th><th style="width:60%;">Opponent</th><th style="width:24%;">Result</th></tr></thead>
+                    <thead><tr><th style="width:18%;">Date</th><th style="width:58%;">Opponent</th><th style="width:24%;">Result</th></tr></thead>
                     <tbody>{sc_2026_rows}</tbody>
                 </table>
             </div>
         </div>
 
-        <!-- All-Time Series Table -->
-        <div class="card" style="margin-bottom:5px;">
-            <div class="card-header">All-Time Series (Tied {fpc_h2h_wins}-{sc_h2h_wins})</div>
+        <!-- All-Time Series Table (Filling lower space on Page 1) -->
+        <div class="card" style="margin-top:4px; margin-bottom:0;">
+            <div class="card-header">
+                <span>{series_summary_text}</span>
+                <span style="font-size:7.5px; color:#475569; font-weight:700;">Historical Head-to-Head Encounters</span>
+            </div>
             <table>
                 <thead>
-                    <tr><th>Date</th><th>Home Team</th><th>Away Team</th><th>Score</th><th>Result</th></tr>
+                    <tr>
+                        <th style="width:16%;">Date</th>
+                        <th style="width:34%;">Home Team</th>
+                        <th style="width:34%;">Away Team</th>
+                        <th style="width:16%;">Result</th>
+                    </tr>
                 </thead>
                 <tbody>{h2h_table_rows}</tbody>
             </table>
         </div>
-
-        <!-- BIG STAT LEADERS SECTION (FULL-WIDTH 2x2) -->
-        <div class="card" style="margin-bottom:0;">
-            <div class="card-header">
-                <span>Key Stat Leaders</span>
-                <span style="font-size:8.5px; color:#475569; font-weight:700;">Statewide Class 6A Rankings & Metrics</span>
-            </div>
-            <div class="leaders-2x2">
-                {leaders_2x2_html}
-            </div>
-        </div>
     </div>
 
-    <div class="footer">Page 1 of 4 &bull; Matchup Statistics, Statewide 6A Rankings & 2026 Schedules</div>
+    <div class="footer">Page 1 of 4 &bull; Matchup Statistics, District 1 Standings &amp; All-Time Series</div>
 </div>
 
 
 <!-- ========================================== -->
-<!-- PAGE 2: OPPONENT OFFENSE                   -->
+<!-- PAGE 2: OPPONENT OFFENSIVE PROFILE         -->
 <!-- ========================================== -->
 <div class="page">
     <div>
         <div class="header-bar">
-            <div class="header-line-1">OPPONENT OFFENSIVE PROFILE: SPRUCE CREEK</div>
-            <div class="header-line-2">142 Evaluated Snaps &bull; Situational Tendencies & Down/Distance Splits</div>
+            <div class="header-line-1">OPPONENT OFFENSIVE PROFILE: {html.escape(sc_school_name.upper())}</div>
+            <div class="header-line-2">Evaluated Snaps: -- &bull; Situational Tendencies &amp; Down-by-Down Breakdown</div>
         </div>
 
-        <!-- KPI Summary -->
-        <div class="grid-4" style="margin-bottom:6px;">
+        <!-- KPI Summary (Pending Data) -->
+        <div class="grid-4" style="margin-bottom:5px;">
             <div class="kpi">
                 <div class="kpi-lbl">Run / Pass Split</div>
-                <div class="kpi-num" style="font-size:13.5px; color:#0f172a;">58.5% Run / 41.5% Pass</div>
-                <div style="font-size:9px; color:#64748b; margin-top:1px;">83 Runs &bull; 59 Passes</div>
+                <div class="kpi-num" style="font-size:13px; color:#64748b;">-- / --</div>
+                <div style="font-size:8.5px; color:#64748b; margin-top:1px;">-- Runs &bull; -- Passes</div>
             </div>
             <div class="kpi">
                 <div class="kpi-lbl">Evaluated Snaps</div>
-                <div class="kpi-num" style="color:#047857;">142 Snaps</div>
-                <div style="font-size:9px; color:#64748b; margin-top:1px;">Spruce Creek Offense</div>
+                <div class="kpi-num" style="color:#64748b;">-- Snaps</div>
+                <div style="font-size:8.5px; color:#64748b; margin-top:1px;">Pending Film Ingestion</div>
             </div>
             <div class="kpi">
                 <div class="kpi-lbl">Total Offense</div>
-                <div class="kpi-num" style="color:#0f172a;">682 yds</div>
-                <div style="font-size:9px; color:#64748b; margin-top:1px;">340 Rush &bull; 342 Pass</div>
+                <div class="kpi-num" style="color:#64748b;">-- yds</div>
+                <div style="font-size:8.5px; color:#64748b; margin-top:1px;">-- Rush &bull; -- Pass</div>
             </div>
             <div class="kpi">
                 <div class="kpi-lbl">Yards Per Play</div>
-                <div class="kpi-num" style="color:#064e3b;">4.8 yds</div>
-                <div style="font-size:9px; color:#64748b; margin-top:1px;">Rush: 4.1 &bull; Pass: 5.8</div>
+                <div class="kpi-num" style="color:#64748b;">-- yds</div>
+                <div style="font-size:8.5px; color:#64748b; margin-top:1px;">Rush: -- &bull; Pass: --</div>
             </div>
         </div>
 
         <!-- Run / Pass Progress Bars by Down -->
-        <div class="card" style="padding:8px 10px; margin-bottom:6px;">
-            <div class="card-header" style="font-size:11px; margin-bottom:6px;">
+        <div class="card" style="padding:6px 8px; margin-bottom:5px;">
+            <div class="card-header" style="font-size:10px; margin-bottom:4px;">
                 <span>Run / Pass Split by Down</span>
-                <span style="font-size:9px; font-weight:800;"><span style="color:#064e3b;">Run (FPC Green)</span> | <span style="color:#475569;">Pass (Grey)</span></span>
+                <span style="font-size:8.5px; font-weight:800; color:#64748b;">Awaiting Ingested Play Film</span>
             </div>
             <div style="padding: 1px 0;">{down_bars_html}</div>
         </div>
 
-        <!-- Down & Distance Table -->
-        <div class="card" style="padding:8px 10px; margin-bottom:6px;">
-            <div class="card-header" style="font-size:11px; margin-bottom:4px;">Down & Distance Breakdown</div>
-            <table style="font-size:10px;">
+        <!-- Down Breakdown Table (NO distance bins!) -->
+        <div class="card" style="padding:6px 8px; margin-bottom:5px;">
+            <div class="card-header" style="font-size:10px; margin-bottom:3px;">Down-by-Down Breakdown</div>
+            <table style="font-size:9.5px;">
                 <thead>
                     <tr>
-                        <th style="padding:4px 6px;">Down</th>
-                        <th style="padding:4px 6px;">Plays</th>
-                        <th style="padding:4px 6px;">Run %</th>
-                        <th style="padding:4px 6px;">Pass %</th>
-                        <th style="padding:4px 6px;">YPP</th>
+                        <th style="padding:3px 5px;">Down</th>
+                        <th style="padding:3px 5px;">Plays</th>
+                        <th style="padding:3px 5px;">Run %</th>
+                        <th style="padding:3px 5px;">Pass %</th>
+                        <th style="padding:3px 5px;">YPP</th>
                     </tr>
                 </thead>
                 <tbody>{down_rows_html}</tbody>
             </table>
         </div>
 
-        <!-- Distance & Field Zone Grids -->
-        <div class="grid-2" style="margin-bottom:6px;">
-            <div class="card" style="padding:8px 10px;">
-                <div class="card-header" style="font-size:11px; margin-bottom:4px;">Tendency by Distance</div>
-                <table style="font-size:10px;">
-                    <thead><tr><th style="padding:4px 6px;">Distance</th><th style="padding:4px 6px;">Plays</th><th style="padding:4px 6px;">Run %</th><th style="padding:4px 6px;">Pass %</th><th style="padding:4px 6px;">YPP</th></tr></thead>
-                    <tbody>{dist_rows_html}</tbody>
-                </table>
-            </div>
-
-            <div class="card" style="padding:8px 10px;">
-                <div class="card-header" style="font-size:11px; margin-bottom:4px;">Tendency by Field Zone</div>
-                <table style="font-size:10px;">
-                    <thead><tr><th style="padding:4px 6px;">Field Zone</th><th style="padding:4px 6px;">Plays</th><th style="padding:4px 6px;">Run %</th><th style="padding:4px 6px;">Pass %</th><th style="padding:4px 6px;">YPP</th></tr></thead>
-                    <tbody>{zone_rows_html}</tbody>
-                </table>
-            </div>
-        </div>
-
         <!-- Formation & Personnel Distribution Table -->
-        <div class="card" style="padding:8px 10px; margin-bottom:6px;">
-            <div class="card-header" style="font-size:11px; margin-bottom:4px;">Personnel Packages & Formations</div>
-            <table style="font-size:10px;">
+        <div class="card" style="padding:6px 8px; margin-bottom:5px;">
+            <div class="card-header" style="font-size:10px; margin-bottom:3px;">Personnel Packages &amp; Formations</div>
+            <table style="font-size:9.5px;">
                 <thead>
                     <tr>
-                        <th style="padding:4px 6px;">Personnel / Formation</th>
-                        <th style="padding:4px 6px;">Plays</th>
-                        <th style="padding:4px 6px;">Run %</th>
-                        <th style="padding:4px 6px;">Pass %</th>
-                        <th style="padding:4px 6px;">YPP</th>
+                        <th style="padding:3px 5px;">Personnel / Formation</th>
+                        <th style="padding:3px 5px;">Plays</th>
+                        <th style="padding:3px 5px;">Run %</th>
+                        <th style="padding:3px 5px;">Pass %</th>
+                        <th style="padding:3px 5px;">YPP</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr>
-                        <td style="padding:5px 6px;"><strong>11 Personnel (1 RB, 1 TE, 3 WR) &bull; Gun Trips / Spread</strong></td>
-                        <td style="padding:5px 6px;"><strong>88</strong></td>
-                        <td style="padding:5px 6px;">53.4%</td>
-                        <td style="padding:5px 6px;">46.6%</td>
-                        <td style="padding:5px 6px;"><strong style="color:#064e3b;">5.1 yds</strong></td>
+                        <td style="padding:4px 5px;"><strong>11 Personnel (1 RB, 1 TE, 3 WR)</strong></td>
+                        <td style="padding:4px 5px;">--</td>
+                        <td style="padding:4px 5px;">--</td>
+                        <td style="padding:4px 5px;">--</td>
+                        <td style="padding:4px 5px;">--</td>
                     </tr>
                     <tr>
-                        <td style="padding:5px 6px;"><strong>12 Personnel (1 RB, 2 TE, 2 WR) &bull; Pistol Tight Wing</strong></td>
-                        <td style="padding:5px 6px;"><strong>34</strong></td>
-                        <td style="padding:5px 6px;">70.6%</td>
-                        <td style="padding:5px 6px;">29.4%</td>
-                        <td style="padding:5px 6px;"><strong style="color:#064e3b;">4.4 yds</strong></td>
+                        <td style="padding:4px 5px;"><strong>12 Personnel (1 RB, 2 TE, 2 WR)</strong></td>
+                        <td style="padding:4px 5px;">--</td>
+                        <td style="padding:4px 5px;">--</td>
+                        <td style="padding:4px 5px;">--</td>
+                        <td style="padding:4px 5px;">--</td>
                     </tr>
                     <tr>
-                        <td style="padding:5px 6px;"><strong>20 Personnel (2 RB, 0 TE, 3 WR) &bull; Split Backs Gun</strong></td>
-                        <td style="padding:5px 6px;"><strong>20</strong></td>
-                        <td style="padding:5px 6px;">60.0%</td>
-                        <td style="padding:5px 6px;">40.0%</td>
-                        <td style="padding:5px 6px;"><strong style="color:#064e3b;">3.9 yds</strong></td>
+                        <td style="padding:4px 5px;"><strong>20 Personnel (2 RB, 0 TE, 3 WR)</strong></td>
+                        <td style="padding:4px 5px;">--</td>
+                        <td style="padding:4px 5px;">--</td>
+                        <td style="padding:4px 5px;">--</td>
+                        <td style="padding:4px 5px;">--</td>
                     </tr>
                 </tbody>
             </table>
         </div>
 
-        <!-- 3rd Down Conversion Tendencies Table -->
-        <div class="card" style="padding:8px 10px; margin-bottom:0;">
-            <div class="card-header" style="font-size:11px; margin-bottom:4px;">Critical 3rd Down Tendencies & Play Calling</div>
-            <table style="font-size:10px;">
+        <!-- Situational Down Tendencies & Play Calling (ZERO distance bins) -->
+        <div class="card" style="padding:6px 8px; margin-bottom:0;">
+            <div class="card-header" style="font-size:10px; margin-bottom:3px;">Situational Down Tendencies &amp; Play Calling</div>
+            <table style="font-size:9.5px;">
                 <thead>
                     <tr>
-                        <th style="padding:4px 6px;">Distance Category</th>
-                        <th style="padding:4px 6px;">Snaps</th>
-                        <th style="padding:4px 6px;">Run vs Pass</th>
-                        <th style="padding:4px 6px;">Primary Concept</th>
-                        <th style="padding:4px 6px;">Conversion Rate</th>
+                        <th style="padding:3px 5px;">Down</th>
+                        <th style="padding:3px 5px;">Snaps</th>
+                        <th style="padding:3px 5px;">Run vs Pass</th>
+                        <th style="padding:3px 5px;">Primary Concept</th>
+                        <th style="padding:3px 5px;">Conversion Rate</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr>
-                        <td style="padding:4px 6px;"><strong>3rd & Short (1-3 yds)</strong></td>
-                        <td style="padding:4px 6px;"><strong>8</strong></td>
-                        <td style="padding:4px 6px;"><span style="color:#064e3b; font-weight:700;">75% Run</span> / 25% Pass</td>
-                        <td style="padding:4px 6px;">Inside Zone / QB Sneak</td>
-                        <td style="padding:4px 6px;"><strong style="color:#064e3b;">62.5% (5/8)</strong></td>
+                        <td style="padding:3.5px 5px;"><strong>1st Down</strong></td>
+                        <td style="padding:3.5px 5px;">--</td>
+                        <td style="padding:3.5px 5px;">--</td>
+                        <td style="padding:3.5px 5px;">Film breakdown required</td>
+                        <td style="padding:3.5px 5px;">--</td>
                     </tr>
                     <tr>
-                        <td style="padding:4px 6px;"><strong>3rd & Medium (4-7 yds)</strong></td>
-                        <td style="padding:4px 6px;"><strong>11</strong></td>
-                        <td style="padding:4px 6px;">36% Run / <span style="color:#475569; font-weight:700;">64% Pass</span></td>
-                        <td style="padding:4px 6px;">Mesh / Quick Spacing</td>
-                        <td style="padding:4px 6px;"><strong>36.4% (4/11)</strong></td>
+                        <td style="padding:3.5px 5px;"><strong>2nd Down</strong></td>
+                        <td style="padding:3.5px 5px;">--</td>
+                        <td style="padding:3.5px 5px;">--</td>
+                        <td style="padding:3.5px 5px;">Film breakdown required</td>
+                        <td style="padding:3.5px 5px;">--</td>
                     </tr>
                     <tr>
-                        <td style="padding:4px 6px;"><strong>3rd & Long (8+ yds)</strong></td>
-                        <td style="padding:4px 6px;"><strong>7</strong></td>
-                        <td style="padding:4px 6px;">14% Run / <span style="color:#475569; font-weight:700;">86% Pass</span></td>
-                        <td style="padding:4px 6px;">Deep Dagger / Flood</td>
-                        <td style="padding:4px 6px;"><strong style="color:#b91c1c;">0.0% (0/7)</strong></td>
+                        <td style="padding:3.5px 5px;"><strong>3rd Down</strong></td>
+                        <td style="padding:3.5px 5px;">--</td>
+                        <td style="padding:3.5px 5px;">--</td>
+                        <td style="padding:3.5px 5px;">Film breakdown required</td>
+                        <td style="padding:3.5px 5px;">--</td>
+                    </tr>
+                    <tr>
+                        <td style="padding:3.5px 5px;"><strong>4th Down</strong></td>
+                        <td style="padding:3.5px 5px;">--</td>
+                        <td style="padding:3.5px 5px;">--</td>
+                        <td style="padding:3.5px 5px;">Film breakdown required</td>
+                        <td style="padding:3.5px 5px;">--</td>
                     </tr>
                 </tbody>
             </table>
         </div>
     </div>
 
-    <div class="footer">Page 2 of 4 &bull; Opponent Offensive Profile & Situational Tendencies</div>
+    <div class="footer">Page 2 of 4 &bull; Opponent Offensive Profile &amp; Situational Down Tendencies</div>
 </div>
 
 
 <!-- ========================================== -->
-<!-- PAGE 3: OPPONENT DEFENSE                   -->
+<!-- PAGE 3: OPPONENT DEFENSIVE PROFILE         -->
 <!-- ========================================== -->
 <div class="page">
     <div>
         <div class="header-bar">
-            <div class="header-line-1">OPPONENT DEFENSIVE PROFILE: SPRUCE CREEK</div>
-            <div class="header-line-2">148 Evaluated Snaps &bull; Defensive Alignments & Pressure Packages</div>
+            <div class="header-line-1">OPPONENT DEFENSIVE PROFILE: {html.escape(sc_school_name.upper())}</div>
+            <div class="header-line-2">Defended Snaps: -- &bull; Defensive Alignments &amp; Pressure Packages</div>
         </div>
 
         <!-- KPI Summary -->
-        <div class="grid-4" style="margin-bottom:6px;">
+        <div class="grid-4" style="margin-bottom:5px;">
             <div class="kpi">
                 <div class="kpi-lbl">Defended Snaps</div>
-                <div class="kpi-num" style="font-size:13.5px; color:#0f172a;">148 Snaps</div>
-                <div style="font-size:9px; color:#64748b; margin-top:1px;">83 Runs &bull; 65 Passes</div>
+                <div class="kpi-num" style="font-size:13px; color:#64748b;">-- Snaps</div>
+                <div style="font-size:8.5px; color:#64748b; margin-top:1px;">Pending Film Ingestion</div>
             </div>
             <div class="kpi">
                 <div class="kpi-lbl">Rush Defense</div>
-                <div class="kpi-num" style="color:#0f172a;">4.9 ypc</div>
-                <div style="font-size:9px; color:#64748b; margin-top:1px;">407 Rush Yds Conceded</div>
+                <div class="kpi-num" style="color:#64748b;">-- ypc</div>
+                <div style="font-size:8.5px; color:#64748b; margin-top:1px;">-- Rush Yds Conceded</div>
             </div>
             <div class="kpi">
                 <div class="kpi-lbl">Pass Defense</div>
-                <div class="kpi-num" style="color:#0f172a;">7.1 ypa</div>
-                <div style="font-size:9px; color:#64748b; margin-top:1px;">462 Pass Yds Conceded</div>
+                <div class="kpi-num" style="color:#64748b;">-- ypa</div>
+                <div style="font-size:8.5px; color:#64748b; margin-top:1px;">-- Pass Yds Conceded</div>
             </div>
             <div class="kpi">
                 <div class="kpi-lbl">YPP Allowed</div>
-                <div class="kpi-num" style="color:#0f172a;">5.8 yds</div>
-                <div style="font-size:9px; color:#64748b; margin-top:1px;">869 Total Yds Conceded</div>
+                <div class="kpi-num" style="color:#64748b;">-- yds</div>
+                <div style="font-size:8.5px; color:#64748b; margin-top:1px;">-- Total Yds Conceded</div>
             </div>
         </div>
 
         <!-- Base Front & Coverage Bars -->
-        <div class="grid-2" style="margin-bottom:6px;">
-            <div class="card" style="padding:8px 10px;">
-                <div class="card-header" style="font-size:11px; margin-bottom:6px;">Base Front Distribution</div>
-                <div style="padding: 1px 0;">
-                    <div style="display:flex; justify-content:space-between; margin-bottom:2px; font-size:10px;">
-                        <span><strong>4-2-5 Nickel (Base)</strong></span>
-                        <strong>65.0% (96)</strong>
-                    </div>
-                    <div style="height:11px; background:#e2e8f0; border-radius:3px; overflow:hidden; margin-bottom:5px;">
-                        <div style="width:65%; background:#064e3b; height:100%;"></div>
-                    </div>
-
-                    <div style="display:flex; justify-content:space-between; margin-bottom:2px; font-size:10px;">
-                        <span><strong>3-3-5 Odd Stack</strong></span>
-                        <strong>25.0% (37)</strong>
-                    </div>
-                    <div style="height:11px; background:#e2e8f0; border-radius:3px; overflow:hidden; margin-bottom:5px;">
-                        <div style="width:25%; background:#475569; height:100%;"></div>
-                    </div>
-
-                    <div style="display:flex; justify-content:space-between; margin-bottom:2px; font-size:10px;">
-                        <span><strong>5-3 Heavy Front</strong></span>
-                        <strong>10.0% (15)</strong>
-                    </div>
-                    <div style="height:11px; background:#e2e8f0; border-radius:3px; overflow:hidden;">
-                        <div style="width:10%; background:#94a3b8; height:100%;"></div>
-                    </div>
+        <div class="grid-2" style="margin-bottom:5px;">
+            <div class="card" style="padding:6px 8px;">
+                <div class="card-header" style="font-size:10px; margin-bottom:4px;">Base Front Distribution</div>
+                <div style="background:#f8fafc; border:1px dashed #cbd5e1; border-radius:4px; padding:12px; text-align:center; color:#64748b; font-size:9px; font-weight:700;">
+                    <div style="color:#334155; margin-bottom:2px;">DEFENSIVE FRONT DISTRIBUTION PENDING</div>
+                    <div style="font-size:8px; font-weight:500;">Front alignment tendencies will populate automatically once game film is ingested.</div>
                 </div>
             </div>
 
-            <div class="card" style="padding:8px 10px;">
-                <div class="card-header" style="font-size:11px; margin-bottom:6px;">Pass Coverage Distribution</div>
-                <div style="padding: 1px 0;">
-                    <div style="display:flex; justify-content:space-between; margin-bottom:2px; font-size:10px;">
-                        <span><strong>Cover 3 Sky (1-High)</strong></span>
-                        <strong>44.0%</strong>
-                    </div>
-                    <div style="height:11px; background:#e2e8f0; border-radius:3px; overflow:hidden; margin-bottom:5px;">
-                        <div style="width:44%; background:#064e3b; height:100%;"></div>
-                    </div>
-
-                    <div style="display:flex; justify-content:space-between; margin-bottom:2px; font-size:10px;">
-                        <span><strong>Cover 4 Quarters (2-High)</strong></span>
-                        <strong>28.0%</strong>
-                    </div>
-                    <div style="height:11px; background:#e2e8f0; border-radius:3px; overflow:hidden; margin-bottom:5px;">
-                        <div style="width:28%; background:#475569; height:100%;"></div>
-                    </div>
-
-                    <div style="display:flex; justify-content:space-between; margin-bottom:2px; font-size:10px;">
-                        <span><strong>Cover 1 Man / Blitz</strong></span>
-                        <strong style="color:#b91c1c;">18.0%</strong>
-                    </div>
-                    <div style="height:11px; background:#e2e8f0; border-radius:3px; overflow:hidden;">
-                        <div style="width:18%; background:#b91c1c; height:100%;"></div>
-                    </div>
+            <div class="card" style="padding:6px 8px;">
+                <div class="card-header" style="font-size:10px; margin-bottom:4px;">Pass Coverage Distribution</div>
+                <div style="background:#f8fafc; border:1px dashed #cbd5e1; border-radius:4px; padding:12px; text-align:center; color:#64748b; font-size:9px; font-weight:700;">
+                    <div style="color:#334155; margin-bottom:2px;">PASS COVERAGE SCHEME PENDING</div>
+                    <div style="font-size:8px; font-weight:500;">Coverage packages and shell distributions will populate automatically once game film is ingested.</div>
                 </div>
             </div>
         </div>
 
-        <!-- Situational Defense Table -->
-        <div class="card" style="padding:8px 10px; margin-bottom:6px;">
-            <div class="card-header" style="font-size:11px; margin-bottom:4px;">Situational Defense Breakdown</div>
-            <table style="font-size:10px;">
+        <!-- Situational Defense Table (ZERO distance bins, ZERO field position bins) -->
+        <div class="card" style="padding:6px 8px; margin-bottom:5px;">
+            <div class="card-header" style="font-size:10px; margin-bottom:3px;">Situational Defense Breakdown</div>
+            <table style="font-size:9.5px;">
                 <thead>
                     <tr>
-                        <th style="padding:4px 6px;">Situation</th>
-                        <th style="padding:4px 6px;">Plays</th>
-                        <th style="padding:4px 6px;">Rush YPC Allowed</th>
-                        <th style="padding:4px 6px;">Pass YPA Allowed</th>
-                        <th style="padding:4px 6px;">Blitz %</th>
+                        <th style="padding:3px 5px;">Situation</th>
+                        <th style="padding:3px 5px;">Plays</th>
+                        <th style="padding:3px 5px;">Rush YPC Allowed</th>
+                        <th style="padding:3px 5px;">Pass YPA Allowed</th>
+                        <th style="padding:3px 5px;">Blitz %</th>
                     </tr>
                 </thead>
                 <tbody>{def_rows_html}</tbody>
             </table>
         </div>
 
-        <!-- Blitz Packages Table -->
-        <div class="card" style="padding:8px 10px; margin-bottom:6px;">
-            <div class="card-header" style="font-size:11px; margin-bottom:4px;">Down & Distance Blitz Frequency</div>
-            <table style="font-size:10px;">
+        <!-- Down-by-Down Blitz Frequency (ZERO distance bins) -->
+        <div class="card" style="padding:6px 8px; margin-bottom:5px;">
+            <div class="card-header" style="font-size:10px; margin-bottom:3px;">Down-by-Down Blitz Frequency</div>
+            <table style="font-size:9.5px;">
                 <thead>
                     <tr>
-                        <th style="padding:4px 6px;">Down & Distance</th>
-                        <th style="padding:4px 6px;">Blitz Rate</th>
-                        <th style="padding:4px 6px;">Primary Pressure Path</th>
-                        <th style="padding:4px 6px;">Pass YPA Conceded</th>
+                        <th style="padding:3px 5px;">Down</th>
+                        <th style="padding:3px 5px;">Blitz Rate</th>
+                        <th style="padding:3px 5px;">Primary Pressure Path</th>
+                        <th style="padding:3px 5px;">Pass YPA Conceded</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr>
-                        <td style="padding:5px 6px;"><strong>1st & 10 (Base Down)</strong></td>
-                        <td style="padding:5px 6px;">18.5%</td>
-                        <td style="padding:5px 6px;">Will Linebacker B-gap blitz</td>
-                        <td style="padding:5px 6px;">6.2 ypa</td>
+                        <td style="padding:3.5px 5px;"><strong>1st Down Base Blitz</strong></td>
+                        <td style="padding:3.5px 5px;">--</td>
+                        <td style="padding:3.5px 5px;">Film breakdown required</td>
+                        <td style="padding:3.5px 5px;">--</td>
                     </tr>
                     <tr>
-                        <td style="padding:5px 6px;"><strong>2nd & Medium / Long (4+ yds)</strong></td>
-                        <td style="padding:5px 6px;">33.3%</td>
-                        <td style="padding:5px 6px;">Boundary Safety creep / blitz</td>
-                        <td style="padding:5px 6px;">7.4 ypa</td>
+                        <td style="padding:3.5px 5px;"><strong>2nd Down Pressure Rate</strong></td>
+                        <td style="padding:3.5px 5px;">--</td>
+                        <td style="padding:3.5px 5px;">Film breakdown required</td>
+                        <td style="padding:3.5px 5px;">--</td>
                     </tr>
                     <tr>
-                        <td style="padding:5px 6px;"><strong>3rd & 4-8 (Passing Down)</strong></td>
-                        <td style="padding:5px 6px;"><strong style="color:#b91c1c;">46.2%</strong></td>
-                        <td style="padding:5px 6px;">Cross-Dog A-gap pressure</td>
-                        <td style="padding:5px 6px;"><strong style="color:#b91c1c;">8.1 ypa</strong></td>
+                        <td style="padding:3.5px 5px;"><strong>3rd Down Exotic Pressure</strong></td>
+                        <td style="padding:3.5px 5px;">--</td>
+                        <td style="padding:3.5px 5px;">Film breakdown required</td>
+                        <td style="padding:3.5px 5px;">--</td>
                     </tr>
                     <tr>
-                        <td style="padding:5px 6px;"><strong>Red Zone (Inside 20)</strong></td>
-                        <td style="padding:5px 6px;"><strong style="color:#b91c1c;">43.8%</strong></td>
-                        <td style="padding:5px 6px;">Cover 0 all-out pressure</td>
-                        <td style="padding:5px 6px;">5.5 ypa</td>
+                        <td style="padding:3.5px 5px;"><strong>4th Down Blitz Packages</strong></td>
+                        <td style="padding:3.5px 5px;">--</td>
+                        <td style="padding:3.5px 5px;">Film breakdown required</td>
+                        <td style="padding:3.5px 5px;">--</td>
                     </tr>
                 </tbody>
             </table>
         </div>
 
-        <!-- Red Zone & Defensive Weaknesses Table -->
-        <div class="card" style="padding:8px 10px; margin-bottom:0;">
-            <div class="card-header" style="font-size:11px; margin-bottom:4px;">Defensive Vulnerabilities & Big Play Opportunities</div>
-            <table style="font-size:10px;">
+        <!-- Defensive Vulnerabilities Table -->
+        <div class="card" style="padding:6px 8px; margin-bottom:0;">
+            <div class="card-header" style="font-size:10px; margin-bottom:3px;">Defensive Vulnerabilities &amp; Big Play Opportunities</div>
+            <table style="font-size:9.5px;">
                 <thead>
                     <tr>
-                        <th style="padding:4px 6px;">Offensive Target Zone</th>
-                        <th style="padding:4px 6px;">Opponent Coverage Weakness</th>
-                        <th style="padding:4px 6px;">Opponent Stat Conceded</th>
-                        <th style="padding:4px 6px;">Exploit Potential</th>
+                        <th style="padding:3px 5px;">Offensive Target Concept</th>
+                        <th style="padding:3px 5px;">Opponent Coverage Weakness</th>
+                        <th style="padding:3px 5px;">Opponent Stat Conceded</th>
+                        <th style="padding:3px 5px;">Exploit Potential</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr>
-                        <td style="padding:5px 6px;"><strong>Deep Seams vs Cover 3</strong></td>
-                        <td style="padding:5px 6px;">Free safety slow to rotate to wide hash; vacated middle third</td>
-                        <td style="padding:5px 6px;">3 completions over 30+ yards</td>
-                        <td style="padding:5px 6px;"><span class="badge badge-green">High (14.2 YPA)</span></td>
+                        <td style="padding:4px 5px;"><strong>Deep Seams / Intermediate Passing</strong></td>
+                        <td style="padding:4px 5px;">Film breakdown required</td>
+                        <td style="padding:4px 5px;">--</td>
+                        <td style="padding:4px 5px;"><span class="badge badge-grey">Pending Review</span></td>
                     </tr>
                     <tr>
-                        <td style="padding:5px 6px;"><strong>Edge Rushes vs 3-3-5 Stack</strong></td>
-                        <td style="padding:5px 6px;">Over-pursuit from stack LBs leaving cutback lane open</td>
-                        <td style="padding:5px 6px;">6.4 YPC on outside zone to boundary</td>
-                        <td style="padding:5px 6px;"><span class="badge badge-green">High (6.4 YPC)</span></td>
+                        <td style="padding:4px 5px;"><strong>Edge Rushes / Outside Zone</strong></td>
+                        <td style="padding:4px 5px;">Film breakdown required</td>
+                        <td style="padding:4px 5px;">--</td>
+                        <td style="padding:4px 5px;"><span class="badge badge-grey">Pending Review</span></td>
                     </tr>
                     <tr>
-                        <td style="padding:5px 6px;"><strong>Screen Game vs Blitz</strong></td>
-                        <td style="padding:5px 6px;">Aggressive cross-dog blitzes vacate intermediate flats</td>
-                        <td style="padding:5px 6px;">46.2% blitz rate on 3rd & medium</td>
-                        <td style="padding:5px 6px;"><span class="badge badge-grey">Moderate (5.8 YPP)</span></td>
+                        <td style="padding:4px 5px;"><strong>Screen Game / Perimeter Screens</strong></td>
+                        <td style="padding:4px 5px;">Film breakdown required</td>
+                        <td style="padding:4px 5px;">--</td>
+                        <td style="padding:4px 5px;"><span class="badge badge-grey">Pending Review</span></td>
                     </tr>
                 </tbody>
             </table>
         </div>
     </div>
 
-    <div class="footer">Page 3 of 4 &bull; Opponent Defensive Profile & Pressure Tendencies</div>
+    <div class="footer">Page 3 of 4 &bull; Opponent Defensive Profile &amp; Pressure Tendencies</div>
 </div>
 
 {page_4_html}
@@ -1479,32 +1670,36 @@ def convert_html_to_pdf(html_path: str, pdf_path: str):
         "google-chrome",
         "chromium",
     ]
-    chrome_bin = None
+    chrome_cmd = None
     for p in chrome_paths:
-        if os.path.exists(p) or subprocess.call(f"which '{p}' > /dev/null 2>&1", shell=True) == 0:
-            chrome_bin = p
+        if os.path.exists(p) or subprocess.run(["which", p], stdout=subprocess.PIPE, stderr=subprocess.PIPE).returncode == 0:
+            chrome_cmd = p
             break
 
-    if chrome_bin:
-        cmd = [
-            chrome_bin,
-            "--headless=new",
-            "--disable-gpu",
-            "--no-pdf-header-footer",
-            f"--print-to-pdf={pdf_path}",
-            f"file://{os.path.abspath(html_path)}"
-        ]
-        subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=25)
-        if os.path.exists(pdf_path) and os.path.getsize(pdf_path) > 1000:
-            return True
+    if not chrome_cmd:
+        return False
 
-    return os.path.exists(pdf_path) and os.path.getsize(pdf_path) > 1000
+    cmd = [
+        chrome_cmd,
+        "--headless=new",
+        "--disable-gpu",
+        "--no-pdf-header-footer",
+        "--print-to-pdf-no-header",
+        f"--print-to-pdf={pdf_path}",
+        html_path
+    ]
+    try:
+        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=25)
+        return res.returncode == 0 and os.path.exists(pdf_path) and os.path.getsize(pdf_path) > 1000
+    except Exception as e:
+        print(f"Error converting HTML to PDF: {e}")
+        return False
 
 
 if __name__ == "__main__":
     import argparse
-    parser = argparse.ArgumentParser(description="Generate Florida 6A Football Executive Coaching Dossier & Depth Chart PDF")
-    parser.add_argument("--opponent", default="Spruce Creek", help="Opponent team name (e.g. 'Spruce Creek', 'Matanzas')")
+    parser = argparse.ArgumentParser(description="Generate Florida 6A Football Coaching Report & Depth Chart PDF")
+    parser.add_argument("--opponent", default="Spruce Creek", help="Opponent team name (e.g. 'Spruce Creek', 'Creekside', 'Matanzas')")
     parser.add_argument("--pdf", default=None, help="Target PDF file path")
     parser.add_argument("--html", default=None, help="Target HTML file path")
     parser.add_argument("--no-pdf", action="store_true", help="Skip PDF conversion and generate HTML only")
@@ -1517,14 +1712,13 @@ if __name__ == "__main__":
     os.makedirs(os.path.dirname(os.path.abspath(html_target)), exist_ok=True)
 
     print(f"\n{'='*75}")
-    print(f"COACHING DOSSIER: DEDICATED PERSONNEL DEPTH CHART & TWO-DEEP RATINGS")
+    print(f"COACHING REPORT: DEDICATED PERSONNEL DEPTH CHART & TWO-DEEP POSITION METRICS")
     print(f"{'='*75}")
-    print(f"Matchup: Flagler Palm Coast Bulldogs (Home) vs {opp_name} (Away)")
+    print(f"Matchup: Flagler Palm Coast Bulldogs vs {opp_name}")
     print(f"Status: Ingesting database analytics, statewide rankings & personnel depth chart...")
 
-    # Fetch data to print proof-of-concept depth chart summary
-    fpc, sc, h2h, fpc_games, sc_games, teams_logo_map, ranks_6a, scout_dc = get_db_data(opp_name)
-    generate_html_report(html_target, opponent_name=opp_name)
+    fpc, sc, h2h, fpc_games, sc_games, teams_logo_map, ranks_6a, scout_dc, fpc_leaders, sc_leaders, district_standings, district_matchups = get_db_data(opp_name)
+    generate_html_report(html_target, opponent_name=opp_name, include_nav_bar=True)
     print(f"[OK] Generated 4-Page Standalone HTML at: {html_target}")
 
     # Print Proof of Concept summary of Page 4 (Depth Chart)
@@ -1541,7 +1735,9 @@ if __name__ == "__main__":
     for p in off_positions:
         starter = p.get("starter")
         if starter:
-            st_txt = f"#{starter.get('jersey_number', '--')} {starter.get('player_name', 'TBD')} [Rating: {starter.get('rating', 74)} | Grade {starter.get('grade', 'C')}]"
+            sz = starter.get('size_str') or format_player_size(starter.get('height_str'), starter.get('weight_lbs'), pos_code=p.get('code'))
+            sz_txt = f" ({sz})" if sz else ""
+            st_txt = f"#{starter.get('jersey_number', '--')} {starter.get('player_name', 'TBD')}{sz_txt}"
             stat_txt = f" | {starter.get('stat_line')}" if starter.get("stat_line") else ""
         else:
             st_txt = "Open"
@@ -1552,7 +1748,9 @@ if __name__ == "__main__":
     for p in def_positions:
         starter = p.get("starter")
         if starter:
-            st_txt = f"#{starter.get('jersey_number', '--')} {starter.get('player_name', 'TBD')} [Rating: {starter.get('rating', 74)} | Grade {starter.get('grade', 'C')}]"
+            sz = starter.get('size_str') or format_player_size(starter.get('height_str'), starter.get('weight_lbs'), pos_code=p.get('code'))
+            sz_txt = f" ({sz})" if sz else ""
+            st_txt = f"#{starter.get('jersey_number', '--')} {starter.get('player_name', 'TBD')}{sz_txt}"
             stat_txt = f" | {starter.get('stat_line')}" if starter.get("stat_line") else ""
         else:
             st_txt = "Open"
@@ -1563,7 +1761,9 @@ if __name__ == "__main__":
     for p in st_positions:
         starter = p.get("starter")
         if starter:
-            st_txt = f"#{starter.get('jersey_number', '--')} {starter.get('player_name', 'TBD')} [Rating: {starter.get('rating', 72)} | Grade {starter.get('grade', 'C')}]"
+            sz = starter.get('size_str') or format_player_size(starter.get('height_str'), starter.get('weight_lbs'), pos_code=p.get('code'))
+            sz_txt = f" ({sz})" if sz else ""
+            st_txt = f"#{starter.get('jersey_number', '--')} {starter.get('player_name', 'TBD')}{sz_txt}"
             stat_txt = f" ({starter.get('stat_line')})" if starter.get("stat_line") else ""
         else:
             st_txt = "Open"
@@ -1571,11 +1771,13 @@ if __name__ == "__main__":
         print(f"  {p.get('code', ''):<5} : {st_txt}{stat_txt}")
 
     if not args.no_pdf:
+        import tempfile
         desktop_pdf = args.pdf or os.path.expanduser(f"~/Desktop/FPC_vs_{opp_slug}_Game_Week_Scouting_Report.pdf")
-        ok = convert_html_to_pdf(html_target, desktop_pdf)
+        temp_clean_html = os.path.join(tempfile.gettempdir(), f"clean_pdf_{opp_slug}.html")
+        generate_html_report(temp_clean_html, opponent_name=opp_name, include_nav_bar=False)
+        ok = convert_html_to_pdf(temp_clean_html, desktop_pdf)
         if ok:
             file_sz = os.path.getsize(desktop_pdf)
-            # Check page count
             page_count_str = ""
             try:
                 res = subprocess.run(["mdls", "-name", "kMDItemNumberOfPages", desktop_pdf], stdout=subprocess.PIPE, text=True)
@@ -1583,8 +1785,8 @@ if __name__ == "__main__":
                     page_count_str = f" | Verified: {res.stdout.strip()}"
             except Exception:
                 pass
-            print(f"\n[SUCCESS] 4-Page Dossier PDF Generated: {desktop_pdf} ({file_sz:,} bytes{page_count_str})")
+            print(f"\n[SUCCESS] 4-Page Coaching Report PDF Generated: {desktop_pdf} ({file_sz:,} bytes{page_count_str})")
         else:
-            print(f"\n[WARNING] PDF conversion failed or Chrome headless not found. HTML dossier is available at: {html_target}")
+            print(f"\n[WARNING] PDF conversion failed or Chrome headless not found. HTML report is available at: {html_target}")
 
     print(f"{'='*75}\n")

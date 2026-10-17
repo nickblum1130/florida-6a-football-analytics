@@ -1093,13 +1093,6 @@
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:8px;">
             <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
               <span style="font-size:12px; font-weight:800; color:var(--text-main); text-transform:uppercase; letter-spacing:0.5px;">Tactical Personnel Formation Board</span>
-              <div style="display:flex; align-items:center; gap:10px; font-size:10.5px; font-weight:700; color:#475569; background:#f8fafc; border:1px solid #cbd5e1; padding:3px 10px; border-radius:4px;">
-                <span style="color:#0f172a; font-weight:800;">Rating Tier Key:</span>
-                <span><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#15803d; vertical-align:middle; margin-right:3px;"></span>90-99 Elite</span>
-                <span><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#1d4ed8; vertical-align:middle; margin-right:3px;"></span>80-89 Starter</span>
-                <span><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#b45309; vertical-align:middle; margin-right:3px;"></span>72-79 Solid</span>
-                <span><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#64748b; vertical-align:middle; margin-right:3px;"></span>&lt;72 Developing</span>
-              </div>
             </div>
             <span id="depthFormationTitle" style="font-size:12px; font-weight:700; color:var(--accent-navy);">11 Personnel • Pro Spread</span>
           </div>
@@ -1244,7 +1237,7 @@
               <option value="ALL">All Season Games</option>
             </select>
             <button class="btn btn-secondary" onclick="loadScoutingReport()">Analyze</button>
-            <button class="btn btn-gold" id="btnExportScoutPdf" onclick="exportScoutingPdf()">Export Coaching Dossier (PDF)</button>
+            <button class="btn btn-gold" id="btnExportScoutPdf" onclick="exportScoutingPdf()">Export Coaching Report (PDF)</button>
             <button class="btn btn-secondary" id="btnExportScoutHtml" onclick="exportScoutingHtml()" style="font-size:11px;">Export HTML</button>
           </div>
         </div>
@@ -1524,6 +1517,36 @@
           </div>
           <div style="padding:16px 20px; overflow-y:auto; flex:1;" id="drilldownContent">
             <div class="spinner"></div> Loading play list...
+          </div>
+        </div>
+      </div>
+
+      <!-- EXPORT COACHING REPORT NOTIFICATION MODAL -->
+      <div id="exportNotificationModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(15,23,42,0.65); z-index:99999; justify-content:center; align-items:center; padding:20px;">
+        <div style="background:#ffffff; border-radius:12px; max-width:560px; width:100%; box-shadow:0 25px 50px -12px rgba(0,0,0,0.25); overflow:hidden; border:1px solid var(--border);">
+          <div style="padding:16px 20px; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; background:#f0fdf4;">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <span style="font-size:22px; color:#16a34a; line-height:1;">✓</span>
+              <div>
+                <div style="font-size:15px; font-weight:800; color:#166534;" id="exportModalTitle">Official Coaching Report Generated</div>
+                <div style="font-size:11.5px; color:#4b5563;" id="exportModalSubtitle">Ready for print &amp; game-week review</div>
+              </div>
+            </div>
+            <button class="btn btn-secondary" style="padding:4px 8px; font-size:12px;" onclick="closeExportModal()">✕</button>
+          </div>
+          <div style="padding:20px;">
+            <div style="margin-bottom:14px; font-size:12.5px; color:#374151; line-height:1.5;" id="exportModalMessage">
+              The scouting report has been created and saved directly to your Mac. You remain in the analytics app.
+            </div>
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:12px; font-size:11.5px; margin-bottom:18px;">
+              <div style="margin-bottom:6px;"><strong>📁 Desktop:</strong> <code style="color:#064e3b; word-break:break-all;" id="exportModalDesktopPath">~/Desktop/...</code></div>
+              <div><strong>📥 Downloads:</strong> <code style="color:#2563eb; word-break:break-all;" id="exportModalDownloadsPath">~/Downloads/...</code></div>
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:8px;">
+              <button class="btn btn-secondary" id="btnExportModalReveal" onclick="revealExportFile()">📂 Reveal in Finder</button>
+              <button class="btn btn-primary" id="btnExportModalOpen" onclick="openExportFile()" style="background:#064e3b; border-color:#064e3b;">📄 Open in Preview</button>
+              <button class="btn btn-secondary" onclick="closeExportModal()">Done</button>
+            </div>
           </div>
         </div>
       </div>
@@ -2423,11 +2446,10 @@
         const pName = starter ? starter.player_name : 'Open';
         const snaps = starter ? `${starter.snaps || 0} snp` : '0 snp';
         const statLine = starter && starter.stat_line ? starter.stat_line : null;
-        const rating = starter ? (starter.rating || 74) : '--';
-        const grade = starter ? (starter.grade || 'C') : '';
-        const gradeColor = starter ? (starter.grade_color || '#1d4ed8') : '#94a3b8';
-        const gradeBg = starter ? (starter.grade_bg || '#dbeafe') : '#f1f5f9';
-        const dotBorder = starter ? (starter.dot_border || '#1e40af') : '#cbd5e1';
+        const isDef = depthState.unit === 'defense';
+        const isST = depthState.unit === 'special_teams';
+        const dotBg = starter ? (isDef ? '#1e3a8a' : (isST ? '#64748b' : '#064e3b')) : '#94a3b8';
+        const dotBorder = starter ? (isDef ? '#172554' : (isST ? '#475569' : '#022c22')) : '#cbd5e1';
 
         // Clean short name for vertical card: "Marcus Davis" -> "M. Davis"
         let shortName = pName;
@@ -2448,13 +2470,12 @@
         ` : '';
 
         return `
-          <div class="player-dot-node" style="left:${pos.x}%; top:${pos.y}%;" onclick="focusPositionCard('${pos.code}')" title="${pos.name}: ${escapeHtml(pName)} (#${jNum}) | Rating: ${rating} OVR | ${statLine || snaps}">
+          <div class="player-dot-node" style="left:${pos.x}%; top:${pos.y}%;" onclick="focusPositionCard('${pos.code}')" title="${pos.name}: ${escapeHtml(pName)} (#${jNum}) | ${statLine || snaps}">
             <span class="player-dot-pos-tag">${escapeHtml(posTag)}</span>
-            <div class="player-dot-circle" style="background:${gradeColor}; border-color:${dotBorder};">
+            <div class="player-dot-circle" style="background:${dotBg}; border-color:${dotBorder};">
               ${jNum}
             </div>
             <div class="player-dot-name" title="${escapeHtml(pName)}">${escapeHtml(shortName)}</div>
-            ${starter ? `<div class="player-dot-rating" style="background:${gradeBg}; color:${gradeColor}; border:1px solid ${dotBorder};">${rating} OVR</div>` : ''}
             ${statBoxHtml}
           </div>
         `;
@@ -2491,21 +2512,18 @@
                 const j = p.jersey_number ? `#${escapeHtml(p.jersey_number)}` : '#--';
                 const pCode = p.player_code || '';
                 const isManual = p.manual_rank != null;
-                const rating = p.rating || 72;
-                const grade = p.grade || 'C';
-                const gradeCol = p.grade_color || '#64748b';
-                const gradeBg = p.grade_bg || '#f1f5f9';
-                const dotBorder = p.dot_border || '#cbd5e1';
+                const isDef = depthState.unit === 'defense';
+                const dotCol = isStarter ? (isDef ? '#1e3a8a' : '#064e3b') : '#64748b';
+                const dotBdr = isStarter ? (isDef ? '#172554' : '#022c22') : '#475569';
 
                 return `
                   <div class="depth-player-row ${isStarter ? 'starter-row' : ''}">
                     <div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1;">
                       <span class="depth-rank-badge ${rClass}">${rLabel}</span>
-                      <span style="display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:50%; background:${gradeCol}; color:#ffffff; font-size:11px; font-weight:900; border:1px solid ${dotBorder}; box-shadow:0 1px 3px rgba(0,0,0,0.12); flex-shrink:0;">${rawJ}</span>
+                      <span style="display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:50%; background:${dotCol}; color:#ffffff; font-size:11px; font-weight:900; border:1px solid ${dotBdr}; box-shadow:0 1px 3px rgba(0,0,0,0.12); flex-shrink:0;">${rawJ}</span>
                       <div style="min-width:0;">
                         <div style="font-size:13px; font-weight:700; color:var(--text-main); display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                           <span style="cursor:pointer;" onclick="openPlayerSnapsFromDepth('${escapeHtml(p.player_name)}', '${pCode}')" title="Click to view snaps breakdown">${escapeHtml(p.player_name)}</span>
-                          <span style="font-size:10px; font-weight:800; color:${gradeCol}; background:${gradeBg}; border:1px solid ${dotBorder}; padding:1px 5px; border-radius:3px;">${rating} OVR • Grade ${grade}</span>
                           ${isManual ? '<span title="Coaching Manual Override Active" style="font-size:10px; color:var(--accent-gold);">★</span>' : ''}
                         </div>
                         <div style="font-size:11px; color:var(--text-muted); margin-top:1px;">
@@ -2577,20 +2595,21 @@
 
     async function promoteDepthPlayer(posCode, playerCode) {
       if (!depthState.data || !depthState.data.units) return;
-      const unitData = depthState.data.units[depthState.unit];
-      if (!unitData) return;
-
-      const posObj = (unitData.positions || []).find(p => p.code === posCode);
+      let posObj = null;
+      for (const u of Object.values(depthState.data.units)) {
+        const found = (u.positions || []).find(p => p.code === posCode);
+        if (found) { posObj = found; break; }
+      }
       if (!posObj) return;
 
-      const currList = (posObj.players || []).map(p => p.player_code);
+      const currList = (posObj.players || []).map(p => p.player_code).filter(Boolean);
       const nextList = [playerCode, ...currList.filter(c => c !== playerCode)];
 
       try {
         const team = depthState.team;
         const res = await fetch(`/api/team/${encodeURIComponent(team)}/depth-chart/reorder?passkey=${encodeURIComponent(currentPasskey)}`, {
           method: "POST",
-          headers: getAuthHeaders(),
+          headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
           body: JSON.stringify({
             position_code: posCode,
             player_codes: nextList,
@@ -2902,11 +2921,8 @@
 
         const rawJ = starter && starter.jersey_number ? starter.jersey_number : '--';
         const pName = starter ? starter.player_name : 'Open';
-        const rating = starter ? (starter.rating || 74) : '--';
-        const grade = starter ? (starter.grade || 'C') : '';
-        const gradeColor = starter ? (starter.grade_color || '#1d4ed8') : '#94a3b8';
-        const gradeBg = starter ? (starter.grade_bg || '#dbeafe') : '#f1f5f9';
-        const dotBorder = starter ? (starter.dot_border || '#1e40af') : '#cbd5e1';
+        const dotBg = starter ? (isDef ? '#1e3a8a' : '#064e3b') : '#94a3b8';
+        const dotBorder = starter ? (isDef ? '#172554' : '#022c22') : '#cbd5e1';
         const statLine = starter && starter.stat_line ? starter.stat_line : null;
         const sizeStr = starter && starter.size_str ? starter.size_str : '';
 
@@ -2928,14 +2944,13 @@
         ` : '';
 
         return `
-          <div class="player-dot-node" style="left:${x}%; top:${y}%;" title="${pos.name}: ${escapeHtml(pName)} (#${rawJ}) | Rating: ${rating} OVR | ${sizeStr} | ${statLine || '0 snp'}">
+          <div class="player-dot-node" style="left:${x}%; top:${y}%;" title="${pos.name}: ${escapeHtml(pName)} (#${rawJ}) | ${sizeStr} | ${statLine || '0 snp'}">
             <span class="player-dot-pos-tag">${escapeHtml(posTag)}</span>
-            <div class="player-dot-circle" style="background:${gradeColor}; border-color:${dotBorder};">
+            <div class="player-dot-circle" style="background:${dotBg}; border-color:${dotBorder};">
               ${rawJ}
             </div>
             <div class="player-dot-name" title="${escapeHtml(pName)}">${escapeHtml(shortName)}</div>
             ${sizeStr ? `<div style="font-size:6.8px; font-weight:700; color:#94a3b8; line-height:1.1; margin-top:1px;">${escapeHtml(sizeStr)}</div>` : ''}
-            ${starter ? `<div class="player-dot-rating" style="background:${gradeBg}; color:${gradeColor}; border:1px solid ${dotBorder};">${rating} OVR</div>` : ''}
             ${statBoxHtml}
           </div>
         `;
@@ -2955,17 +2970,13 @@
         const stPhys = starter ? [starter.class_year, starter.height_str, starter.weight_lbs ? starter.weight_lbs + ' lbs' : ''].filter(x => x && x !== '-').join(' • ') : '';
         const stSnaps = starter ? `${starter.snaps || 0} Snaps` : '0 Snaps';
 
-        const stRating = starter ? (starter.rating || 74) : '--';
-        const stGrade = starter ? (starter.grade || 'C') : '';
-        const stGCol = starter ? (starter.grade_color || '#1d4ed8') : '#94a3b8';
-        const stGBg = starter ? (starter.grade_bg || '#dbeafe') : '#f1f5f9';
-        const stGBorder = starter ? (starter.dot_border || '#1e40af') : '#cbd5e1';
+        const dotBg = starter ? (isDef ? '#1e3a8a' : '#064e3b') : '#94a3b8';
+        const dotBdr = starter ? (isDef ? '#172554' : '#022c22') : '#cbd5e1';
 
         const dotHtml = starter
-          ? `<span style="display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; border-radius:50%; background:${stGCol}; color:#ffffff; font-size:10px; font-weight:800; border:1px solid ${stGBorder}; box-shadow:0 1px 2px rgba(0,0,0,0.15); margin-right:5px; flex-shrink:0;">${rawJ}</span>`
+          ? `<span style="display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; border-radius:50%; background:${dotBg}; color:#ffffff; font-size:10px; font-weight:800; border:1px solid ${dotBdr}; box-shadow:0 1px 2px rgba(0,0,0,0.15); margin-right:5px; flex-shrink:0;">${rawJ}</span>`
           : `<span style="display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; border-radius:50%; background:#94a3b8; color:#ffffff; font-size:10px; font-weight:800; margin-right:5px; flex-shrink:0;">--</span>`;
 
-        const gradePill = starter ? `<span style="font-size:9.5px; font-weight:800; color:${stGCol}; background:${stGBg}; border:1px solid ${stGBorder}; padding:1px 4px; border-radius:3px; margin-left:4px;">${stRating} OVR</span>` : '';
         const stStat = starter && starter.stat_line ? `<div style="margin-left:60px; margin-top:2px;"><span style="font-size:10px; font-weight:700; color:#334155; background:#f8fafc; border:1px solid #cbd5e1; border-radius:3px; padding:1px 6px; display:inline-block;">${escapeHtml(starter.stat_line)}</span></div>` : '';
 
         let secRow = '';
@@ -2974,13 +2985,11 @@
           const secRawJ = second.jersey_number || '--';
           const secJ = second.jersey_number ? `#${escapeHtml(second.jersey_number)}` : '#--';
           const secCy = second.class_year ? `(${escapeHtml(second.class_year)})` : '';
-          const secRating = second.rating || 70;
-          const secGCol = second.grade_color || '#64748b';
           const secStat = second.stat_line ? ` <span style="color:#0f172a; font-weight:700; background:#f1f5f9; padding:1px 4px; border-radius:2px; font-size:9.5px;">[${escapeHtml(second.stat_line)}]</span>` : '';
-          const secDot = `<span style="display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border-radius:50%; background:${secGCol}; color:#ffffff; font-size:8.5px; font-weight:800; margin-right:4px; vertical-align:middle;">${secRawJ}</span>`;
+          const secDot = `<span style="display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border-radius:50%; background:#64748b; color:#ffffff; font-size:8.5px; font-weight:800; margin-right:4px; vertical-align:middle;">${secRawJ}</span>`;
           secRow = `
             <div style="display:flex; justify-content:space-between; align-items:center; margin-left:60px; font-size:11px; color:var(--text-muted); margin-top:2px;">
-              <span><strong style="color:#94a3b8; font-size:9.5px;">2nd:</strong> ${secDot} <strong>${secJ}</strong> ${secName} ${secCy} <span style="font-size:9px; color:${secGCol}; font-weight:800;">(${secRating} OVR)</span>${secStat}</span>
+              <span><strong style="color:#94a3b8; font-size:9.5px;">2nd:</strong> ${secDot} <strong>${secJ}</strong> ${secName} ${secCy}${secStat}</span>
               <span style="font-size:10px;">${second.snaps || 0} snp</span>
             </div>
           `;
@@ -2995,7 +3004,6 @@
                 <span class="badge ${badgeClass}" style="min-width:32px; text-align:center; padding:2px 4px; font-size:10px;">${pos.code}</span>
                 ${dotHtml}
                 <strong style="font-size:12.5px; color:var(--text-main);">${stJ} ${stName}</strong>
-                ${gradePill}
                 ${stPhys ? `<span style="font-size:11px; color:var(--text-muted); margin-left:2px;">(${stPhys})</span>` : ''}
               </div>
               <span style="font-size:11px; font-weight:700; color:${starter && starter.snaps > 0 ? 'var(--accent-green)' : 'var(--text-muted)'};">${stSnaps}</span>
@@ -3015,10 +3023,8 @@
           const rawJ = starter.jersey_number || '--';
           const j = starter.jersey_number ? `#${escapeHtml(starter.jersey_number)}` : '';
           const stat = starter.stat_line ? ` [${escapeHtml(starter.stat_line)}]` : '';
-          const rating = starter.rating || 72;
-          const col = starter.grade_color || '#64748b';
-          const dot = `<span style="display:inline-flex; align-items:center; justify-content:center; width:17px; height:17px; border-radius:50%; background:${col}; color:#ffffff; font-size:8px; font-weight:800; margin-right:3px; vertical-align:middle;">${rawJ}</span>`;
-          return `<span><strong>[${p.code}]</strong> ${dot}${j} ${escapeHtml(starter.player_name)} (${rating} OVR)${stat}</span>`;
+          const dot = `<span style="display:inline-flex; align-items:center; justify-content:center; width:17px; height:17px; border-radius:50%; background:#64748b; color:#ffffff; font-size:8px; font-weight:800; margin-right:3px; vertical-align:middle;">${rawJ}</span>`;
+          return `<span><strong>[${p.code}]</strong> ${dot}${j} ${escapeHtml(starter.player_name)}${stat}</span>`;
         }
         return `<span><strong>[${p.code}]</strong> Open</span>`;
       }).join(' • ');
@@ -3031,15 +3037,6 @@
               <div style="font-size:11.5px; color:var(--text-muted);">Tactical Whiteboard Formation Board &bull; Evaluated Roster: ${dc.total_roster || 0} &bull; Stat Leaders: ${dc.players_with_stats_count || 0}</div>
             </div>
             <span class="badge badge-neutral" style="font-size:11px;">Vertical Unit Split</span>
-          </div>
-
-          <!-- Grade Legend -->
-          <div style="display:flex; align-items:center; justify-content:center; gap:16px; margin-bottom:14px; font-size:10px; font-weight:700; color:#475569; background:#f8fafc; border:1px solid #e2e8f0; padding:5px 12px; border-radius:4px; flex-wrap:wrap;">
-            <span style="color:#0f172a; font-weight:800; text-transform:uppercase;">Rating Tier Key:</span>
-            <span><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#15803d; vertical-align:middle; margin-right:3px;"></span>90-99 Elite</span>
-            <span><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#1d4ed8; vertical-align:middle; margin-right:3px;"></span>80-89 Starter</span>
-            <span><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#b45309; vertical-align:middle; margin-right:3px;"></span>72-79 Solid</span>
-            <span><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#64748b; vertical-align:middle; margin-right:3px;"></span>&lt;72 Developing</span>
           </div>
 
           <!-- TACTICAL WHITEBOARD FIELD VIEW (MATCHUP FORMATION) -->
@@ -3175,8 +3172,6 @@
       const rp = data.run_pass_ratio;
       const ym = data.yards_metrics;
       const dt = data.downs_tendencies;
-      const dist = data.distance_tendencies;
-      const zt = data.zone_tendencies;
 
       container.innerHTML = `
         ${scheduleHtml}
@@ -3215,7 +3210,7 @@
         </div>
 
         <!-- Tendencies Grids -->
-        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap:18px; margin-bottom:24px;">
+        <div style="display:grid; grid-template-columns: 1fr; gap:18px; margin-bottom:24px;">
           <!-- Down Breakdown -->
           <div class="grid-min-zero" style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:16px;">
             <div style="font-size:13px; font-weight:700; color:var(--text-main); margin-bottom:12px; text-transform:uppercase;">Tendency by Down</div>
@@ -3237,52 +3232,6 @@
                       </tr>
                     `;
                   }).join("")}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <!-- Distance Breakdown -->
-          <div class="grid-min-zero" style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:16px;">
-            <div style="font-size:13px; font-weight:700; color:var(--text-main); margin-bottom:12px; text-transform:uppercase;">Tendency by Distance</div>
-            <div class="table-container" style="border:none; background:transparent;">
-              <table class="tendency-table">
-                <thead>
-                  <tr><th>Situation</th><th>Plays</th><th>Run %</th><th>Pass %</th><th>Avg Gain</th></tr>
-                </thead>
-                <tbody>
-                  ${Object.values(dist).map(s => `
-                    <tr>
-                      <td><strong>${escapeHtml(s.label)}</strong></td>
-                      <td>${s.total_plays}</td>
-                      <td><span style="color:var(--accent-gold); font-weight:700;">${s.run_pct}%</span></td>
-                      <td><span style="color:var(--accent-blue); font-weight:700;">${s.pass_pct}%</span></td>
-                      <td><strong>${s.avg_gain} yds</strong></td>
-                    </tr>
-                  `).join("")}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <!-- Field Zone Breakdown -->
-          <div class="grid-min-zero" style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:16px;">
-            <div style="font-size:13px; font-weight:700; color:var(--text-main); margin-bottom:12px; text-transform:uppercase;">Tendency by Field Zone</div>
-            <div class="table-container" style="border:none; background:transparent;">
-              <table class="tendency-table">
-                <thead>
-                  <tr><th>Zone</th><th>Plays</th><th>Run %</th><th>Pass %</th><th>Avg Gain</th></tr>
-                </thead>
-                <tbody>
-                  ${Object.values(zt).map(s => `
-                    <tr>
-                      <td><strong>${escapeHtml(s.zone)}</strong></td>
-                      <td>${s.total_plays}</td>
-                      <td><span style="color:var(--accent-gold); font-weight:700;">${s.run_pct}%</span></td>
-                      <td><span style="color:var(--accent-blue); font-weight:700;">${s.pass_pct}%</span></td>
-                      <td><strong>${s.avg_gain} yds</strong></td>
-                    </tr>
-                  `).join("")}
                 </tbody>
               </table>
             </div>
@@ -3377,6 +3326,43 @@
       `).join("");
     }
 
+    // --- EXPORT COACHING REPORT HELPERS & MODAL HANDLERS ---
+    let currentExportDesktopPath = "";
+    let currentExportDownloadsPath = "";
+
+    async function openExportFile() {
+      const p = currentExportDesktopPath || currentExportDownloadsPath;
+      if (!p) return;
+      try {
+        await fetch("/api/system/open-file", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+          body: JSON.stringify({ filepath: p })
+        });
+      } catch (err) {
+        console.error("Failed to open file:", err);
+      }
+    }
+
+    async function revealExportFile() {
+      const p = currentExportDesktopPath || currentExportDownloadsPath;
+      if (!p) return;
+      try {
+        await fetch("/api/system/reveal-file", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+          body: JSON.stringify({ filepath: p })
+        });
+      } catch (err) {
+        console.error("Failed to reveal file:", err);
+      }
+    }
+
+    function closeExportModal() {
+      const modal = document.getElementById("exportNotificationModal");
+      if (modal) modal.style.display = "none";
+    }
+
     // --- EXPORT SCOUTING REPORT (HTML) ---
     async function exportScoutingHtml() {
       if (!currentScoutTeam) {
@@ -3400,22 +3386,31 @@
           throw new Error(errData.detail || `Server returned ${res.status}`);
         }
 
-        const htmlContent = await res.text();
-        const cleanTeam = currentScoutTeam.replace(/[^a-zA-Z0-9]/g, '_');
-        const filename = `Scouting_Report_${cleanTeam}_${currentScoutPhase.toUpperCase()}_${season}_${new Date().toISOString().slice(0, 10)}.html`;
+        const filepath = res.headers.get("X-Export-Filepath") || "";
+        const desktopPath = res.headers.get("X-Export-Desktop-Path") || filepath;
+        const filename = res.headers.get("X-Export-Filename") || "Scouting_Report.html";
 
-        // Direct browser file download to Downloads folder
-        const blob = new Blob([htmlContent], { type: "text/html;charset=utf-8" });
-        const downloadUrl = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = downloadUrl;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(downloadUrl);
+        currentExportDesktopPath = desktopPath;
+        currentExportDownloadsPath = filepath;
 
-        alert(`Coaching report downloaded directly to your Downloads folder:\n${filename}`);
+        document.getElementById("exportModalTitle").innerText = "HTML Scouting Report Generated";
+        document.getElementById("exportModalSubtitle").innerText = `${currentScoutTeam} • ${currentScoutPhase.toUpperCase()} Phase (${season})`;
+        document.getElementById("exportModalMessage").innerHTML = `
+          The standalone coaching report for <strong>${escapeHtml(currentScoutTeam)}</strong> has been generated and saved locally on your Mac.
+          <br><br>
+          <strong>You remain safely inside the analytics dashboard.</strong> Click below to view the report or locate it in Finder.
+        `;
+        document.getElementById("exportModalDesktopPath").innerText = desktopPath || "Saved to Desktop";
+        document.getElementById("exportModalDownloadsPath").innerText = filepath || "Saved to Downloads";
+
+        const openBtn = document.getElementById("btnExportModalOpen");
+        if (openBtn) {
+          openBtn.innerText = "🌐 Open in Browser";
+          openBtn.style.display = "inline-flex";
+        }
+
+        const modal = document.getElementById("exportNotificationModal");
+        if (modal) modal.style.display = "flex";
       } catch (err) {
         alert(`Failed to export coaching report: ${err.message}`);
       } finally {
@@ -3439,29 +3434,37 @@
       }
 
       try {
-        const url = `/api/scouting/export-pdf?team_name=${encodeURIComponent(team)}&season=${encodeURIComponent(season)}&passkey=${encodeURIComponent(currentPasskey)}`;
+        const url = `/api/scouting/export-pdf?team_name=${encodeURIComponent(team)}&season=${encodeURIComponent(season)}&output_format=json&auto_open=true&passkey=${encodeURIComponent(currentPasskey)}`;
         const res = await fetch(url, { headers: getAuthHeaders() });
         if (!res.ok) {
           const errData = await res.json().catch(() => ({}));
           throw new Error(errData.detail || `Server returned ${res.status}`);
         }
 
-        const blob = await res.blob();
-        const cleanTeam = team.replace(/[^a-zA-Z0-9]/g, '_');
-        const filename = `Coaching_Dossier_FPC_vs_${cleanTeam}_${season}.pdf`;
+        const data = await res.json();
+        currentExportDesktopPath = data.desktop_path || "";
+        currentExportDownloadsPath = data.downloads_path || "";
 
-        const downloadUrl = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = downloadUrl;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(downloadUrl);
+        document.getElementById("exportModalTitle").innerText = "Coaching Report PDF Ready";
+        document.getElementById("exportModalSubtitle").innerText = `Flagler Palm Coast vs ${team} (${season})`;
+        document.getElementById("exportModalMessage").innerHTML = `
+          The 4-page official coaching report for <strong>${escapeHtml(team)}</strong> has been compiled with real team statistics, statewide 6A rankings, verified depth chart, and automatically opened in macOS Preview.
+          <br><br>
+          <strong>You remain safely in the analytics platform.</strong>
+        `;
+        document.getElementById("exportModalDesktopPath").innerText = currentExportDesktopPath || "Saved to Desktop";
+        document.getElementById("exportModalDownloadsPath").innerText = currentExportDownloadsPath || "Saved to Downloads";
 
-        alert(`Official Coaching Dossier (PDF) successfully generated and saved to your Downloads and Desktop:\n${filename}`);
+        const openBtn = document.getElementById("btnExportModalOpen");
+        if (openBtn) {
+          openBtn.innerText = "📄 Open in Preview";
+          openBtn.style.display = "inline-flex";
+        }
+
+        const modal = document.getElementById("exportNotificationModal");
+        if (modal) modal.style.display = "flex";
       } catch (err) {
-        alert(`Failed to export PDF dossier: ${err.message}`);
+        alert(`Failed to export PDF coaching report: ${err.message}`);
       } finally {
         if (btn) {
           btn.disabled = false;

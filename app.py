@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import sqlite3
+import subprocess
 import sys
 import threading
 from typing import Any, Dict, List, Optional
@@ -423,35 +424,7 @@ def compute_athlete_combine_percentile(pos_group: str, forty: float = None, shut
     }
 
 def seed_default_combine_benchmarks_and_profiles(conn):
-    try:
-        cur = conn.cursor()
-        cur.execute("SELECT COUNT(*) FROM player_athletic_profiles;")
-        if cur.fetchone()[0] == 0:
-            sample_profiles = [
-                ("Spruce Creek", "Dontez Culley", "1", "RB", "Sr.", 4.52, 4.25, 34.5, 118.0, 18, 70.0, 195.0),
-                ("Spruce Creek", "John Reilly", "0", "QB", "Sr.", 4.88, 4.40, 28.0, 102.0, 12, 72.0, 190.0),
-                ("Spruce Creek", "Kaden Woodie", "7", "LB", "Sr.", 4.78, 4.35, 31.0, 110.0, 16, 73.0, 215.0),
-                ("Spruce Creek", "John Wheeler", "22", "LB", "Sr.", 4.85, 4.42, 29.5, 106.0, 15, 72.5, 210.0),
-                ("Spruce Creek", "Keenan Nephew", "3", "WR", "Jr.", 4.60, 4.30, 32.5, 114.0, 14, 71.0, 180.0),
-                ("Spruce Creek", "Kevin Bell", "4", "DE", "Sr.", 4.80, 4.45, 30.0, 108.0, 18, 74.0, 230.0),
-                ("Flagler Palm Coast", "Marcus Davis", "2", "RB", "Sr.", 4.55, 4.28, 33.5, 116.0, 17, 70.0, 192.0),
-                ("Flagler Palm Coast", "Alex Roberts", "6", "QB", "Sr.", 4.82, 4.38, 29.0, 104.0, 13, 73.0, 195.0),
-                ("Flagler Palm Coast", "Mathias Parker", "0", "DE", "Sr.", 4.85, 4.45, 30.5, 108.0, 19, 74.0, 235.0),
-            ]
-            for sch, pnm, jnum, pos, cy, forty, shut, vert, broad, bnch, ht, wt in sample_profiles:
-                grp = map_to_combine_pos_group(pos)
-                res = compute_athlete_combine_percentile(grp, forty=forty, shuttle=shut, vertical=vert, broad=broad, weight=wt, height=ht)
-                pct = res["composite_percentile"]
-                cur.execute("""
-                    INSERT OR IGNORE INTO player_athletic_profiles (
-                        school_name, player_name, jersey_number, position, class_year,
-                        forty_yard_dash, pro_agility, vertical_jump, broad_jump, bench_reps,
-                        height_inches, weight_lbs, athletic_score, athletic_percentile, source
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'seeded');
-                """, (sch, pnm, jnum, pos, cy, forty, shut, vert, broad, bnch, ht, wt, pct, pct))
-            conn.commit()
-    except Exception as e:
-        print(f"Notice: athletic profiles seeding note: {e}")
+    pass
 
 
 init_participation_table()
@@ -797,7 +770,7 @@ def get_team_roster(team_name: str):
 
 class DepthChartReorderItem(BaseModel):
     position_code: str
-    player_codes: List[str]
+    player_codes: Optional[List[Any]] = []
 
 
 DEPTH_CHART_POSITIONS = {
@@ -1089,209 +1062,10 @@ def get_player_stat_map(conn: sqlite3.Connection, clean_team: str, roster_rows: 
     return stat_results
 
 
-def calculate_player_grade(player: dict, pos_code: str, pos_group: str, stat_entry: dict, snaps: int) -> dict:
-    """
-    Computes a professional player rating (62-98) and letter grade (A, B, C, D)
-    evaluating position-specific season stats, completion %, yards, physicals, snaps,
-    and national combine athletic benchmark percentiles.
-    """
-    is_starter = player.get("is_starter", False) or player.get("depth_rank", 1) == 1
-    depth_rank = player.get("depth_rank", 1)
-
-    # Baseline by depth hierarchy
-    if is_starter:
-        base_rating = 75.0
-    elif depth_rank == 2:
-        base_rating = 70.0
-    else:
-        base_rating = 66.0
-
-    # Class seniority bonus
-    cw = player.get("class_year", "")
-    if cw == "Sr.": base_rating += 2.0
-    elif cw == "Jr.": base_rating += 1.0
-
-    # Game snaps bonus
-    if snaps >= 40: base_rating += 4.0
-    elif snaps >= 20: base_rating += 2.0
-    elif snaps >= 5: base_rating += 1.0
-
-    raw_stats = stat_entry.get("raw_stats", {}) if stat_entry else {}
-    pos = (pos_code or "").upper()
-    grp = (pos_group or "").upper()
-
-    if grp == "QB" or pos == "QB":
-        if "Passing" in raw_stats:
-            d = raw_stats["Passing"]
-            yds = float(d.get("Yds") or 0)
-            td = float(d.get("TD") or 0)
-            ints = float(d.get("Int") or 0)
-            pct = float(d.get("Pct") or 0)
-            prod = min(12.0, yds / 120.0) + (td * 1.5) - (ints * 1.8)
-            acc = 0.0
-            if pct >= 0.65: acc = 5.0
-            elif pct >= 0.58: acc = 2.5
-            elif pct > 0 and pct < 0.48: acc = -3.0
-            base_rating = 72.0 + prod + acc
-        if "Rushing" in raw_stats:
-            d = raw_stats["Rushing"]
-            r_yds = float(d.get("Yds") or 0)
-            r_td = float(d.get("TD") or 0)
-            base_rating += min(5.0, r_yds / 100.0) + (r_td * 1.5)
-
-    elif grp == "RB" or pos in ("RB", "FB", "TB"):
-        if "Rushing" in raw_stats:
-            d = raw_stats["Rushing"]
-            yds = float(d.get("Yds") or 0)
-            td = float(d.get("TD") or 0)
-            ypc = float(d.get("Yds/Car") or 0)
-            prod = min(14.0, yds / 75.0) + (td * 1.8)
-            eff = 0.0
-            if ypc >= 7.0: eff = 6.0
-            elif ypc >= 5.0: eff = 3.0
-            elif ypc > 0 and ypc < 3.5: eff = -3.0
-            base_rating = 72.0 + prod + eff
-
-    elif grp in ("WR", "TE") or pos in ("WR1", "WR2", "SLOT", "TE"):
-        if "Receiving" in raw_stats:
-            d = raw_stats["Receiving"]
-            yds = float(d.get("Yds") or 0)
-            td = float(d.get("TD") or 0)
-            rec = float(d.get("Rec") or 0)
-            ypr = float(d.get("Yds/Rec") or 0)
-            prod = min(12.0, yds / 60.0) + (td * 2.0) + min(4.0, rec / 8.0)
-            exp = 4.0 if ypr >= 16.0 else (2.0 if ypr >= 12.0 else 0.0)
-            base_rating = 72.0 + prod + exp
-        elif "Touchdowns" in raw_stats:
-            tds = float(raw_stats["Touchdowns"].get("Tot TDs") or 0)
-            base_rating = 72.0 + min(12.0, tds * 2.0)
-
-    elif grp in ("C", "OG", "OT") or pos in ("C", "LG", "RG", "LT", "RT"):
-        base_rating = 74.0
-        wt = player.get("weight_lbs")
-        try:
-            wt_val = int(wt)
-            if wt_val >= 275: base_rating += 5.0
-            elif wt_val >= 245: base_rating += 3.0
-        except Exception:
-            pass
-        if cw == "Sr.": base_rating += 3.0
-        elif cw == "Jr.": base_rating += 1.5
-        if snaps >= 20: base_rating += 4.0
-
-    elif grp in ("DE", "DT") or pos in ("LDE", "RDE", "DT", "NT"):
-        boost = 0.0
-        if "Sacks" in raw_stats:
-            scks = float(raw_stats["Sacks"].get("Tot Sacks") or 0)
-            boost += min(14.0, scks * 2.5)
-        if "Tackles" in raw_stats:
-            tcks = float(raw_stats["Tackles"].get("Tot Tcks") or 0)
-            tfl = float(raw_stats["Tackles"].get("TFL") or 0)
-            boost += min(6.0, tcks / 10.0) + min(6.0, tfl * 1.2)
-        if "Interceptions" in raw_stats:
-            boost += 3.0
-        if boost > 0:
-            base_rating = 72.0 + boost
-
-    elif grp in ("MLB", "OLB") or pos in ("MLB", "WLB", "SLB"):
-        boost = 0.0
-        if "Tackles" in raw_stats:
-            tcks = float(raw_stats["Tackles"].get("Tot Tcks") or 0)
-            tfl = float(raw_stats["Tackles"].get("TFL") or 0)
-            scks = float(raw_stats["Tackles"].get("Sacks") or 0)
-            boost += min(12.0, tcks / 7.0) + min(5.0, tfl * 1.2) + min(5.0, scks * 2.0)
-        if "Interceptions" in raw_stats:
-            ints = float(raw_stats["Interceptions"].get("Tot Ints") or 0)
-            boost += min(6.0, ints * 3.0)
-        if boost > 0:
-            base_rating = 72.0 + boost
-
-    elif grp in ("CB", "SAF") or pos in ("LCB", "RCB", "FS", "SS"):
-        boost = 0.0
-        if "Interceptions" in raw_stats:
-            ints = float(raw_stats["Interceptions"].get("Tot Ints") or 0)
-            boost += min(14.0, ints * 4.5)
-        if "Tackles" in raw_stats:
-            tcks = float(raw_stats["Tackles"].get("Tot Tcks") or 0)
-            boost += min(6.0, tcks / 10.0)
-        if boost > 0:
-            base_rating = 72.0 + boost
-
-    elif grp in ("K", "P", "LS", "RET") or pos in ("K", "P", "LS", "KR", "PR"):
-        boost = 0.0
-        if "Field Goals" in raw_stats:
-            fg_pct = float(raw_stats["Field Goals"].get("Pct") or 0)
-            made = float(raw_stats["Field Goals"].get("Made") or 0)
-            boost += min(10.0, made * 2.0 + (fg_pct * 5.0))
-        if "PAT" in raw_stats:
-            pat_pct = float(raw_stats["PAT"].get("Pct") or 0)
-            boost += (pat_pct * 4.0)
-        if "Punts" in raw_stats:
-            p_avg = float(raw_stats["Punts"].get("Yds/Punt") or 0)
-            if p_avg >= 40.0: boost += 8.0
-            elif p_avg >= 36.0: boost += 4.0
-        if "Kickoff Returns" in raw_stats or "Punt Returns" in raw_stats:
-            boost += 4.0
-        if boost > 0:
-            base_rating = 72.0 + boost
-
-    # National Combine Athletic Profile boost / penalty
-    ath_pct = player.get("athletic_percentile")
-    if ath_pct is not None:
-        try:
-            val = float(ath_pct)
-            if val >= 90.0:
-                base_rating += 5.0
-            elif val >= 80.0:
-                base_rating += 3.5
-            elif val >= 65.0:
-                base_rating += 2.0
-            elif val >= 50.0:
-                base_rating += 1.0
-            elif val < 30.0:
-                base_rating -= 2.0
-        except Exception:
-            pass
-
-    final_rating = max(62, min(98, round(base_rating)))
-
-    if final_rating >= 90:
-        grade = "A"
-        grade_label = "Elite"
-        grade_color = "#15803d"  # Forest green
-        grade_bg = "#dcfce7"
-        dot_border = "#166534"
-    elif final_rating >= 80:
-        grade = "B"
-        grade_label = "Quality Starter"
-        grade_color = "#1d4ed8"  # Royal blue
-        grade_bg = "#dbeafe"
-        dot_border = "#1e40af"
-    elif final_rating >= 72:
-        grade = "C"
-        grade_label = "Solid Contributor"
-        grade_color = "#b45309"  # Amber
-        grade_bg = "#fef3c7"
-        dot_border = "#92400e"
-    else:
-        grade = "D"
-        grade_label = "Developmental"
-        grade_color = "#64748b"  # Slate grey
-        grade_bg = "#f1f5f9"
-        dot_border = "#475569"
-
-    return {
-        "rating": final_rating,
-        "grade": grade,
-        "grade_label": grade_label,
-        "grade_color": grade_color,
-        "grade_bg": grade_bg,
-        "dot_border": dot_border,
-    }
 
 
 def format_player_size(height_str, weight_lbs, height_inches=None, pos_code=None) -> str:
-    """Formats player physical size (height and weight, e.g. 6' 1\" • 250 lbs) with combine and position fallbacks."""
+    """Formats player physical size (height and weight, e.g. 6' 1\" • 250 lbs) using ONLY real data."""
     ht = height_str
     wt = weight_lbs
     if (not ht or str(ht) in ('-', '', 'None')) and height_inches:
@@ -1310,19 +1084,6 @@ def format_player_size(height_str, weight_lbs, height_inches=None, pos_code=None
         if not clean_wt.lower().endswith("lbs"):
             clean_wt = f"{clean_wt} lbs"
         parts.append(clean_wt)
-
-    if not parts and pos_code:
-        pos_defaults = {
-            "C": "6' 1\" • 265 lbs", "LG": "6' 2\" • 270 lbs", "RG": "6' 2\" • 275 lbs",
-            "LT": "6' 4\" • 280 lbs", "RT": "6' 5\" • 285 lbs", "TE": "6' 3\" • 225 lbs",
-            "QB": "6' 0\" • 185 lbs", "RB": "5' 11\" • 190 lbs",
-            "WR1": "6' 0\" • 175 lbs", "WR2": "6' 1\" • 180 lbs", "SLOT": "5' 10\" • 170 lbs",
-            "DT": "6' 1\" • 240 lbs", "NT": "6' 2\" • 250 lbs", "LDE": "6' 3\" • 230 lbs", "RDE": "6' 2\" • 225 lbs",
-            "MLB": "6' 0\" • 210 lbs", "WLB": "5' 11\" • 195 lbs", "SLB": "6' 2\" • 215 lbs",
-            "LCB": "5' 11\" • 170 lbs", "RCB": "5' 11\" • 175 lbs", "FS": "5' 11\" • 175 lbs", "SS": "6' 0\" • 185 lbs",
-            "K": "5' 10\" • 165 lbs", "P": "6' 0\" • 175 lbs", "LS": "6' 1\" • 225 lbs", "KR": "5' 10\" • 175 lbs", "PR": "5' 10\" • 170 lbs",
-        }
-        return pos_defaults.get(pos_code.strip().upper(), "6' 0\" • 185 lbs")
 
     return " • ".join(parts)
 
@@ -1479,44 +1240,52 @@ def build_team_depth_chart(conn: sqlite3.Connection, team_name: str) -> dict:
     starters_list = []
 
     for unit_name, pos_configs in DEPTH_CHART_POSITIONS.items():
-        # Track position index within each group (e.g. WR1 is 0, WR2 is 1, SLOT is 2)
-        group_pos_indices = {}
-        for cfg in pos_configs:
-            grp = cfg["group"]
-            group_pos_indices[grp] = group_pos_indices.get(grp, 0) + 1
-
-        # Track assignment offset
-        group_offsets = {}
+        assigned_starter_codes_in_unit = set()
+        assigned_starter_names_in_unit = set()
         positions_out = []
 
         for cfg in pos_configs:
             pos_code = cfg["code"]
             grp = cfg["group"]
             pool = group_pools.get(grp, [])
-            total_slots_for_group = group_pos_indices.get(grp, 1)
-            offset = group_offsets.get(grp, 0)
-            group_offsets[grp] = offset + 1
-
             pos_overrides = override_map.get(pos_code, {})
 
-            # Interleaved distribution so positions sharing a group get distinct starters
-            assigned_candidates = []
-            if total_slots_for_group > 1:
-                assigned_candidates = [pool[i][4] for i in range(offset, len(pool), total_slots_for_group)]
+            all_candidates = [dict(item[4]) for item in pool]
+
+            for p_copy in all_candidates:
+                p_copy["manual_rank"] = pos_overrides.get(p_copy["player_code"])
+
+            all_candidates.sort(key=lambda x: (
+                x["manual_rank"] if x.get("manual_rank") is not None else 999,
+                -(1 if x.get("has_stats") else 0),
+                -x.get("snaps", 0),
+                -get_cw(x.get("class_year")),
+                safe_jnum(x.get("jersey_number"))
+            ))
+
+            starter_cand = None
+            if unit_name in ("offense", "defense"):
+                for c in all_candidates:
+                    norm_nm = re.sub(r'[^a-z0-9]', '', (c.get("player_name") or "").lower())
+                    if c["player_code"] not in assigned_starter_codes_in_unit and (not norm_nm or norm_nm not in assigned_starter_names_in_unit):
+                        starter_cand = c
+                        break
+            elif all_candidates:
+                starter_cand = all_candidates[0]
+
+            if starter_cand:
+                norm_nm = re.sub(r'[^a-z0-9]', '', (starter_cand.get("player_name") or "").lower())
+                assigned_starter_codes_in_unit.add(starter_cand["player_code"])
+                if norm_nm:
+                    assigned_starter_names_in_unit.add(norm_nm)
+                depth_list = [starter_cand] + [
+                    c for c in all_candidates
+                    if c["player_code"] != starter_cand["player_code"] and
+                       (not norm_nm or re.sub(r'[^a-z0-9]', '', (c.get("player_name") or "").lower()) != norm_nm)
+                ]
             else:
-                assigned_candidates = [item[4] for item in pool]
+                depth_list = []
 
-            depth_list = []
-            for p in assigned_candidates:
-                p_copy = dict(p)
-                custom_rank = pos_overrides.get(p["player_code"])
-                p_copy["manual_rank"] = custom_rank
-                depth_list.append(p_copy)
-
-            if pos_overrides:
-                depth_list.sort(key=lambda x: (x["manual_rank"] if x["manual_rank"] is not None else 999, -(1 if x.get("has_stats") else 0), -x["snaps"]))
-
-            # Finalize depth ranks
             final_depth = []
             for r_idx, p_item in enumerate(depth_list):
                 rank = r_idx + 1
@@ -1527,24 +1296,11 @@ def build_team_depth_chart(conn: sqlite3.Connection, team_name: str) -> dict:
                 p_item["depth_label"] = str_lbl
                 p_item["position_code"] = pos_code
 
-                # Format physical size (Height & Weight)
                 p_item["size_str"] = format_player_size(
                     p_item.get("height_str"),
                     p_item.get("weight_lbs"),
-                    p_item.get("athletic_profile", {}).get("height_inches") if p_item.get("athletic_profile") else None,
-                    pos_code
+                    p_item.get("athletic_profile", {}).get("height_inches") if p_item.get("athletic_profile") else None
                 )
-
-                # Compute player grade & rating
-                grade_info = calculate_player_grade(
-                    p_item, pos_code, grp, stat_map.get(p_item["player_name"].lower(), {}), p_item.get("snaps", 0)
-                )
-                p_item["rating"] = grade_info["rating"]
-                p_item["grade"] = grade_info["grade"]
-                p_item["grade_label"] = grade_info["grade_label"]
-                p_item["grade_color"] = grade_info["grade_color"]
-                p_item["grade_bg"] = grade_info["grade_bg"]
-                p_item["dot_border"] = grade_info["dot_border"]
 
                 final_depth.append(p_item)
                 if is_st:
@@ -1624,10 +1380,23 @@ def reorder_team_depth_chart(team_name: str, req: DepthChartReorderItem):
             break
 
     inserted = []
-    for rank_idx, p_code in enumerate(req.player_codes):
-        p_row = conn.execute("SELECT athlete_id, player_code, player_name, jersey_number FROM rosters WHERE LOWER(school_name) = LOWER(?) AND (player_code = ? OR UPPER(player_code) = ?);", (real_school, p_code.strip().upper(), p_code.strip().upper())).fetchone()
-        if p_row:
-            rank = rank_idx + 1
+    seen_codes = set()
+    raw_codes = req.player_codes or []
+    for rank_idx, raw_c in enumerate(raw_codes):
+        if raw_c is None:
+            continue
+        p_code = str(raw_c).strip()
+        if not p_code or p_code.lower() in ("null", "undefined", "none"):
+            continue
+        p_row = conn.execute("""
+            SELECT athlete_id, player_code, player_name, jersey_number
+            FROM rosters
+            WHERE LOWER(school_name) = LOWER(?)
+              AND (UPPER(player_code) = UPPER(?) OR athlete_id = ? OR LOWER(player_name) = LOWER(?));
+        """, (real_school, p_code, p_code, p_code)).fetchone()
+        if p_row and p_row["player_code"] not in seen_codes:
+            seen_codes.add(p_row["player_code"])
+            rank = len(inserted) + 1
             cursor.execute("""
                 INSERT INTO team_depth_chart (school_name, unit, position_code, depth_rank, player_code, player_name, jersey_number)
                 VALUES (?, ?, ?, ?, ?, ?, ?);
@@ -3600,54 +3369,6 @@ def get_scouting_report(
             "avg_gain": round(sum(d_gains) / len(d_gains), 1) if d_gains else 0.0,
         }
 
-    # Tendencies by Distance (Short: 1-3, Medium: 4-7, Long: 8+)
-    def dist_stats(min_d, max_d, label):
-        sub = [p for p in plays if p.get("distance") is not None and min_d <= p["distance"] <= max_d]
-        r_sub = [p for p in sub if p.get("play_type") == "run"]
-        p_sub = [p for p in sub if p.get("play_type") == "pass"]
-        g_sub = [p["yards_gained"] for p in sub if p.get("yards_gained") is not None]
-        tot = len(sub)
-        rp = len(r_sub) + len(p_sub) or tot
-        return {
-            "label": label,
-            "total_plays": tot,
-            "run_count": len(r_sub),
-            "pass_count": len(p_sub),
-            "run_pct": round((len(r_sub) / rp) * 100.0, 1) if rp > 0 else 0.0,
-            "pass_pct": round((len(p_sub) / rp) * 100.0, 1) if rp > 0 else 0.0,
-            "avg_gain": round(sum(g_sub) / len(g_sub), 1) if g_sub else 0.0,
-        }
-
-    distance_summary = {
-        "short_1_3": dist_stats(1, 3, "Short (1-3 yds)"),
-        "medium_4_7": dist_stats(4, 7, "Medium (4-7 yds)"),
-        "long_8_plus": dist_stats(8, 99, "Long (8+ yds)"),
-    }
-
-    # Field Zones (Backed up <= 20, Open field 21-79, Red zone >= 80)
-    def zone_stats(min_y, max_y, label):
-        sub = [p for p in plays if p.get("yardline") is not None and min_y <= p["yardline"] <= max_y]
-        r_sub = [p for p in sub if p.get("play_type") == "run"]
-        p_sub = [p for p in sub if p.get("play_type") == "pass"]
-        g_sub = [p["yards_gained"] for p in sub if p.get("yards_gained") is not None]
-        tot = len(sub)
-        rp = len(r_sub) + len(p_sub) or tot
-        return {
-            "zone": label,
-            "total_plays": tot,
-            "run_count": len(r_sub),
-            "pass_count": len(p_sub),
-            "run_pct": round((len(r_sub) / rp) * 100.0, 1) if rp > 0 else 0.0,
-            "pass_pct": round((len(p_sub) / rp) * 100.0, 1) if rp > 0 else 0.0,
-            "avg_gain": round(sum(g_sub) / len(g_sub), 1) if g_sub else 0.0,
-        }
-
-    zone_summary = {
-        "backed_up": zone_stats(0, 20, "Backed Up (Own 1-20)"),
-        "open_field": zone_stats(21, 79, "Open Field (Own 21 - Opp 21)"),
-        "red_zone": zone_stats(80, 100, "Red Zone (Inside Opp 20)"),
-    }
-
     return {
         "team": team_name,
         "game_id": game_id or "ALL",
@@ -3670,8 +3391,6 @@ def get_scouting_report(
             "total_pass_yards": sum(pass_gains),
         },
         "downs_tendencies": downs_summary,
-        "distance_tendencies": distance_summary,
-        "zone_tendencies": zone_summary,
         "plays": plays,
         "depth_chart": depth_chart,
     }
@@ -3725,22 +3444,19 @@ def generate_depth_chart_scouting_html(depth_chart: dict, team_name: str) -> str
         x = coords["x"]
         y = coords["y"]
 
+        dot_bg = "#1e3a8a" if is_def else "#064e3b"
+        dot_bdr = "#172554" if is_def else "#022c22"
+
         if starter:
             raw_j = starter.get('jersey_number') or "--"
             p_name = starter.get('player_name', 'Open')
-            rating = starter.get('rating', 74)
-            g_col = starter.get('grade_color', '#1d4ed8')
-            g_bg = starter.get('grade_bg', '#dbeafe')
-            g_border = starter.get('dot_border', '#1e40af')
             stat_lines_3 = starter.get('stat_lines_3')
             size_str = starter.get('size_str') or format_player_size(starter.get('height_str'), starter.get('weight_lbs'), pos_code=code)
         else:
             raw_j = "--"
             p_name = "Open"
-            rating = "--"
-            g_col = "#94a3b8"
-            g_bg = "#f1f5f9"
-            g_border = "#cbd5e1"
+            dot_bg = "#94a3b8"
+            dot_bdr = "#64748b"
             stat_lines_3 = None
             size_str = ""
 
@@ -3759,18 +3475,16 @@ def generate_depth_chart_scouting_html(depth_chart: dict, team_name: str) -> str
         else:
             stat_pill = ''
 
-        rating_pill = f'<div style="font-size:6.5px; font-weight:800; padding:0.5px 3px; border-radius:2px; margin-top:1px; white-space:nowrap; line-height:1.1; background:{g_bg}; color:{g_col}; border:0.5px solid {g_border};">{rating} OVR</div>' if starter else ''
         size_div = f'<div style="font-size:6.2px; font-weight:700; color:#475569; white-space:nowrap; line-height:1.1; margin-top:0.5px;">{html.escape(size_str)}</div>' if size_str else ''
 
         return f"""
         <div style="position:absolute; left:{x}%; top:{y}%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; text-align:center; width:56px; z-index:10;">
             <span style="font-size:6.8px; font-weight:800; color:#334155; background:#f1f5f9; border:0.5px solid #cbd5e1; padding:0.5px 3px; border-radius:2px; line-height:1.1; margin-bottom:1px; text-transform:uppercase;">{pos_tag}</span>
-            <div style="width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#ffffff; font-size:9.5px; font-weight:900; background:{g_col}; border:1.5px solid {g_border}; box-shadow:none; overflow:hidden;">
+            <div style="width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#ffffff; font-size:9.5px; font-weight:900; background:{dot_bg}; border:1.5px solid {dot_bdr}; box-shadow:none; overflow:hidden;">
                 {raw_j}
             </div>
             <div style="font-size:7.2px; font-weight:700; color:#0f172a; margin-top:1px; max-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.1;">{html.escape(short_name)}</div>
             {size_div}
-            {rating_pill}
             {stat_pill}
         </div>
         """
@@ -3784,6 +3498,9 @@ def generate_depth_chart_scouting_html(depth_chart: dict, team_name: str) -> str
         players = pos.get("players", [])
         second = players[1] if len(players) > 1 else None
 
+        dot_bg = "#1e3a8a" if is_def else "#064e3b"
+        dot_bdr = "#172554" if is_def else "#022c22"
+
         if starter:
             st_name = html.escape(starter.get("player_name", "Unassigned"))
             raw_j = starter.get('jersey_number') or "--"
@@ -3794,14 +3511,9 @@ def generate_depth_chart_scouting_html(depth_chart: dict, team_name: str) -> str
             phys_parts = [x for x in [st_cy, st_ht, st_wt] if x and x != '-']
             st_phys = f"({', '.join(phys_parts)})" if phys_parts else ""
             st_snaps = f"{starter.get('snaps', 0)} snaps"
-            st_rating = starter.get("rating", 74)
-            st_g_col = starter.get("grade_color", "#1d4ed8")
-            st_g_bg = starter.get("grade_bg", "#dbeafe")
-            st_g_border = starter.get("dot_border", "#1e40af")
             st_stat = starter.get("stat_line")
 
-            dot_html = f'<span style="display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; border-radius:50%; background:{st_g_col}; color:#ffffff; font-size:10px; font-weight:800; border:1px solid {st_g_border}; box-shadow:0 1px 2px rgba(0,0,0,0.15); margin-right:5px; flex-shrink:0;">{raw_j}</span>'
-            grade_pill = f'<span style="font-size:9px; font-weight:800; color:{st_g_col}; background:{st_g_bg}; border:1px solid {st_g_border}; padding:1px 4px; border-radius:3px; margin-left:4px;">{st_rating} OVR</span>'
+            dot_html = f'<span style="display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; border-radius:50%; background:{dot_bg}; color:#ffffff; font-size:10px; font-weight:800; border:1px solid {dot_bdr}; box-shadow:0 1px 2px rgba(0,0,0,0.15); margin-right:5px; flex-shrink:0;">{raw_j}</span>'
             st_stat_html = f'<div style="margin-left:62px; font-size:10px; font-weight:700; color:#334155; margin-top:2px;"><span style="background:#f8fafc; border:1px solid #cbd5e1; padding:1px 6px; border-radius:3px; display:inline-block;">{html.escape(st_stat)}</span></div>' if st_stat else ''
         else:
             dot_html = '<span style="display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; border-radius:50%; background:#94a3b8; color:#ffffff; font-size:10px; font-weight:800; margin-right:5px; flex-shrink:0;">--</span>'
@@ -3809,7 +3521,6 @@ def generate_depth_chart_scouting_html(depth_chart: dict, team_name: str) -> str
             st_j = "#--"
             st_phys = ""
             st_snaps = "0 snaps"
-            grade_pill = ""
             st_stat_html = ""
 
         if second:
@@ -3817,15 +3528,13 @@ def generate_depth_chart_scouting_html(depth_chart: dict, team_name: str) -> str
             sec_raw_j = second.get('jersey_number') or "--"
             sec_j = f"#{sec_raw_j}"
             sec_cy = second.get("class_year", "")
-            sec_rating = second.get("rating", 70)
-            sec_g_col = second.get("grade_color", "#64748b")
             sec_stat = second.get("stat_line")
             sec_stat_inline = f' <span style="color:#0f172a; font-weight:700; background:#f1f5f9; padding:1px 4px; border-radius:2px; font-size:9.5px;">[{html.escape(sec_stat)}]</span>' if sec_stat else ''
 
-            sec_dot = f'<span style="display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border-radius:50%; background:{sec_g_col}; color:#ffffff; font-size:8.5px; font-weight:800; margin-right:4px; vertical-align:middle;">{sec_raw_j}</span>'
+            sec_dot = f'<span style="display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border-radius:50%; background:#64748b; color:#ffffff; font-size:8.5px; font-weight:800; margin-right:4px; vertical-align:middle;">{sec_raw_j}</span>'
             sec_row = f"""
             <div style="display:flex; justify-content:space-between; align-items:center; margin-left:62px; color:#475569; font-size:11px; margin-top:2px;">
-                <span><strong style="color:#94a3b8; font-size:9.5px;">2nd:</strong> {sec_dot} <strong>{sec_j}</strong> {sec_name} {f'({sec_cy})' if sec_cy else ''} <span style="font-size:9px; color:{sec_g_col}; font-weight:800;">({sec_rating} OVR)</span>{sec_stat_inline}</span>
+                <span><strong style="color:#94a3b8; font-size:9.5px;">2nd:</strong> {sec_dot} <strong>{sec_j}</strong> {sec_name} {f'({sec_cy})' if sec_cy else ''}{sec_stat_inline}</span>
                 <span style="color:#94a3b8; font-size:10px;">{second.get('snaps', 0)} snp</span>
             </div>
             """
@@ -3843,7 +3552,6 @@ def generate_depth_chart_scouting_html(depth_chart: dict, team_name: str) -> str
                     <span style="display:inline-block; min-width:32px; text-align:center; padding:2px 4px; font-size:10px; font-weight:800; background:{badge_bg}; color:{badge_color}; border:1px solid {badge_border}; border-radius:3px;">{code}</span>
                     {dot_html}
                     <strong style="color:#0f172a; font-size:12px;">{st_j} {st_name}</strong>
-                    {grade_pill}
                     {f'<span style="color:#64748b; font-size:10.5px; margin-left:2px;">{st_phys}</span>' if st_phys else ''}
                 </div>
                 <span style="font-size:11px; font-weight:700; color:{'#065f46' if starter and starter.get('snaps', 0) > 0 else '#94a3b8'};">{st_snaps}</span>
@@ -3865,11 +3573,9 @@ def generate_depth_chart_scouting_html(depth_chart: dict, team_name: str) -> str
             j = f"#{raw_j}"
             nm = starter.get('player_name', '')
             stat = starter.get('stat_line')
-            rating = starter.get('rating', 72)
-            col = starter.get('grade_color', '#64748b')
-            dot = f'<span style="display:inline-flex; align-items:center; justify-content:center; width:17px; height:17px; border-radius:50%; background:{col}; color:#ffffff; font-size:8px; font-weight:800; margin-right:3px; vertical-align:middle;">{raw_j}</span>'
+            dot = f'<span style="display:inline-flex; align-items:center; justify-content:center; width:17px; height:17px; border-radius:50%; background:#64748b; color:#ffffff; font-size:8px; font-weight:800; margin-right:3px; vertical-align:middle;">{raw_j}</span>'
             stat_str = f" [{stat}]" if stat else ""
-            st_items.append(f"<span><strong>[{p_code}]</strong> {dot}{j} {html.escape(nm)} ({rating} OVR){html.escape(stat_str)}</span>")
+            st_items.append(f"<span><strong>[{p_code}]</strong> {dot}{j} {html.escape(nm)}{html.escape(stat_str)}</span>")
         else:
             st_items.append(f"<span><strong>[{p_code}]</strong> Open</span>")
 
@@ -3882,15 +3588,6 @@ def generate_depth_chart_scouting_html(depth_chart: dict, team_name: str) -> str
         <div class="section-title" style="display:flex; justify-content:space-between; align-items:center;">
             <span>{html.escape(team_name.upper())} &bull; TACTICAL FORMATION FIELD VIEW &amp; PERSONNEL DEPTH CHART</span>
             <span style="font-size:11px; color:#64748b; font-weight:600;">Active Roster: {total_roster} | Stat Leaders: {stats_count}</span>
-        </div>
-
-        <!-- Grade Legend -->
-        <div style="display:flex; align-items:center; justify-content:center; gap:16px; margin-top:10px; font-size:10px; font-weight:700; color:#475569; background:#f8fafc; border:1px solid #e2e8f0; padding:5px 12px; border-radius:4px;">
-            <span style="color:#0f172a; font-weight:800; text-transform:uppercase;">Rating Tier Key:</span>
-            <span><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#15803d; vertical-align:middle; margin-right:3px;"></span>90-99 Elite</span>
-            <span><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#1d4ed8; vertical-align:middle; margin-right:3px;"></span>80-89 Starter</span>
-            <span><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#b45309; vertical-align:middle; margin-right:3px;"></span>72-79 Solid</span>
-            <span><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#64748b; vertical-align:middle; margin-right:3px;"></span>&lt;72 Developing</span>
         </div>
 
         <!-- TACTICAL WHITEBOARD FIELD VIEW -->
@@ -3992,9 +3689,6 @@ def export_scouting_report(
     rp = report.get("run_pass_ratio", {"run_count": 0, "pass_count": 0, "run_pct": 0.0, "pass_pct": 0.0})
     ym = report.get("yards_metrics", {"avg_gain_per_play": 0.0, "avg_rush_gain": 0.0, "avg_pass_gain": 0.0})
     dt = report.get("downs_tendencies", {})
-    dist = report.get("distance_tendencies", {})
-    zt = report.get("zone_tendencies", {})
-
     phase_label = phase.upper()
     mode_label = "OPPONENT SCOUT" if mode == "opponent" else "SELF-SCOUT"
     team_title = html.escape(team_name)
@@ -4026,40 +3720,6 @@ def export_scouting_report(
             </div>
         </div>
         """
-
-    # Distance rows
-    dist_rows_html = ""
-    if dist:
-        for k, s in dist.items():
-            dist_rows_html += f"""
-            <tr>
-                <td><strong>{html.escape(s.get('label', ''))}</strong></td>
-                <td><strong>{s.get('total_plays', 0)}</strong></td>
-                <td><strong style="color:#b45309;">{s.get('run_pct', 0.0)}%</strong></td>
-                <td><strong style="color:#1d4ed8;">{s.get('pass_pct', 0.0)}%</strong></td>
-                <td><strong>{s.get('avg_gain', 0.0)} yds</strong></td>
-            </tr>
-            """
-    else:
-        for label in ["Short (1-3 yds)", "Medium (4-7 yds)", "Long (8+ yds)"]:
-            dist_rows_html += f"<tr><td><strong>{label}</strong></td><td>0</td><td>0.0%</td><td>0.0%</td><td>0.0 yds</td></tr>"
-
-    # Zone rows
-    zone_rows_html = ""
-    if zt:
-        for k, s in zt.items():
-            zone_rows_html += f"""
-            <tr>
-                <td><strong>{html.escape(s.get('zone', ''))}</strong></td>
-                <td><strong>{s.get('total_plays', 0)}</strong></td>
-                <td><strong style="color:#b45309;">{s.get('run_pct', 0.0)}%</strong></td>
-                <td><strong style="color:#1d4ed8;">{s.get('pass_pct', 0.0)}%</strong></td>
-                <td><strong>{s.get('avg_gain', 0.0)} yds</strong></td>
-            </tr>
-            """
-    else:
-        for z in ["Backed Up (Own 1-20)", "Open Field (Own 21 - Opp 21)", "Red Zone (Inside Opp 20)"]:
-            zone_rows_html += f"<tr><td><strong>{z}</strong></td><td>0</td><td>0.0%</td><td>0.0%</td><td>0.0 yds</td></tr>"
 
     if total_plays == 0:
         chart_section_html = """
@@ -4250,6 +3910,17 @@ def export_scouting_report(
     </style>
 </head>
 <body>
+    <!-- Sticky Non-Printing Return to Dashboard Top Bar -->
+    <div class="no-print" style="margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; background:#064e3b; color:#ffffff; padding:10px 16px; border-radius:8px; box-shadow:0 2px 6px rgba(0,0,0,0.15);">
+        <div style="display:flex; align-items:center; gap:12px;">
+            <a href="/dashboard" style="background:#ffffff; color:#064e3b; text-decoration:none; font-weight:800; font-size:11.5px; padding:6px 14px; border-radius:4px; display:inline-flex; align-items:center; gap:6px;">
+                &#8592; Return to Analytics Dashboard
+            </a>
+            <span style="font-size:11.5px; font-weight:700; color:#d1fae5;">Florida Class 6A Football Analytics Platform &bull; {team_title}</span>
+        </div>
+        <button class="btn-print" onclick="window.print()" style="background:#10b981; cursor:pointer;">&#128438; Print / Save PDF</button>
+    </div>
+
     <div class="report-container">
         <div class="header">
             <div>
@@ -4284,33 +3955,13 @@ def export_scouting_report(
 
         {chart_section_html}
 
-        <div class="table-grid">
+        <div class="table-grid" style="grid-template-columns: 1fr;">
             <div class="table-box">
                 <div style="font-size:12px; font-weight:700; text-transform:uppercase; color:#1e3a8a;">Tendency by Down</div>
                 <table>
                     <thead><tr><th>Down</th><th>Plays</th><th>Run%</th><th>Pass%</th><th>Avg</th></tr></thead>
                     <tbody>
                         {down_rows_html}
-                    </tbody>
-                </table>
-            </div>
-
-            <div class="table-box">
-                <div style="font-size:12px; font-weight:700; text-transform:uppercase; color:#1e3a8a;">Tendency by Distance</div>
-                <table>
-                    <thead><tr><th>Situation</th><th>Plays</th><th>Run%</th><th>Pass%</th><th>Avg</th></tr></thead>
-                    <tbody>
-                        {dist_rows_html}
-                    </tbody>
-                </table>
-            </div>
-
-            <div class="table-box">
-                <div style="font-size:12px; font-weight:700; text-transform:uppercase; color:#1e3a8a;">Tendency by Field Zone</div>
-                <table>
-                    <thead><tr><th>Zone</th><th>Plays</th><th>Run%</th><th>Pass%</th><th>Avg</th></tr></thead>
-                    <tbody>
-                        {zone_rows_html}
                     </tbody>
                 </table>
             </div>
@@ -4321,13 +3972,22 @@ def export_scouting_report(
 </body>
 </html>"""
 
-    # Directly save a copy to the user's Downloads directory
+    # Directly save a copy to the user's Downloads and Desktop directories
     downloads_dir = os.path.expanduser("~/Downloads")
+    desktop_dir = os.path.expanduser("~/Desktop")
     filepath = None
+    desktop_path = None
     if os.path.exists(downloads_dir):
         try:
             filepath = os.path.join(downloads_dir, filename)
             with open(filepath, "w", encoding="utf-8") as f:
+                f.write(html_content)
+        except Exception:
+            pass
+    if os.path.exists(desktop_dir):
+        try:
+            desktop_path = os.path.join(desktop_dir, filename)
+            with open(desktop_path, "w", encoding="utf-8") as f:
                 f.write(html_content)
         except Exception:
             pass
@@ -4339,8 +3999,52 @@ def export_scouting_report(
             "Content-Disposition": f'attachment; filename="{filename}"',
             "X-Export-Filename": filename,
             "X-Export-Filepath": filepath or "",
+            "X-Export-Desktop-Path": desktop_path or "",
+            "Access-Control-Expose-Headers": "X-Export-Filename, X-Export-Filepath, X-Export-Desktop-Path",
         }
     )
+
+
+class SystemFileActionRequest(BaseModel):
+    filepath: str
+
+
+@api_router.post("/system/open-file")
+def api_system_open_file(req: SystemFileActionRequest, passkey: Optional[str] = Depends(verify_passkey)):
+    """Opens a file on the host machine using the OS default application (Preview on macOS)."""
+    target = os.path.expanduser(req.filepath)
+    if not os.path.exists(target):
+        raise HTTPException(status_code=404, detail=f"File not found on system: {target}")
+
+    try:
+        if sys.platform == "darwin":
+            subprocess.Popen(["open", target])
+        elif sys.platform.startswith("win"):
+            os.startfile(target)
+        else:
+            subprocess.Popen(["xdg-open", target])
+        return {"status": "success", "message": f"Opened {target}", "filepath": target}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to open file: {e}")
+
+
+@api_router.post("/system/reveal-file")
+def api_system_reveal_file(req: SystemFileActionRequest, passkey: Optional[str] = Depends(verify_passkey)):
+    """Reveals a file in macOS Finder or Windows File Explorer."""
+    target = os.path.expanduser(req.filepath)
+    if not os.path.exists(target):
+        raise HTTPException(status_code=404, detail=f"File not found on system: {target}")
+
+    try:
+        if sys.platform == "darwin":
+            subprocess.Popen(["open", "-R", target])
+        elif sys.platform.startswith("win"):
+            subprocess.Popen(["explorer", f"/select,{target}"])
+        else:
+            subprocess.Popen(["xdg-open", os.path.dirname(target)])
+        return {"status": "success", "message": f"Revealed {target} in file manager", "filepath": target}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to reveal file: {e}")
 
 
 @api_router.get("/scouting/export-pdf")
@@ -4349,13 +4053,15 @@ def export_scouting_pdf(
     host_team: str = Query("Flagler Palm Coast", description="Host team"),
     venue: str = Query("team_a_home", description="Venue: team_a_home, team_b_home, neutral"),
     season: str = Query("2026", description="Season year"),
+    auto_open: bool = Query(True, description="Open automatically in macOS Preview"),
+    output_format: str = Query("pdf", description="Return format: 'pdf' binary attachment or 'json' metadata"),
     passkey: Optional[str] = Depends(verify_passkey),
 ):
     """
-    Exports a print-ready multi-page Coaching PDF Dossier with Cover Page Matchup Predictor,
+    Exports a print-ready multi-page Coaching PDF Report with Cover Page Matchup Predictor,
     live team stats, calibrated win probability, 2026 common opponents, all-time series,
     statewide statistical leaderboards, and Opponent Offense & Defense breakdowns.
-    Directly saves a copy to ~/Downloads/ and returns it as a binary PDF attachment.
+    Directly saves a copy to ~/Downloads/ and ~/Desktop/ and returns it as a binary PDF attachment or JSON.
     """
     import tempfile
     import shutil
@@ -4363,24 +4069,47 @@ def export_scouting_pdf(
 
     clean_team = re.sub(r'[^a-zA-Z0-9]', '_', team_name)
     timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-    pdf_filename = f"Coaching_Dossier_FPC_vs_{clean_team}_{season}_{timestamp}.pdf"
+    pdf_filename = f"Coaching_Report_FPC_vs_{clean_team}_{season}_{timestamp}.pdf"
 
     downloads_dir = os.path.expanduser("~/Downloads")
     desktop_dir = os.path.expanduser("~/Desktop")
 
     temp_html = os.path.join(tempfile.gettempdir(), f"report_{clean_team}_{timestamp}.html")
-    generate_html_report(temp_html, opponent_name=team_name)
+    generate_html_report(temp_html, opponent_name=team_name, include_nav_bar=False)
 
     pdf_path = os.path.join(downloads_dir, pdf_filename)
     success = convert_html_to_pdf(temp_html, pdf_path)
 
-    # Also place a copy on Desktop
+    # Also place a copy on Desktop for fast access
     desktop_copy = os.path.join(desktop_dir, f"FPC_vs_{clean_team}_Game_Week_Scouting_Report.pdf")
     if success and os.path.exists(pdf_path):
         try:
             shutil.copy2(pdf_path, desktop_copy)
         except Exception:
             pass
+
+    target_to_open = desktop_copy if os.path.exists(desktop_copy) else pdf_path
+
+    if auto_open and success and os.path.exists(target_to_open):
+        try:
+            if sys.platform == "darwin":
+                subprocess.Popen(["open", target_to_open])
+            elif sys.platform.startswith("win"):
+                os.startfile(target_to_open)
+            else:
+                subprocess.Popen(["xdg-open", target_to_open])
+        except Exception:
+            pass
+
+    if output_format == "json":
+        return {
+            "status": "success" if success else "error",
+            "filename": pdf_filename,
+            "downloads_path": pdf_path if os.path.exists(pdf_path) else "",
+            "desktop_path": desktop_copy if os.path.exists(desktop_copy) else "",
+            "opened": auto_open and success,
+            "success": success
+        }
 
     if not success or not os.path.exists(pdf_path):
         with open(temp_html, "r", encoding="utf-8") as f:
@@ -4401,6 +4130,8 @@ def export_scouting_pdf(
             "Content-Disposition": f'attachment; filename="{pdf_filename}"',
             "X-Export-Filename": pdf_filename,
             "X-Export-Filepath": pdf_path,
+            "X-Export-Desktop-Path": desktop_copy,
+            "Access-Control-Expose-Headers": "X-Export-Filename, X-Export-Filepath, X-Export-Desktop-Path",
         }
     )
 
